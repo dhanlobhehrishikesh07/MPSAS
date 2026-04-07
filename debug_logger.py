@@ -1,7 +1,7 @@
 """
 debug_logger.py
 ───────────────
-Centralised logger for One Click Server.
+Centralised logger for One Click Server – Phase 2.
   • Writes rotating file  →  <app_dir>/logs/server_debug.log  (5 MB × 3)
   • Pushes every record to log_queue so the GUI live-console can display it
   • Safe on every platform and path (spaces, OneDrive, etc.)
@@ -21,7 +21,6 @@ LOG_FILE = LOG_DIR / "server_debug.log"
 try:
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 except Exception:
-    # Fallback to user's temp dir if we somehow can't write here
     import tempfile
     LOG_DIR  = Path(tempfile.gettempdir()) / "OneClickServer_logs"
     LOG_FILE = LOG_DIR / "server_debug.log"
