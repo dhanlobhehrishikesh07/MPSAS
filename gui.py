@@ -89,6 +89,10 @@ def _style_tree():
 # Application
 # ══════════════════════════════════════════════════════════════════════════════
 
+# ══════════════════════════════════════════════════════════════════════════════
+# Application
+# ══════════════════════════════════════════════════════════════════════════════
+
 class App(tk.Tk):
 
     def __init__(self):
@@ -115,6 +119,18 @@ class App(tk.Tk):
         self._poll_status()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         log.info("GUI ready  (Phase 2)")
+
+        # ── ADD THESE 3 LINES FOR PHASE 3 AUTO-START ──
+        import sys
+        if "--auto-start" in sys.argv:
+            self.after(1000, self._start)
+        # ──────────────────────────────────────────────
+
+    # ── Firebase stream callback ───────────────────────────────────────────────
+
+    def _on_firebase_update(self):
+        """Called via root.after() whenever Firebase stream delivers new data."""
+        self._dash_refresh()
 
     # ── Firebase stream callback ───────────────────────────────────────────────
 

@@ -60,10 +60,10 @@ APP_DIR    = Path(__file__).parent.resolve()
 SERVER_DIR = APP_DIR / "Server"
 
 FIREBASE_KEY      = APP_DIR / "serviceAccountKey.json"
-FIREBASE_URL      = "https://oneclickserver-abafa-default-rtdb.firebaseio.com/"
+FIREBASE_URL      = "hiden for security"
 CLIENT_SECRETS    = APP_DIR / "client_secrets.json"
 TOKEN_FILE        = APP_DIR / "token.json"
-DRIVE_FOLDER_ID   = "1hIq1iOZgJtYTKw2gbRBTM6FF9ivRN5eO"  # Google Drive "creation bucket"
+DRIVE_FOLDER_ID   = "hiden for security"  # Google Drive "creation bucket"
 
 CHUNK_SIZE        = 10 * 1024 * 1024   # 10 MB
 TRANSFER_TIMEOUT  = 15 * 60            # 15 minutes before marking FAILED
