@@ -1,19 +1,18 @@
 """
 debug_logger.py
 ───────────────
-Centralised logger for One Click Server – Phase 2.
-  • Writes rotating file  →  <app_dir>/logs/server_debug.log  (5 MB × 3)
-  • Pushes every record to log_queue so the GUI live-console can display it
-  • Safe on every platform and path (spaces, OneDrive, etc.)
+HIGH-END SERVER OPTIMIZED LOGGER
+  • Append-only Infinite Storage: No rotation, no data neglection[cite: 11].
+  • Unbounded Queue: Captures 100% of high-velocity bursts in RAM[cite: 17].
+  • Performance Silencing: CMD window limited to CRITICAL to prevent OS freezes[cite: 11, 14].
 """
 
 import logging
 import queue
 import sys
-from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-# ── Locate log folder relative to THIS file (works after zip/copy) ─────────────
+# ── Locate log folder ─────────────────────────────────────────────────────────
 APP_DIR  = Path(__file__).parent.resolve()
 LOG_DIR  = APP_DIR / "logs"
 LOG_FILE = LOG_DIR / "server_debug.log"
@@ -26,10 +25,10 @@ except Exception:
     LOG_FILE = LOG_DIR / "server_debug.log"
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
-# ── Queue GUI reads from ────────────────────────────────────────────────────────
-log_queue: queue.Queue = queue.Queue(maxsize=5000)
+# ── UNBOUNDED RAM BUFFER (No Compromise) ──────────────────────────────────────
+# maxsize=0 allows the queue to grow as large as needed during file floods[cite: 11, 17].
+log_queue: queue.Queue = queue.Queue(maxsize=0)
 
-# ── Custom queue handler ────────────────────────────────────────────────────────
 class _QueueHandler(logging.Handler):
     COLORS = {
         "DEBUG":    "#7ecfff",
@@ -41,13 +40,14 @@ class _QueueHandler(logging.Handler):
     def emit(self, record):
         try:
             msg = self.format(record)
+            # put_nowait ensures the Sync Threads never block on a UI refresh[cite: 11, 17].
             log_queue.put_nowait({
                 "msg":   msg,
                 "color": self.COLORS.get(record.levelname, "#ffffff"),
                 "level": record.levelname,
             })
-        except queue.Full:
-            pass   # never block the calling thread
+        except Exception:
+            pass 
 
 # ── Build the root logger ───────────────────────────────────────────────────────
 _FMT = logging.Formatter(
@@ -59,28 +59,28 @@ logger = logging.getLogger("OCS")
 logger.setLevel(logging.DEBUG)
 logger.propagate = False
 
-# File handler
+# 1. PRIMARY SOURCE: Append-only File (Infinite Duration)[cite: 11, 17]
 try:
-    _fh = RotatingFileHandler(
-        LOG_FILE, maxBytes=5 * 1024 * 1024, backupCount=3,
-        encoding="utf-8", delay=False,
-    )
+    # We use FileHandler instead of RotatingFileHandler to ensure sequential writes
+    # and no data deletion for the entire duration the system is running[cite: 11].
+    _fh = logging.FileHandler(LOG_FILE, mode='a', encoding="utf-8", delay=False)
     _fh.setFormatter(_FMT)
     _fh.setLevel(logging.DEBUG)
     logger.addHandler(_fh)
 except Exception as _e:
-    print(f"[WARN] Could not open log file {LOG_FILE}: {_e}")
+    print(f"[CRITICAL] Could not open log file {LOG_FILE}: {_e}")
 
-# Queue handler (GUI)
+# 2. SECONDARY SOURCE: GUI Queue (Memory-First Ingestion)[cite: 11, 12, 18]
 _qh = _QueueHandler()
 _qh.setFormatter(_FMT)
 _qh.setLevel(logging.DEBUG)
 logger.addHandler(_qh)
 
-# Console handler (terminal / run.bat)
+# 3. TERTIARY SOURCE: CMD Console (QuickEdit Safety Filter)[cite: 11, 14, 22]
+# Level set to CRITICAL to keep terminal buffer empty and prevent OS process pauses[cite: 22].
 _ch = logging.StreamHandler(sys.stdout)
 _ch.setFormatter(_FMT)
-_ch.setLevel(logging.INFO)
+_ch.setLevel(logging.CRITICAL) 
 logger.addHandler(_ch)
 
 # ── Convenience wrappers ────────────────────────────────────────────────────────

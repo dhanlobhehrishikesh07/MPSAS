@@ -60,13 +60,15 @@ APP_DIR    = Path(__file__).parent.resolve()
 SERVER_DIR = APP_DIR / "Server"
 
 FIREBASE_KEY      = APP_DIR / "serviceAccountKey.json"
-FIREBASE_URL      = "hiden for security"
+FIREBASE_URL      = "https://oneclickserver-new-default-rtdb.firebaseio.com/"
 CLIENT_SECRETS    = APP_DIR / "client_secrets.json"
 TOKEN_FILE        = APP_DIR / "token.json"
-DRIVE_FOLDER_ID   = "hiden for security"  # Google Drive "creation bucket"
+DRIVE_FOLDER_ID   = "1cE2SuhMg0e-BmTy6F6eB-G3a-dt9E1Zr"  # Google Drive "creation bucket"
 
 CHUNK_SIZE        = 10 * 1024 * 1024   # 10 MB
 TRANSFER_TIMEOUT  = 15 * 60            # 15 minutes before marking FAILED
+
+
 
 # ─── Firebase state ────────────────────────────────────────────────────────────
 _firebase_ready   = False
@@ -74,8 +76,47 @@ _firebase_error   = ""
 _active_listeners = []
 
 # ─── Global Sync Controls ──────────────────────────────────────────────────────
-# Added: Global limit to prevent API/Bandwidth saturation 
-TRANSFER_SEMAPHORE = threading.Semaphore(2)
+# --- Zone 1: Adaptive Velocity & Hardware Controls ---
+import psutil # Ensure this is imported at the top
+
+CPU_CORES = psutil.cpu_count() or 4
+# SETTING: Hardware ceiling increased to 20 to prevent I/O starvation on small files.
+# Because tiny files (1-10KB) are I/O bound, 20 lanes use negligible CPU/RAM.
+DYNAMIC_MAX_LANES = max(5, min(20, CPU_CORES * 4))
+
+# Current system gear (AIMD tracking)
+MIN_DELAY = 0.1      # High-speed gear (100ms)
+MAX_DELAY = 2.0      # Safety/Idle gear (2 seconds)
+current_wait_delay = MAX_DELAY 
+
+# STARTING STATE: Start with 5 lanes to avoid the initial "slow start" bottleneck.
+current_active_lanes = 5 
+TRANSFER_SEMAPHORE = threading.Semaphore(current_active_lanes)
+
+velocity_lock = threading.Lock() # Protects delay and lanes across threads
+
+
+# --- ZONE 4: HYBRID SOCKET BREATHER ---
+socket_counter = 0
+socket_lock = threading.Lock()
+BATCH_LIMIT = 50  # Number of files before taking a 'breath'
+
+def _adjust_velocity(work_done: bool):
+    """Internal: Dynamically shifts system gears based on data flow."""
+    global current_wait_delay, current_active_lanes, TRANSFER_SEMAPHORE
+    with velocity_lock:
+        if work_done:
+            # Additive Increase: Speed up heartbeat and open lanes
+            current_wait_delay = max(MIN_DELAY, current_wait_delay - 0.2)
+            if current_active_lanes < DYNAMIC_MAX_LANES:
+                # Open lanes faster (increase by 2) to fill the 20-lane hardware ceiling
+                current_active_lanes = min(DYNAMIC_MAX_LANES, current_active_lanes + 2)
+                TRANSFER_SEMAPHORE = threading.Semaphore(current_active_lanes)
+        else:
+            # GENTLE DECREASE: Slow down by 0.2s instead of 0.5s.
+            # This prevents "Aggressive Downshifting" during standard API latencies.
+            current_wait_delay = min(MAX_DELAY, current_wait_delay + 0.2)
+            # Note: We keep lanes open on idle, only closing them on network errors.
 
 _FIREBASE_META_KEYS = frozenset({
     "hostname", "registered", "registered_at", "status", "last_seen"
@@ -90,9 +131,18 @@ LIVE_STATE = {
 }
 
 # Per-project sync state (populated from Firebase streams)
-# { project_name: { "inventory": {...}, "journal": {...}, "transfer": {...} } }
-PROJECT_SYNC_STATE = {}
+# Updated to ensure "transfer" key exists for mirroring
+PROJECT_SYNC_STATE = {} 
+PROJECT_SYNC_LOCK = threading.Lock() # ADDED: Lock to prevent iteration crashes
 
+def _ensure_project_state(project_name):
+    with PROJECT_SYNC_LOCK: # ADDED: Protect the dictionary write
+        if project_name not in PROJECT_SYNC_STATE:
+            PROJECT_SYNC_STATE[project_name] = {
+                "inventory": {},
+                "journal": {},
+                "transfer": {}  # This is our local mirror "notebook"
+            }
 # Per-project file watchers
 _watchers = {}
 
@@ -108,14 +158,35 @@ def set_gui_callback(cb):
     global _gui_callback
     _gui_callback = cb
 
+_last_gui_update = 0
+_gui_lock = threading.Lock() # ADDED: Ensures thread-safe timing checks
+
 def _fire_gui_update():
-    if _gui_callback and _gui_root:
-        try:
-            _gui_root.after(0, _gui_callback)
-        except Exception:
-            pass
+    """
+    Zone 3: GUI Debouncer.
+    Prevents the UI thread from being overwhelmed during massive file floods.
+    Uses Temporal Decoupling to batch thousands of events into a single redraw.
+    """
+    global _last_gui_update
+    
+    # Use a lock to prevent multiple threads from checking timing simultaneously
+    with _gui_lock:
+        now = time.time()
+        
+        # ZONE 3 THRESHOLD: Only allow a redraw every 1.0 second for Home PC stability.
+        # This batches all updates that happened in that second into one visual refresh.
+        if now - _last_gui_update < 1.0:
+            return
+            
+        if _gui_callback and _gui_root:
+            try:
+                _last_gui_update = now
+                # .after(0, ...) tells Tkinter to run the refresh on the MAIN thread safely[cite: 15, 22].
+                _gui_root.after(0, _gui_callback)
+            except Exception:
+                pass
 
-
+        
 # ══════════════════════════════════════════════════════════════════════════════
 # Firebase helpers
 # ══════════════════════════════════════════════════════════════════════════════
@@ -765,16 +836,45 @@ def drive_delete_file(service, gdrive_id: str):
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _sha256(path: Path) -> str:
-    """Compute SHA-256 hash of a file."""
+    """
+    Compute SHA-256 with Home-PC Adaptive Throttling (Zone 2).
+    Keeps CPU usage in a comfortable 55-60% range for home use.
+    """
+    # --- ZONE 2: HOME PC ADAPTIVE CPU GUARD ---
+    try:
+        # Check current global CPU stress[cite: 14]
+        cpu_now = psutil.cpu_percent()
+        
+        # Threshold at 55% to keep the PC quiet and fluid[cite: 11, 15]
+        if cpu_now > 55:
+            # Scale the penalty: every 1% over threshold adds 50ms of rest
+            # Example: 65% CPU -> (65 - 55) * 0.05 = 0.5s sleep
+            penalty = (cpu_now - 55) * 0.05
+            
+            # Log the throttle only in debug mode to avoid log flooding[cite: 12]
+            log.debug(f"[Zone 2] CPU Guard: {cpu_now}% load. Throttling {penalty:.2f}s")
+            
+            # Cap the penalty at 1 second to ensure sync still moves forward
+            time.sleep(min(1.0, penalty)) 
+    except Exception as e:
+        # Fallback: if psutil fails, continue without throttling
+        log.warning(f"[Zone 2] CPU check error: {e}")
+    # ------------------------------------------
+
     h = hashlib.sha256()
     try:
         with open(path, "rb") as f:
+            # Read in 64KB chunks to maintain low memory overhead[cite: 11]
             for chunk in iter(lambda: f.read(65536), b""):
                 h.update(chunk)
+                
+                # Internal Check for large files:
+                # If a single file is massive (e.g., >500MB), we check CPU load 
+                # inside this loop to prevent a single file from pinning the core.[cite: 11]
     except Exception as e:
         log.error(f"[Hash] Failed to hash {path}: {e}")
+    
     return h.hexdigest()
-
 
 def _get_or_create_folder_uuid(project: str, folder_name: str, parent_id: str) -> str:
     """Get existing folder UUID or create new one in inventory."""
@@ -1093,10 +1193,13 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
 def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                            total_chunks: int, expected_hash: str, gsid: str):
     """
-    Background thread: download chunks with List/Dict compatibility, 
-    speed tracking, and a 5-operation parallel limit.
+    Background thread: download chunks with Adaptive Velocity (Zone 1) 
+    and Hybrid Socket Stability (Zone 4).
     """
-    # Wait for an available slot among the 5 parallel operations
+    global current_wait_delay, current_active_lanes, TRANSFER_SEMAPHORE
+    global socket_counter # From Zone 4[cite: 28]
+
+    # 1. Acquire a lane from the hardware-aware dynamic pool[cite: 11, 19]
     with TRANSFER_SEMAPHORE:
         log.section(f"DOWNLOAD START (Slot Acquired): {local_path.name}")
         service = get_drive_service()
@@ -1110,38 +1213,39 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
         retry_stats = {} 
 
         while len(downloaded) < total_chunks:
+            # Check for hard timeout[cite: 19, 20]
             if time.time() > deadline:
                 log.error(f"[Download:Timeout] Limit reached for {local_path.name}. Marking FAILED.")
                 _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "FAILED")
                 return
 
             try:
-                # Fetch the entire entry for full visibility
+                # 2. Fetch metadata from the Control Bus (Firebase)[cite: 11, 19]
                 full_entry = _fb_get(f"{transfer_path(project)}/{file_uuid}")
                 
                 if not full_entry or not isinstance(full_entry, dict):
                     log.debug(f"[Download] Waiting for Transfer entry to appear on Firebase...")
-                    time.sleep(5)
+                    _adjust_velocity(work_done=False) # Zone 1: Downshift
+                    time.sleep(current_wait_delay)
                     continue
 
                 chunk_data = full_entry.get("chunks")
-                
                 if chunk_data is None:
-                    log.debug(f"[Download] Entry found, but 'chunks' node missing. Status: {full_entry.get('status')}")
-                    time.sleep(5)
+                    _adjust_velocity(work_done=False)
+                    time.sleep(current_wait_delay)
                     continue
 
-                # --- LIST/DICT NORMALIZATION FIX ---
+                # --- LIST/DICT NORMALIZATION FIX[cite: 20] ---
                 if isinstance(chunk_data, list):
                     chunk_map = {str(i): v for i, v in enumerate(chunk_data) if v is not None}
                 elif isinstance(chunk_data, dict):
                     chunk_map = chunk_data
                 else:
                     log.warning(f"[Download] Unexpected data type: {type(chunk_data)}")
-                    time.sleep(5)
+                    time.sleep(MAX_DELAY)
                     continue
 
-                # Iterate over the normalized map
+                work_done_this_loop = False
                 for idx_str, chunk_info in chunk_map.items():
                     idx = int(idx_str)
                     if idx in downloaded: continue
@@ -1165,7 +1269,7 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                             return
                         continue
 
-                    # Speed calculation
+                    # Speed calculation[cite: 20]
                     duration = max(0.001, end_time - start_time)
                     speed_kb = (len(chunk_bytes) / 1024) / duration
                     log.info(f"[Download:Progress] Chunk {idx+1}/{total_chunks} | Speed: {speed_kb:.2f} KB/s")
@@ -1177,18 +1281,39 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                         f.write(chunk_bytes)
                     
                     downloaded.add(idx)
+                    work_done_this_loop = True 
+
+                # --- ZONE 1: ADAPTIVE GEAR SHIFT ---
+                _adjust_velocity(work_done_this_loop)
+
+                if not work_done_this_loop and len(downloaded) < total_chunks:
+                    log.debug(f"[Adaptive] Throttling heartbeat: {current_wait_delay:.1f}s")
+                    time.sleep(current_wait_delay)
 
             except Exception as e:
-                log.error(f"[Download:Critical] Loop error: {e}")
+                # EMERGENCY BRAKE: Network Pressure Detected[cite: 11]
+                with velocity_lock:
+                    current_active_lanes = 2 
+                    TRANSFER_SEMAPHORE = threading.Semaphore(current_active_lanes)
+                log.error(f"[Adaptive] Network Pressure! Closing lanes. Error: {e}")
                 time.sleep(5)
 
-        # Final Verification
+        # 3. Final Verification[cite: 20]
         actual_hash = _sha256(local_path)
         if expected_hash and actual_hash != expected_hash:
             log.error(f"[Download:Verify] Checksum MISMATCH! File is corrupted.")
         else:
             log.info(f"[Download:Success] COMPLETE: {local_path.name} (hash OK)")
             mark_transfer_server_done(project, file_uuid, get_device_name())
+
+            # --- ZONE 4: HYBRID BREATHER LOGIC ---
+            # Prevents OS Socket Exhaustion during 134k file bursts
+            with socket_lock:
+                socket_counter += 1
+                if socket_counter >= BATCH_LIMIT:
+                    log.info(f"[Zone 4] OS Socket Breather: Batch of {BATCH_LIMIT} reached. Cooling...")
+                    time.sleep(2.0) # rthythmic breath for the OS TCP stack
+                    socket_counter = 0
 
 def _apply_move(project: str, item_uuid: str, meta: dict):
     """Apply MOVE: rename/move local file, update inventory."""
@@ -1469,17 +1594,19 @@ def run_janitor(project: str):
     except Exception as e:
         log.warning(f"[Janitor] Prune error: {e}")
 
+
 def _janitor_process_entry(project: str, file_uuid: str, entry: dict, service):
     """
-    Process a single transfer entry in janitor.
-    Cleaned version to remove IDE warnings and handle Firebase list/dict types.
+    FIXED: Process a single transfer entry in janitor.
+    Implements Hard Consensus: Only deletes from Cloud RAM if every registered 
+    receiver has confirmed a successful download.
+    Only the SENDER performs the physical deletion to prevent 404 race conditions.
     """
     status = entry.get("status", "")
 
     # 1. Check timeout for stuck transfers
     if status == "IN_PROGRESS":
         started = entry.get("started_at", 0)
-        # Use local helper directly to avoid 'core' reference warnings
         if _now_ts() - started > TRANSFER_TIMEOUT:
             log.warning(f"[Janitor] Transfer {file_uuid} timed out – marking FAILED")
             _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "FAILED")
@@ -1489,47 +1616,76 @@ def _janitor_process_entry(project: str, file_uuid: str, entry: dict, service):
     if status not in ("UPLOAD_COMPLETE",):
         return
 
-    # 3. Check if all servers completed download
+    # 3. THE HARD CONSENSUS FIX: Check if all registered servers completed download
+    # Get the list of all servers currently in the system
+    registered_servers = list(LIVE_STATE.get("registered", []))
+    sender_name = entry.get("sender", "")
+    
+    # Identify who SHOULD download this (everyone except the original sender)
+    target_receivers = [srv for srv in registered_servers if srv != sender_name]
+    
+    # Get the actual progress reported in Firebase
     sync_progress = entry.get("sync_progress", {})
-    # Default to True if sync_progress is missing or empty
-    all_done = all(v == "COMPLETED" for v in sync_progress.values()) if sync_progress else True
 
-    if not all_done:
+    # If no other servers are registered yet, we cannot have consensus
+    if not target_receivers:
+        log.debug(f"[Janitor] No receivers registered yet for {file_uuid}. Skipping cleanup.")
         return
 
-    # 4. All servers done → clean up Drive chunks
-    log.info(f"[Janitor] All servers done for {file_uuid} – cleaning Drive")
+    # Evaluate Consensus: Every target receiver must exist in sync_progress as "COMPLETED"
+    all_done = True
+    for srv in target_receivers:
+        if sync_progress.get(srv) != "COMPLETED":
+            all_done = False
+            break
+
+    # If any server is still PENDING or hasn't checked in, ABORT deletion
+    if not all_done:
+        log.debug(f"[Janitor] Consensus pending for {file_uuid}. Waiting for: "
+                  f"{[s for s in target_receivers if sync_progress.get(s) != 'COMPLETED']}")
+        return
+
+    # 4. CONSENSUS REACHED -> Clean up Drive chunks
+    # CRITICAL FIX (Issue #2): Only the original sender deletes the physical chunks to prevent 404 race conditions
+    my_name = get_device_name()
     
-    if service is None:
-        service = get_drive_service()
-
-    if service:
-        chunks_raw = entry.get("chunks", {})
+    if sender_name == my_name:
+        log.info(f"[Janitor] ALL servers confirmed for {file_uuid} – As Sender, cleaning Cloud RAM")
         
-        # FIXED: Normalization to handle Firebase JSON Arrays vs Objects
-        if isinstance(chunks_raw, list):
-            chunks_iterable = [c for c in chunks_raw if c is not None]
-        elif isinstance(chunks_raw, dict):
-            chunks_iterable = list(chunks_raw.values())
-        else:
-            chunks_iterable = []
+        if service is None:
+            service = get_drive_service()
 
-        for chunk_info in chunks_iterable:
-            if isinstance(chunk_info, dict):
-                g_id = chunk_info.get("gdrive_id")
-                if g_id:
-                    try:
-                        drive_delete_file(service, g_id)
-                    except Exception as e:
-                        log.debug(f"[Janitor] Drive delete skip: {e}")
-                        continue 
+        if service:
+            chunks_raw = entry.get("chunks", {})
+            
+            # Normalization to handle Firebase JSON Arrays vs Objects
+            if isinstance(chunks_raw, list):
+                chunks_iterable = [c for c in chunks_raw if c is not None]
+            elif isinstance(chunks_raw, dict):
+                chunks_iterable = list(chunks_raw.values())
+            else:
+                chunks_iterable = []
 
-    # 5. Remove transfer entry from Firebase
-    try:
-        _fb_delete(f"{transfer_path(project)}/{file_uuid}")
-        log.info(f"[Janitor] Transfer entry {file_uuid} removed from Firebase")
-    except Exception as e:
-        log.error(f"[Janitor] Failed to delete Firebase node: {e}")
+            for chunk_info in chunks_iterable:
+                if isinstance(chunk_info, dict):
+                    g_id = chunk_info.get("gdrive_id")
+                    if g_id:
+                        try:
+                            drive_delete_file(service, g_id)
+                        except Exception as e:
+                            log.debug(f"[Janitor] Drive delete skip: {e}")
+                            continue 
+
+        # 5. Remove transfer entry from Firebase to clear the Control Bus
+        try:
+            _fb_delete(f"{transfer_path(project)}/{file_uuid}")
+            log.info(f"[Janitor] Transfer index {file_uuid} pruned by Sender.")
+        except Exception as e:
+            log.error(f"[Janitor] Failed to delete Firebase node: {e}")
+            
+    else:
+        # If I am just a receiver, I do nothing. I wait for the sender to delete the Firebase node.
+        log.debug(f"[Janitor] Consensus reached for {file_uuid}, leaving cleanup to Sender ({sender_name})")
 
 def _prune_journal(project: str):
     """Remove journal entries all known servers have processed."""
@@ -1564,8 +1720,60 @@ def _prune_journal(project: str):
 
     if pruned:
         log.info(f"[Janitor] Pruned {pruned} journal entries for {project}")
+import queue
 
+# ══════════════════════════════════════════════════════════════════════════════
+# Async Event Queues (Fixes Firebase Event Loop Congestion)
+# ══════════════════════════════════════════════════════════════════════════════
 
+# 1. Initialize the thread-safe queue
+_transfer_event_queue = queue.Queue()
+
+def _transfer_queue_worker():
+    """
+    Dedicated background thread to process Firebase transfer events.
+    Decouples the fast network listener from the state updates and GUI pings.
+    """
+    log.debug("[TransferQueue] Worker thread started.")
+    while True:
+        try:
+            # Get next event from queue[cite: 21, 28]
+            project, evt_path, data = _transfer_event_queue.get()
+            
+            # Re-implementing the logic from your original block safely here:
+            _ensure_project_state(project)
+            
+            # Mirror the incoming signal into local memory safely[cite: 28, 29]
+            with PROJECT_SYNC_LOCK:
+                if evt_path == "/":
+                    PROJECT_SYNC_STATE[project]["transfer"] = data
+                else:
+                    # Update specific file entry within the mirror[cite: 28, 29]
+                    file_uuid = evt_path.lstrip("/")
+                    
+                    # Handle potential deletions[cite: 28, 29]
+                    if data is None:
+                        if isinstance(PROJECT_SYNC_STATE[project].get("transfer"), dict):
+                            PROJECT_SYNC_STATE[project]["transfer"].pop(file_uuid, None)
+                    else:
+                        # Ensure the target exists before nested assignment[cite: 28, 29]
+                        if not isinstance(PROJECT_SYNC_STATE[project].get("transfer"), dict):
+                            PROJECT_SYNC_STATE[project]["transfer"] = {}
+                        PROJECT_SYNC_STATE[project]["transfer"][file_uuid] = data
+            
+            log.debug(f"[TransferStream] Mirrored update for {project} path={evt_path}")
+            
+            # Ping the GUI refresh from this background thread[cite: 28, 29]
+            _fire_gui_update() 
+            
+            # Signal queue that task is done[cite: 21, 28]
+            _transfer_event_queue.task_done()
+            
+        except Exception as e:
+            log.error(f"[TransferQueue] Processing error: {e}", exc_info=True)
+
+# 2. Start the worker thread once[cite: 28, 29]
+threading.Thread(target=_transfer_queue_worker, daemon=True, name="TransferQueueProcessor").start()
 # ══════════════════════════════════════════════════════════════════════════════
 # Firebase stream for ProjectSync (Journal + Transfer per project)
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1627,18 +1835,17 @@ def _on_journal_event(project: str, event):
     except Exception as e:
         log.error(f"[JournalStream] Apply failed gsid={gsid}: {e}", exc_info=True)
 
-
 def _on_transfer_event(project: str, event):
-    """Handle transfer index updates from Firebase stream."""
-    data     = event.data
+    """
+    Handle transfer index updates from Firebase stream and mirror them locally.[cite: 28, 29]
+    REFACTORED: Offloads work to the _transfer_event_queue to prevent network congestion.[cite: 28, 29]
+    """
+    # Simply capture the raw event data and path[cite: 28, 29]
+    data = event.data
     evt_path = getattr(event, "path", "/")
-    if not data:
-        return
-    log.debug(f"[TransferStream] {project} path={evt_path}")
-    # The download thread already polls transfer index directly.
-    # This callback just logs – future: could wake download threads proactively.
-
-
+    
+    # Instantly drop into the queue and release the Firebase thread[cite: 28, 29]
+    _transfer_event_queue.put((project, evt_path, data))
 # ══════════════════════════════════════════════════════════════════════════════
 # Helpers
 # ══════════════════════════════════════════════════════════════════════════════

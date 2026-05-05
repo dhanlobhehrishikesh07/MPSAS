@@ -1,33 +1,49 @@
-# Multi Portable Server Architecture System (MPSAS) - Phase 2
+# One Click Server  –  Phase 1 (Realtime Firebase Edition)
 
-![Python Version](https://img.shields.io/badge/python-3.10%2B-blue)
-![License](https://img.shields.io/badge/license-GPLv3-green)
-![Status](https://img.shields.io/badge/status-Phase_2_Active-orange)
+## What was fixed
 
-MPSAS is a distributed, real-time file synchronization architecture designed to mirror project directories across multiple physical servers. It operates without a centralized, heavy database server by utilizing **Firebase Realtime Database** as a lightweight Control Bus and a **Google Drive 15GB bucket** as a temporary "Cloud RAM" buffer for binary data movement.
+| # | Bug | Fix |
+|---|-----|-----|
+| 1 | `get_status_snapshot()` raised `KeyError: 'server_dir'` → dashboard crash | Added `server_dir` to the snapshot dict |
+| 2 | Firebase stream callbacks invoked Tkinter directly from background thread → random UI crashes | All GUI updates now go through `core.set_gui_callback()` + `root.after(0, ...)` |
+| 3 | `mark_online` / `mark_offline` wrote to local CSV files that no other code read | Replaced with pure Firebase writes; stream updates LIVE_STATE for every running instance |
+| 4 | `threads.thread_manager.start()` passed `gui_refresh_callback` that was ignored by stream | Callback is now registered once with `core.set_gui_root` / `core.set_gui_callback` in `App.__init__` |
+| 5 | `_handle_infra_event` had an `elif firebase_path == "Projects"` branch but `Projects` was never subscribed | `start_infrastructure_stream` now subscribes to all three paths: `Registered_Server_Locations`, `Online_Servers_Activated`, `Projects` |
+| 6 | `LIVE_STATE["offline"]` was only updated when the Online node fired; could be stale | `_recalc_offline()` is called whenever either Registered or Online changes |
+| 7 | All server-status state was stored in CSV files that only one instance could write correctly | **All CSV dependency removed** from server presence. Status is 100% Firebase Realtime |
 
-## 🧠 System Architecture (The 3-Index System)
+## Testing on the same PC (two windows)
 
-Unlike traditional file-syncing tools that scan entire directories or rely on heavy SQL databases, MPSAS uses a highly optimized, flat JSON mapping system.
+Because `get_device_name()` returns `{hostname}_{folder_name}`, you can run two
+independent instances by placing the project in two different folders:
 
-1. **Inventory Index (The Memory Map):** A flat, UUID-keyed JSON structure tracking all files and folders. It uses a `parent_id` system, meaning moving a 10GB folder is instantly achieved by updating a single text string, rather than moving physical bits.
-2. **Journal Index (The Signal Bus):** A sequential log of changes (CREATE, MOVE, COPY, DELETE) managed by a Global Sequence ID (`gsid`). Offline servers use this to "replay" missed events and catch up instantly upon reconnecting.
-3. **Transfer Index (The I/O Bridge):** Used strictly for `CREATE` operations. Large files are shredded into 10MB chunks and tracked here while they buffer through Google Drive, allowing for parallel uploading and random-access `seek()` downloading.
+```
+C:\servers\instance_A\   →  identity  MYPC_instance_A
+C:\servers\instance_B\   →  identity  MYPC_instance_B
+```
 
-![MPSAS FSM Architecture Diagram](MPSAS.drawio.png)
+Both instances share the same Firebase database, so starting/stopping either
+one updates the dashboard in the other within ~1 second.
 
-### 🛡️ Automated Janitor (Resource Management)
-To prevent the 15GB Cloud RAM from overflowing, a multi-threaded Janitor monitors all active nodes. Only when a consensus is reached (all active servers report `status: COMPLETED`), the system purges the binary chunks from Google Drive and prunes the Journal Index.
+## Running
 
-## ⚙️ Prerequisites
+```
+python main.py
+```
+or double-click `run.bat` on Windows.
 
-*   Python 3.10 or higher.
-*   A Firebase Realtime Database Service Account Key (`serviceAccountKey.json`).
-*   Google Drive API Desktop Credentials (`client_secrets.json`).
+## Folder layout
 
-## 🚀 Installation & Setup
-
-1. **Clone the repository:**
-   ```bash
-   git clone [https://github.com/YourUsername/MPSAS.git](https://github.com/YourUsername/MPSAS.git)
-   cd MPSAS
+```
+<app_dir>/
+├── main.py
+├── core.py           ← business logic (pure Firebase for server state)
+├── gui.py            ← Tkinter GUI
+├── threads.py        ← background thread manager
+├── debug_logger.py   ← rotating logger + GUI queue
+├── setup.py          ← first-run dependency installer
+├── serviceAccountKey.json   ← your Firebase service account key
+└── Server/
+    ├── Offline_To_Change/   ← CSV change queue (offline sync only)
+    └── <ProjectName>/       ← per-project local folders
+```

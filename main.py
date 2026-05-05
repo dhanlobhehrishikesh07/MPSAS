@@ -18,6 +18,21 @@ import os
 import traceback
 from pathlib import Path
 
+# --- CRITICAL: DISABLE WINDOWS QUICKEDIT MODE ---
+# This prevents the Windows OS from pausing the server threads if the 
+# CMD window is clicked or enters selection mode[cite: 14, 22].
+if sys.platform == "win32":
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        # ENABLE_EXTENDED_FLAGS (128) disables QuickEdit Mode programmatically[cite: 22].
+        # This ensures the server never "sleeps" due to OS terminal interactions.
+        kernel32.SetConsoleMode(kernel32.GetStdHandle(-10), 128)
+    except Exception:
+        pass 
+# ------------------------------------------------
+
+
 # ── Make sure the app folder is always in sys.path ────────────────────────────
 _APP_DIR = Path(__file__).parent.resolve()
 if str(_APP_DIR) not in sys.path:

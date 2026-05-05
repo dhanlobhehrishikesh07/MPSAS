@@ -642,35 +642,45 @@ class App(tk.Tk):
         self._refresh_transfer_list()
 
     def _refresh_transfer_list(self):
+        """REFACTORED: Reads from local PROJECT_SYNC_STATE mirror SAFELY. No network calls."""
         try:
             for row in self._xfer_tree.get_children():
                 self._xfer_tree.delete(row)
 
-            for proj_name in [r[1] for r in core.read_projects() if len(r) > 1]:
-                transfer_data = core._fb_get(core.transfer_path(proj_name))
+            # ADDED: Safely grab a deep snapshot of the current state to avoid iteration crashes
+            import copy
+            with core.PROJECT_SYNC_LOCK:
+                local_state_snapshot = copy.deepcopy(core.PROJECT_SYNC_STATE)
+
+            # Iterate through local memory snapshot, NOT the live dictionary
+            for proj_name, state in local_state_snapshot.items():
+                transfer_data = state.get("transfer", {})
+            
                 if not isinstance(transfer_data, dict):
                     continue
+                
                 for file_uuid, entry in transfer_data.items():
                     if not isinstance(entry, dict):
                         continue
-                    status   = entry.get("status", "?")
-                    fname    = entry.get("file_name", "?")
-                    total    = entry.get("total_chunks", 1)
                     
+                    status = entry.get("status", "?")
+                    fname  = entry.get("file_name", "?")
+                    total  = entry.get("total_chunks", 1)
+                
                     chunks_raw = entry.get("chunks", {})
                     if isinstance(chunks_raw, dict):
                         chunks_iterable = chunks_raw.values()
                     else:
                         chunks_iterable = chunks_raw
-                    
+                
                     done_c = len([c for c in chunks_iterable 
                                   if isinstance(c, dict) and c.get("status") == "READY"])
-                    
+                
                     progress = f"{done_c}/{total}"
                     self._xfer_tree.insert("", "end",
                         values=(proj_name, file_uuid[:12], fname, status, progress))
         except Exception as e:
-            log.error(f"_refresh_transfer_list: {e}", exc_info=True)
+            log.error(f"_refresh_transfer_list error: {e}")
 
     def _load_inventory(self):
         proj = self._cb_inv_proj.get().strip()
