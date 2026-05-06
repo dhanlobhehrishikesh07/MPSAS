@@ -2,7 +2,7 @@
 core.py
 ───────
 One Click Server – Phase 2 Business Logic
-
+_sha256
 Phase 2 Changes vs Phase 1:
   • Removed: Offline_To_Change directory and all its logic
   • Removed: CSV-based change queue (record_change, apply_pending_changes)
@@ -96,10 +96,10 @@ TRANSFER_SEMAPHORE = threading.Semaphore(current_active_lanes)
 velocity_lock = threading.Lock() # Protects delay and lanes across threads
 
 
-# --- ZONE 4: HYBRID SOCKET BREATHER ---
+# --- ZONE 4: MODERN OS SOCKET BREATHER ---
 socket_counter = 0
 socket_lock = threading.Lock()
-BATCH_LIMIT = 50  # Number of files before taking a 'breath'
+BATCH_LIMIT = 150  # Increased from 50 to utilize modern Windows networking
 
 def _adjust_velocity(work_done: bool):
     """Internal: Dynamically shifts system gears based on data flow."""
@@ -491,43 +491,24 @@ def read_projects() -> list:
 
 
 def register_project(project_name: str) -> str:
-    """
-    Phase 2: Create project.
-    - Creates a folder named <project_name> under Server/.
-    - Pushes project metadata to Firebase → all other servers will create
-      the same folder when their stream picks it up.
-    - Initialises an empty Inventory Index on Firebase.
-    """
+    """Refactored: Atomic Project Registration and Inventory Init."""
     log.section(f"REGISTER PROJECT: {project_name}")
     ensure_dirs()
     project_name = project_name.strip()
-    if not project_name:
-        return "ERROR: Project name cannot be empty."
     if project_name in LIVE_STATE["projects"]:
         return f"Project '{project_name}' already exists."
 
-    ids    = [v.get("id", 0) for v in LIVE_STATE["projects"].values() if isinstance(v, dict)]
+    (SERVER_DIR / project_name).mkdir(parents=True, exist_ok=True)
+    ids = [v.get("id", 0) for v in LIVE_STATE["projects"].values() if isinstance(v, dict)]
     new_id = max(ids, default=0) + 1
 
-    # Create local folder
-    proj_dir = SERVER_DIR / project_name
-    proj_dir.mkdir(parents=True, exist_ok=True)
-    log.info(f"Created local folder: {proj_dir}")
-
-    # Push to Firebase (triggers remote servers to create folder too)
-    _fb_set(f"Projects/{project_name}", {
-        "id":         new_id,
-        "created_at": _now(),
-        "creator":    get_device_name(),
-    })
-
-    # Initialise empty Inventory Index on Firebase for this project
-    inventory_path = f"ProjectSync/{project_name}/inventory"
-    _fb_set(inventory_path, {"files": {}, "folders": {}})
-    log.info(f"Inventory Index initialised for project: {project_name}")
-
-    return f"Project '{project_name}' created (folder + Firebase sync initialised)"
-
+    # ATOMIC BUNDLE: Metadata + Index Root in ONE trip[cite: 11]
+    atomic_init = {
+        f"Projects/{project_name}": {"id": new_id, "created_at": _now(), "creator": get_device_name()},
+        f"ProjectSync/{project_name}/inventory": {"files": {}, "folders": {}}
+    }
+    _fb_ref("/").update(atomic_init)
+    return f"Project '{project_name}' created atomically."
 
 def get_project_dir(project_name: str) -> Path:
     return SERVER_DIR / project_name
@@ -538,6 +519,9 @@ def get_project_dir(project_name: str) -> Path:
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ── Inventory ─────────────────────────────────────────────────────────────────
+
+# --- ADD THIS NEAR THE START OF THE '3-INDEX SYSTEM' SECTION ---
+INVENTORY_FILE_LOCK = threading.Lock()
 
 def inventory_path(project: str) -> str:
     return f"ProjectSync/{project}/inventory"
@@ -554,27 +538,28 @@ def checkpoint_path(project: str) -> str:
 def local_inventory_path(project: str) -> Path:
     return SERVER_DIR / project / ".inventory_cache.json"
 
+INVENTORY_FILE_LOCK = threading.Lock()
 
 def get_local_inventory(project: str) -> dict:
-    """Load local inventory cache, return empty if not present."""
+    """Load local inventory cache with thread-safe file locking."""
     p = local_inventory_path(project)
-    if p.exists():
-        try:
-            return json.loads(p.read_text(encoding="utf-8"))
-        except Exception as e:
-            log.warning(f"[Inventory] Could not read local cache for {project}: {e}")
+    with INVENTORY_FILE_LOCK:
+        if p.exists():
+            try:
+                return json.loads(p.read_text(encoding="utf-8"))
+            except Exception as e:
+                log.warning(f"[Inventory] Cache corrupted: {e}")
     return {"files": {}, "folders": {}}
 
-
 def save_local_inventory(project: str, inventory: dict):
-    """Save inventory to local cache JSON file."""
+    """Save inventory to local cache with thread-safe file locking."""
     p = local_inventory_path(project)
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(inventory, indent=2), encoding="utf-8")
+        with INVENTORY_FILE_LOCK:
+            p.write_text(json.dumps(inventory, indent=2), encoding="utf-8")
     except Exception as e:
-        log.error(f"[Inventory] Could not save local cache for {project}: {e}")
-
+        log.error(f"[Inventory] Save failed: {e}")
 
 def add_to_inventory(project: str, item_uuid: str, item_type: str, metadata: dict):
     """
@@ -837,43 +822,33 @@ def drive_delete_file(service, gdrive_id: str):
 
 def _sha256(path: Path) -> str:
     """
-    Compute SHA-256 with Home-PC Adaptive Throttling (Zone 2).
-    Keeps CPU usage in a comfortable 55-60% range for home use.
+    Compute SHA-256 with Device-Aware Dynamic Throttling.
+    Eliminates over-throttling by scaling limits based on hardware strength.
     """
-    # --- ZONE 2: HOME PC ADAPTIVE CPU GUARD ---
+    # ─── DYNAMIC TUNING ───
+    cpu_count = psutil.cpu_count() or 4
+    # Modern machine scaling: 4 cores = 65% limit | 16 cores = 90% limit
+    pc_strength = min(1.0, cpu_count / 16)
+    dynamic_threshold = 60 + (30 * pc_strength)
+    
     try:
-        # Check current global CPU stress[cite: 14]
         cpu_now = psutil.cpu_percent()
-        
-        # Threshold at 55% to keep the PC quiet and fluid[cite: 11, 15]
-        if cpu_now > 55:
-            # Scale the penalty: every 1% over threshold adds 50ms of rest
-            # Example: 65% CPU -> (65 - 55) * 0.05 = 0.5s sleep
-            penalty = (cpu_now - 55) * 0.05
-            
-            # Log the throttle only in debug mode to avoid log flooding[cite: 12]
-            log.debug(f"[Zone 2] CPU Guard: {cpu_now}% load. Throttling {penalty:.2f}s")
-            
-            # Cap the penalty at 1 second to ensure sync still moves forward
-            time.sleep(min(1.0, penalty)) 
+        if cpu_now > dynamic_threshold:
+            # Scaling: 1% over threshold = 10ms rest. Capped for stability.
+            max_sleep = 0.4 * (1.1 - pc_strength)
+            penalty = (cpu_now - dynamic_threshold) * 0.01
+            log.debug(f"[Zone 2] Dynamic Guard: {cpu_now}% load. Throttling {penalty:.2f}s")
+            time.sleep(min(max_sleep, penalty)) 
     except Exception as e:
-        # Fallback: if psutil fails, continue without throttling
-        log.warning(f"[Zone 2] CPU check error: {e}")
-    # ------------------------------------------
+        log.warning(f"[Zone 2] CPU check failed: {e}")
 
     h = hashlib.sha256()
     try:
         with open(path, "rb") as f:
-            # Read in 64KB chunks to maintain low memory overhead[cite: 11]
             for chunk in iter(lambda: f.read(65536), b""):
                 h.update(chunk)
-                
-                # Internal Check for large files:
-                # If a single file is massive (e.g., >500MB), we check CPU load 
-                # inside this loop to prevent a single file from pinning the core.[cite: 11]
     except Exception as e:
         log.error(f"[Hash] Failed to hash {path}: {e}")
-    
     return h.hexdigest()
 
 def _get_or_create_folder_uuid(project: str, folder_name: str, parent_id: str) -> str:
@@ -892,25 +867,23 @@ def _get_or_create_folder_uuid(project: str, folder_name: str, parent_id: str) -
     add_to_inventory(project, new_uuid, "folders", meta)
     return new_uuid
 
-
 def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root") -> str:
     """
-    Handle CREATE of a new file:
-    1. Generate UUID, compute hash.
-    2. Add to Inventory.
-    3. Write Journal entry.
-    4. Upload chunks to Drive, update Transfer Index.
-    Returns the file UUID.
+    REFACTORED: Atomic Biker Mapping.
+    Prepares local fingerprints but defers Firebase signaling to prevent 
+    handshake chatter and receiver polling loops[cite: 1, 2].
     """
     if not local_path.exists() or not local_path.is_file():
         log.warning(f"[Sync:CREATE] File not found: {local_path}")
         return ""
 
+    # Identity and Fingerprinting (Throttled by Zone 2 CPU Guard)
     file_uuid  = str(uuid.uuid4())
     file_size  = local_path.stat().st_size
     file_hash  = _sha256(local_path)
     total_chunks = max(1, (file_size + CHUNK_SIZE - 1) // CHUNK_SIZE)
 
+    # Prepare metadata locally in RAM
     meta = {
         "name":          local_path.name,
         "extension":     local_path.suffix,
@@ -920,135 +893,201 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root") 
         "created_at":    _now_ts(),
         "last_modified": _now_ts(),
     }
-    add_to_inventory(project, file_uuid, "files", meta)
-
-    gsid = write_journal_entry(project, "CREATE", file_uuid, {
-        "name":          local_path.name,
-        "parent_uuid":   parent_uuid,
-        "size":          file_size,
-        "hash":          file_hash,
-        "total_chunks":  total_chunks,
-    })
 
     if len(LIVE_STATE["registered"]) > 1:
-        # Only upload to Drive if other servers need the file
-        init_transfer_entry(project, file_uuid, total_chunks,
-                            local_path.name, file_size, gsid)
+        # STRATEGY: Silent background upload first. 
+        # We pass the 'meta' dictionary so it can be bundled in the final push[cite: 2].
         threading.Thread(
             target=_upload_file_chunks,
-            args=(project, file_uuid, local_path, total_chunks, gsid),
+            args=(project, file_uuid, local_path, total_chunks, meta),
             daemon=True, name=f"Upload-{file_uuid[:8]}"
         ).start()
+    else:
+        # If no other servers, just update local inventory cache[cite: 2]
+        add_to_inventory(project, file_uuid, "files", meta)
 
     return file_uuid
 
-def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
-                         total_chunks: int, my_gsid: str):
-    """
-    Background thread: upload file chunks to Google Drive.
-    Implements a 5-operation parallel limit using a global semaphore.
-    """
-    # Acquire one of the 5 available slots; blocks here if all slots are full
+def _upload_file_chunks(project: str, file_uuid: str, local_path: Path, total_chunks: int, file_meta: dict):
+    """Atomic Upload: Silent G-Drive phase, followed by ONE Firebase push."""
     with TRANSFER_SEMAPHORE:
-        log.section(f"UPLOAD START (Slot Acquired): {local_path.name}")
-        
+        log.section(f"ATOMIC UPLOAD: {local_path.name}")
         service = get_drive_service()
-        if not service:
-            log.error("[Upload] Could not get Drive service – aborting upload")
-            _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "FAILED")
-            return
-
-        # Conflict check: if a lower gsid (earlier change) exists, abort this upload [cite: 1]
-        fb_entry = _fb_get(f"{transfer_path(project)}/{file_uuid}")
-        if fb_entry and isinstance(fb_entry, dict):
-            existing_gsid = fb_entry.get("gsid", "")
-            if existing_gsid and existing_gsid < my_gsid:
-                log.warning(f"[Upload] Conflict! Lower gsid {existing_gsid} exists. Aborting.")
-                return
-
+        if not service: return
+        chunk_payload = {}
         try:
             with open(local_path, "rb") as f:
                 for i in range(total_chunks):
                     chunk_data = f.read(CHUNK_SIZE)
-                    chunk_name = f"{file_uuid}_chunk_{i:05d}"
-                    chunk_hash = hashlib.sha256(chunk_data).hexdigest()
+                    g_id = drive_upload_chunk(service, chunk_data, f"{file_uuid}_{i}")
+                    if not g_id: return
+                    chunk_payload[str(i)] = {"gdrive_id": g_id, "status": "READY", "uploaded_at": _now_ts()}
 
-                    # Upload chunk to Google Drive "Cloud RAM" [cite: 1]
-                    gdrive_id = drive_upload_chunk(service, chunk_data, chunk_name)
-                    if not gdrive_id:
-                        log.error(f"[Upload] Chunk {i} upload failed – marking FAILED")
-                        _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "FAILED")
-                        return
-
-                    # Update Transfer Index so other servers can start downloading [cite: 1]
-                    update_transfer_chunk(project, file_uuid, i, gdrive_id, chunk_hash)
-                    log.info(f"[Upload] Chunk {i+1}/{total_chunks} of {local_path.name}")
-
-            _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "UPLOAD_COMPLETE")
-            log.info(f"[Upload] Complete: {local_path.name}")
+            gsid = _next_gsid(project)
+            atomic_bundle = {
+                f"{inventory_path(project)}/files/{file_uuid}": file_meta,
+                f"{journal_path(project)}/{gsid}": {
+                    "action": "CREATE", "uuid": file_uuid, "origin": get_device_name(),
+                    "timestamp": _now_ts(), "gsid": gsid, "meta": file_meta
+                },
+                f"{transfer_path(project)}/{file_uuid}": {
+                    "file_name": file_meta["name"], "total_chunks": total_chunks, "gsid": gsid,
+                    "status": "UPLOAD_COMPLETE", "sender": get_device_name(), "chunks": chunk_payload,
+                    "sync_progress": {s: "PENDING" for s in LIVE_STATE["registered"] if s != get_device_name()}
+                }
+            }
+            _fb_ref("/").update(atomic_bundle) # The one trip that updates all 3 indices
             
+            # Update local cache silently
+            inv = get_local_inventory(project)
+            inv.setdefault("files", {})[file_uuid] = file_meta
+            save_local_inventory(project, inv)
+            log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name}")
         except Exception as e:
-            log.error(f"[Upload] Exception during transfer: {e}", exc_info=True)
-            try:
-                _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "FAILED")
-            except Exception:
-                pass
+            log.error(f"[Upload] Atomic push failed: {e}")
 
 def sync_create_folder(project: str, folder_name: str, parent_uuid: str = "root") -> str:
-    """Handle CREATE of a new folder."""
-    folder_uuid = _get_or_create_folder_uuid(project, folder_name, parent_uuid)
-    write_journal_entry(project, "CREATE_FOLDER", folder_uuid, {
-        "name":      folder_name,
-        "parent_id": parent_uuid,
-    })
+    """
+    REFACTORED: Bundles Inventory and Journal into one atomic push.
+    """
+    folder_uuid = str(uuid.uuid4()) # Generate UUID first
+    now = _now_ts()
+    
+    meta = {
+        "name":        folder_name,
+        "parent_id":   parent_uuid,
+        "created_at":  now,
+        "modified_at": now,
+    }
+
+    gsid = _next_gsid(project)
+    
+    # ATOMIC BUNDLE
+    atomic_package = {
+        f"{inventory_path(project)}/folders/{folder_uuid}": meta,
+        f"{journal_path(project)}/{gsid}": {
+            "action": "CREATE_FOLDER", "uuid": folder_uuid, 
+            "origin": get_device_name(), "timestamp": now, "gsid": gsid, "meta": meta
+        }
+    }
+    
+    _fb_ref("/").update(atomic_package)
+    
+    # Update local cache
+    inv = get_local_inventory(project)
+    inv.setdefault("folders", {})[folder_uuid] = meta
+    save_local_inventory(project, inv)
+    
     return folder_uuid
 
+def sync_copy(project: str, item_uuid: str, new_parent_uuid: str) -> str:
+    """
+    NEW: Atomic Copy (Sender Side).
+    Creates a new UUID, prepares new metadata, and pushes the new 
+    Inventory entry and Journal instruction in one transaction.
+    """
+    # 1. Prepare local copy data
+    src_item = get_inventory_item(project, item_uuid)
+    if not src_item:
+        return ""
+
+    new_uuid = str(uuid.uuid4())
+    new_meta = dict(src_item)
+    new_meta["parent_id"] = new_parent_uuid
+    new_meta["created_at"] = _now_ts()
+    
+    gsid = _next_gsid(project)
+    item_type = "files" if item_uuid in get_local_inventory(project).get("files", {}) else "folders"
+
+    # 2. ATOMIC BUNDLE: New Inventory Entry + Journal Copy Action
+    atomic_package = {
+        f"{inventory_path(project)}/{item_type}/{new_uuid}": new_meta,
+        f"{journal_path(project)}/{gsid}": {
+            "action": "COPY", "uuid": item_uuid, "origin": get_device_name(),
+            "timestamp": _now_ts(), "gsid": gsid,
+            "meta": {"new_uuid": new_uuid, "new_parent_uuid": new_parent_uuid}
+        }
+    }
+
+    _fb_ref("/").update(atomic_package)
+    
+    # 3. Apply locally (Update cache)
+    add_to_inventory(project, new_uuid, item_type, new_meta)
+    
+    # Trigger local physical copy if it's a file
+    src_path = uuid_to_local_path(project, item_uuid)
+    dest_path = uuid_to_local_path(project, new_uuid)
+    if src_path and dest_path and src_path.exists():
+        try:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            if src_path.is_file():
+                shutil.copy2(str(src_path), str(dest_path))
+            else:
+                shutil.copytree(str(src_path), str(dest_path), dirs_exist_ok=True)
+        except Exception as e:
+            log.error(f"[Sync:COPY] Local copy failed: {e}")
+
+    return new_uuid
 
 def sync_move(project: str, item_uuid: str, new_parent_uuid: str):
-    """Handle MOVE: update parent_id in inventory and journal."""
+    """
+    REFACTORED: Bundles Move update across indices.
+    """
     inv = get_local_inventory(project)
-    for item_type in ("files", "folders"):
-        if item_uuid in inv.get(item_type, {}):
-            old_parent = inv[item_type][item_uuid].get("parent_id", "root")
-            inv[item_type][item_uuid]["parent_id"] = new_parent_uuid
-            save_local_inventory(project, inv)
-            _fb_update(f"{inventory_path(project)}/{item_type}/{item_uuid}",
-                       {"parent_id": new_parent_uuid})
-            write_journal_entry(project, "MOVE", item_uuid, {
-                "old_parent_uuid": old_parent,
-                "new_parent_uuid": new_parent_uuid,
-            })
-            return
+    item_type = "files" if item_uuid in inv.get("files", {}) else "folders"
+    
+    if item_uuid not in inv.get(item_type, {}):
+        return
+
+    old_parent = inv[item_type][item_uuid].get("parent_id", "root")
+    gsid = _next_gsid(project)
+    now = _now_ts()
+
+    # ATOMIC BUNDLE
+    atomic_package = {
+        f"{inventory_path(project)}/{item_type}/{item_uuid}/parent_id": new_parent_uuid,
+        f"{journal_path(project)}/{gsid}": {
+            "action": "MOVE", "uuid": item_uuid, "origin": get_device_name(),
+            "timestamp": now, "gsid": gsid,
+            "meta": {"old_parent_uuid": old_parent, "new_parent_uuid": new_parent_uuid}
+        }
+    }
+
+    _fb_ref("/").update(atomic_package)
+
+    # Update local cache
+    inv[item_type][item_uuid]["parent_id"] = new_parent_uuid
+    save_local_inventory(project, inv)
 
 
 def sync_delete(project: str, item_uuid: str):
-    """
-    Handle DELETE.
-    If it's a folder, recursively delete all children from inventory.
-    Only records one journal entry for the top-level UUID (efficiency).
-    """
+    """Refactored: Bundles Inventory and Journal into one transaction."""
     inv = get_local_inventory(project)
     is_folder = item_uuid in inv.get("folders", {})
-
+    delete_payload = {}
+    
     if is_folder:
-        # Recursively collect all children
         all_to_delete = _collect_recursive_uuids(project, item_uuid)
         for uid in all_to_delete:
-            for t in ("files", "folders"):
-                inv.get(t, {}).pop(uid, None)
-        save_local_inventory(project, inv)
-        # Delete from Firebase
+            delete_payload[f"{inventory_path(project)}/files/{uid}"] = None
+            delete_payload[f"{inventory_path(project)}/folders/{uid}"] = None
+    else:
+        delete_payload[f"{inventory_path(project)}/files/{item_uuid}"] = None
+
+    gsid = _next_gsid(project)
+    delete_payload[f"{journal_path(project)}/{gsid}"] = {
+        "action": "DELETE", "uuid": item_uuid, "origin": get_device_name(),
+        "timestamp": _now_ts(), "gsid": gsid, "meta": {"recursive": is_folder}
+    }
+    _fb_ref("/").update(delete_payload) # Wipe entire tree in ONE call[cite: 11]
+
+    # Clean local cache silently
+    if is_folder:
         for uid in all_to_delete:
-            for t in ("files", "folders"):
-                _fb_delete(f"{inventory_path(project)}/{t}/{uid}")
+            inv.get("files", {}).pop(uid, None); inv.get("folders", {}).pop(uid, None)
     else:
         inv.get("files", {}).pop(item_uuid, None)
-        save_local_inventory(project, inv)
-        _fb_delete(f"{inventory_path(project)}/files/{item_uuid}")
-
-    write_journal_entry(project, "DELETE", item_uuid, {
-        "recursive": is_folder,
-    })
+    save_local_inventory(project, inv)
 
 
 def _collect_recursive_uuids(project: str, parent_uuid: str) -> list:
@@ -1127,7 +1166,7 @@ def _apply_journal_entry(project: str, gsid: str, entry: dict):
 
 
 def _apply_create_folder(project: str, folder_uuid: str, meta: dict):
-    """Create local folder as instructed by journal."""
+    """Refactored: Silent Local Apply."""
     local_path = uuid_to_local_path_from_meta(project, folder_uuid, meta)
     if local_path:
         try:
@@ -1135,15 +1174,16 @@ def _apply_create_folder(project: str, folder_uuid: str, meta: dict):
             log.info(f"[Apply:CREATE_FOLDER] {local_path}")
         except Exception as e:
             log.error(f"[Apply:CREATE_FOLDER] {e}")
-    # Update inventory
-    folder_meta = {
-        "name":        meta.get("name", folder_uuid),
-        "parent_id":   meta.get("parent_id", "root"),
-        "created_at":  _now_ts(),
+
+    # SILENT CACHE UPDATE: Update local disk/RAM but do NOT call add_to_inventory
+    inv = get_local_inventory(project)
+    inv.setdefault("folders", {})[folder_uuid] = {
+        "name": meta.get("name", folder_uuid),
+        "parent_id": meta.get("parent_id", "root"),
+        "created_at": _now_ts(),
         "modified_at": _now_ts(),
     }
-    add_to_inventory(project, folder_uuid, "folders", folder_meta)
-
+    save_local_inventory(project, inv)
 
 def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
     """
@@ -1189,132 +1229,94 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
               meta.get("hash", ""), gsid),
         daemon=True, name=f"Download-{file_uuid[:8]}"
     ).start()
+def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
+    """Refactored: Silent Local Apply."""
+    file_meta = {
+        "name": meta.get("name", file_uuid),
+        "extension": Path(meta.get("name", "")).suffix,
+        "size_bytes": meta.get("size", 0),
+        "parent_id": meta.get("parent_uuid", "root"),
+        "checksum": meta.get("hash", ""),
+        "created_at": _now_ts(),
+        "last_modified": _now_ts(),
+    }
+    # Update local inventory SILENTLY
+    inv = get_local_inventory(project)
+    inv.setdefault("files", {})[file_uuid] = file_meta
+    save_local_inventory(project, inv)
 
+    local_path = uuid_to_local_path(project, file_uuid)
+    if not local_path: return
+    local_path.parent.mkdir(parents=True, exist_ok=True)
+
+    # Pre-allocate shell file
+    if not local_path.exists():
+        try:
+            with open(local_path, "wb") as f:
+                if meta.get("size", 0) > 0:
+                    f.seek(meta.get("size", 0) - 1); f.write(b"\0")
+        except Exception: return
+
+    # Trigger Sprint Download
+    threading.Thread(
+        target=_download_file_chunks,
+        args=(project, file_uuid, local_path, meta.get("total_chunks", 1),
+              meta.get("hash", ""), gsid),
+        daemon=True, name=f"Download-{file_uuid[:8]}"
+    ).start()
+    
 def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                            total_chunks: int, expected_hash: str, gsid: str):
     """
-    Background thread: download chunks with Adaptive Velocity (Zone 1) 
-    and Hybrid Socket Stability (Zone 4).
+    FIXED: Handles Firebase Array Coercion.
+    Normalizes lists back into dictionaries before processing.
     """
-    global current_wait_delay, current_active_lanes, TRANSFER_SEMAPHORE
-    global socket_counter # From Zone 4[cite: 28]
-
-    # 1. Acquire a lane from the hardware-aware dynamic pool[cite: 11, 19]
+    global socket_counter
     with TRANSFER_SEMAPHORE:
-        log.section(f"DOWNLOAD START (Slot Acquired): {local_path.name}")
+        log.section(f"DOWNLOAD START: {local_path.name}")
         service = get_drive_service()
+        if not service: return
+
+        # Read directly from local RAM mirror
+        with PROJECT_SYNC_LOCK:
+            entry = PROJECT_SYNC_STATE.get(project, {}).get("transfer", {}).get(file_uuid)
         
-        if not service:
-            log.error(f"[Drive:Error] Could not initialize Google Drive Service for {local_path.name}")
+        if not entry or entry.get("status") != "UPLOAD_COMPLETE":
             return
 
-        deadline = time.time() + TRANSFER_TIMEOUT
-        downloaded = set()
-        retry_stats = {} 
-
-        while len(downloaded) < total_chunks:
-            # Check for hard timeout[cite: 19, 20]
-            if time.time() > deadline:
-                log.error(f"[Download:Timeout] Limit reached for {local_path.name}. Marking FAILED.")
-                _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "FAILED")
-                return
-
-            try:
-                # 2. Fetch metadata from the Control Bus (Firebase)[cite: 11, 19]
-                full_entry = _fb_get(f"{transfer_path(project)}/{file_uuid}")
-                
-                if not full_entry or not isinstance(full_entry, dict):
-                    log.debug(f"[Download] Waiting for Transfer entry to appear on Firebase...")
-                    _adjust_velocity(work_done=False) # Zone 1: Downshift
-                    time.sleep(current_wait_delay)
-                    continue
-
-                chunk_data = full_entry.get("chunks")
-                if chunk_data is None:
-                    _adjust_velocity(work_done=False)
-                    time.sleep(current_wait_delay)
-                    continue
-
-                # --- LIST/DICT NORMALIZATION FIX[cite: 20] ---
-                if isinstance(chunk_data, list):
-                    chunk_map = {str(i): v for i, v in enumerate(chunk_data) if v is not None}
-                elif isinstance(chunk_data, dict):
-                    chunk_map = chunk_data
-                else:
-                    log.warning(f"[Download] Unexpected data type: {type(chunk_data)}")
-                    time.sleep(MAX_DELAY)
-                    continue
-
-                work_done_this_loop = False
-                for idx_str, chunk_info in chunk_map.items():
-                    idx = int(idx_str)
-                    if idx in downloaded: continue
-                    
-                    if not isinstance(chunk_info, dict) or chunk_info.get("status") != "READY":
-                        continue
-
-                    gdrive_id = chunk_info.get("gdrive_id")
-                    log.info(f"[Drive:Access] Pulling ID: {gdrive_id} from Cloud RAM...")
-                    
-                    start_time = time.time()
-                    chunk_bytes = drive_download_chunk(service, gdrive_id)
-                    end_time = time.time()
-
-                    if chunk_bytes is None:
-                        retry_stats[idx] = retry_stats.get(idx, 0) + 1
-                        log.warning(f"[Drive:Fail] Chunk {idx} FAILED (Attempt {retry_stats[idx]}/10).")
-                        if retry_stats[idx] >= 10:
-                            log.error(f"[Download:Abort] Too many failures. Stopping.")
-                            _fb_set(f"{transfer_path(project)}/{file_uuid}/status", "FAILED")
-                            return
-                        continue
-
-                    # Speed calculation[cite: 20]
-                    duration = max(0.001, end_time - start_time)
-                    speed_kb = (len(chunk_bytes) / 1024) / duration
-                    log.info(f"[Download:Progress] Chunk {idx+1}/{total_chunks} | Speed: {speed_kb:.2f} KB/s")
-
-                    # Write at correct offset
-                    offset = idx * CHUNK_SIZE
-                    with open(local_path, "r+b") as f:
-                        f.seek(offset)
-                        f.write(chunk_bytes)
-                    
-                    downloaded.add(idx)
-                    work_done_this_loop = True 
-
-                # --- ZONE 1: ADAPTIVE GEAR SHIFT ---
-                _adjust_velocity(work_done_this_loop)
-
-                if not work_done_this_loop and len(downloaded) < total_chunks:
-                    log.debug(f"[Adaptive] Throttling heartbeat: {current_wait_delay:.1f}s")
-                    time.sleep(current_wait_delay)
-
-            except Exception as e:
-                # EMERGENCY BRAKE: Network Pressure Detected[cite: 11]
-                with velocity_lock:
-                    current_active_lanes = 2 
-                    TRANSFER_SEMAPHORE = threading.Semaphore(current_active_lanes)
-                log.error(f"[Adaptive] Network Pressure! Closing lanes. Error: {e}")
-                time.sleep(5)
-
-        # 3. Final Verification[cite: 20]
-        actual_hash = _sha256(local_path)
-        if expected_hash and actual_hash != expected_hash:
-            log.error(f"[Download:Verify] Checksum MISMATCH! File is corrupted.")
+        # ─── CRITICAL NORMALIZATION FIX ───
+        chunks_raw = entry.get("chunks", {})
+        
+        # If Firebase coerced the indices "0", "1" into a list, convert it back
+        if isinstance(chunks_raw, list):
+            chunk_map = {str(i): v for i, v in enumerate(chunks_raw) if v is not None}
         else:
-            log.info(f"[Download:Success] COMPLETE: {local_path.name} (hash OK)")
-            mark_transfer_server_done(project, file_uuid, get_device_name())
+            chunk_map = chunks_raw
+        # ──────────────────────────────────
 
-            # --- ZONE 4: HYBRID BREATHER LOGIC ---
-            # Prevents OS Socket Exhaustion during 134k file bursts
+        downloaded_count = 0
+        for idx_str, chunk_info in chunk_map.items():
+            idx = int(idx_str)
+            if not isinstance(chunk_info, dict): continue
+            
+            chunk_bytes = drive_download_chunk(service, chunk_info.get("gdrive_id"))
+            if chunk_bytes:
+                with open(local_path, "r+b") as f:
+                    f.seek(idx * CHUNK_SIZE)
+                    f.write(chunk_bytes)
+                downloaded_count += 1
+                log.info(f"[Download] {downloaded_count}/{total_chunks} | {local_path.name}")
+
+        if downloaded_count == total_chunks:
+            if _sha256(local_path) == expected_hash:
+                log.info(f"[Download:Success] {local_path.name}")
+                mark_transfer_server_done(project, file_uuid, get_device_name())
+            
             with socket_lock:
                 socket_counter += 1
                 if socket_counter >= BATCH_LIMIT:
-                    log.info(f"[Zone 4] OS Socket Breather: Batch of {BATCH_LIMIT} reached. Cooling...")
-                    time.sleep(2.0) # rthythmic breath for the OS TCP stack
-                    socket_counter = 0
-
+                    time.sleep(2.0); socket_counter = 0
+                    
 def _apply_move(project: str, item_uuid: str, meta: dict):
     """Apply MOVE: rename/move local file, update inventory."""
     old_path = uuid_to_local_path(project, item_uuid)
@@ -1726,53 +1728,54 @@ import queue
 # Async Event Queues (Fixes Firebase Event Loop Congestion)
 # ══════════════════════════════════════════════════════════════════════════════
 
-# 1. Initialize the thread-safe queue
+# ══════════════════════════════════════════════════════════════════════════════
+# Async Event Queues (Safe RAM Mirroring)
+# ══════════════════════════════════════════════════════════════════════════════
+
 _transfer_event_queue = queue.Queue()
 
 def _transfer_queue_worker():
     """
-    Dedicated background thread to process Firebase transfer events.
-    Decouples the fast network listener from the state updates and GUI pings.
+    Background thread to process Firebase transfer events.
+    Handles 'Atomic Overwrites' at the root level and incremental file updates.
     """
     log.debug("[TransferQueue] Worker thread started.")
     while True:
         try:
-            # Get next event from queue[cite: 21, 28]
             project, evt_path, data = _transfer_event_queue.get()
-            
-            # Re-implementing the logic from your original block safely here:
             _ensure_project_state(project)
             
-            # Mirror the incoming signal into local memory safely[cite: 28, 29]
             with PROJECT_SYNC_LOCK:
+                # CASE 1: Atomic Root Update (Full Snapshot)
                 if evt_path == "/":
-                    PROJECT_SYNC_STATE[project]["transfer"] = data
+                    # FIX: Ensure it falls back to empty dict {} if data is None
+                    PROJECT_SYNC_STATE[project]["transfer"] = data if data else {}
+                
+                # CASE 2: Legacy / Incremental File Update
                 else:
-                    # Update specific file entry within the mirror[cite: 28, 29]
                     file_uuid = evt_path.lstrip("/")
                     
-                    # Handle potential deletions[cite: 28, 29]
+                    # Ensure the transfer dictionary exists for this project[cite: 19]
+                    if not isinstance(PROJECT_SYNC_STATE[project].get("transfer"), dict):
+                        PROJECT_SYNC_STATE[project]["transfer"] = {}
+                    
                     if data is None:
-                        if isinstance(PROJECT_SYNC_STATE[project].get("transfer"), dict):
-                            PROJECT_SYNC_STATE[project]["transfer"].pop(file_uuid, None)
+                        # Handle specific file deletion in the signaling plane
+                        PROJECT_SYNC_STATE[project]["transfer"].pop(file_uuid, None)
                     else:
-                        # Ensure the target exists before nested assignment[cite: 28, 29]
-                        if not isinstance(PROJECT_SYNC_STATE[project].get("transfer"), dict):
-                            PROJECT_SYNC_STATE[project]["transfer"] = {}
+                        # Update exactly one file entry in the mirror
                         PROJECT_SYNC_STATE[project]["transfer"][file_uuid] = data
             
-            log.debug(f"[TransferStream] Mirrored update for {project} path={evt_path}")
+            # log.debug(f"[TransferStream] Mirrored: {project} path={evt_path}")
             
-            # Ping the GUI refresh from this background thread[cite: 28, 29]
+            # Update GUI once per network event to keep the UI snappy[cite: 11, 19]
             _fire_gui_update() 
-            
-            # Signal queue that task is done[cite: 21, 28]
             _transfer_event_queue.task_done()
             
         except Exception as e:
-            log.error(f"[TransferQueue] Processing error: {e}", exc_info=True)
+            log.error(f"[TransferQueue] Processing error: {e}")
 
-# 2. Start the worker thread once[cite: 28, 29]
+# Launch the processor once at boot[cite: 11, 19]
 threading.Thread(target=_transfer_queue_worker, daemon=True, name="TransferQueueProcessor").start()
 # ══════════════════════════════════════════════════════════════════════════════
 # Firebase stream for ProjectSync (Journal + Transfer per project)
@@ -1807,33 +1810,34 @@ def subscribe_project_streams(project: str, stop_event: threading.Event):
 
 
 def _on_journal_event(project: str, event):
-    """Handle incoming journal stream event from another server."""
-    data     = event.data
-    evt_path = getattr(event, "path", "/")
+    """Receiver: Chronologically unpacks Atomic Bundle root updates."""
+    data, evt_path = event.data, getattr(event, "path", "/")
+    if data is None: return
 
-    if evt_path == "/" or data is None:
+    # Case: Atomic Bundle (Root Update)
+    if evt_path == "/":
+        if isinstance(data, dict):
+            # Sort by GSID key to maintain sync order
+            for gsid, entry in sorted(data.items()):
+                if isinstance(entry, dict):
+                    _process_journal_logic(project, gsid, entry)
         return
 
-    # evt_path = /gsid or /gsid/field
+    # Case: Incremental Entry
     gsid = evt_path.lstrip("/").split("/")[0]
-    if not gsid or not isinstance(data, dict):
-        return
+    if gsid and isinstance(data, dict):
+        _process_journal_logic(project, gsid, data)
 
-    # Skip own entries
-    if data.get("origin") == get_device_name():
-        return
-
-    checkpoint = get_checkpoint(project)
-    if gsid <= checkpoint:
-        return  # already processed
-
-    log.info(f"[JournalStream] New entry gsid={gsid} action={data.get('action')} from {data.get('origin')}")
+def _process_journal_logic(project: str, gsid: str, entry: dict):
+    """Internal helper for journal instruction safety."""
+    if entry.get("origin") == get_device_name() or gsid <= get_checkpoint(project):
+        return 
     try:
-        _apply_journal_entry(project, gsid, data)
+        _apply_journal_entry(project, gsid, entry)
         set_checkpoint(project, gsid)
         _fire_gui_update()
     except Exception as e:
-        log.error(f"[JournalStream] Apply failed gsid={gsid}: {e}", exc_info=True)
+        log.error(f"[Journal] Apply failed: {e}")
 
 def _on_transfer_event(project: str, event):
     """
