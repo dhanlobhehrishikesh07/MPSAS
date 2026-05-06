@@ -17,8 +17,9 @@ REQUIRED_PACKAGES = [
     ("google_auth_oauthlib",     "google-auth-oauthlib"),
     ("google.auth.transport",    "google-auth-httplib2"),
     ("googleapiclient",          "google-api-python-client"),
+    ("watchdog",                 "watchdog"), # ADDED: For event-driven OS watching
+    ("psutil",                   "psutil"),
 ]
-
 
 def _is_installed(import_name: str) -> bool:
     try:

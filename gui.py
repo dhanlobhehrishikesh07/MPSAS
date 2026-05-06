@@ -642,23 +642,28 @@ class App(tk.Tk):
         self._refresh_transfer_list()
 
     def _refresh_transfer_list(self):
-        """REFACTORED: Reads from local PROJECT_SYNC_STATE mirror SAFELY. No network calls."""
+        """
+        FIXED: High-velocity UI refresh.
+        Removes deepcopy to prevent main-thread lockup and GUI freezing.
+        """
         try:
+            # Clear the treeview first
             for row in self._xfer_tree.get_children():
                 self._xfer_tree.delete(row)
-
-            # ADDED: Safely grab a deep snapshot of the current state to avoid iteration crashes
-            import copy
+    
+            # 1. Acquire lock only long enough to get project names
             with core.PROJECT_SYNC_LOCK:
-                local_state_snapshot = copy.deepcopy(core.PROJECT_SYNC_STATE)
+                proj_names = list(core.PROJECT_SYNC_STATE.keys())
 
-            # Iterate through local memory snapshot, NOT the live dictionary
-            for proj_name, state in local_state_snapshot.items():
-                transfer_data = state.get("transfer", {})
-            
+            for proj_name in proj_names:
+                # 2. Acquire lock briefly to grab a shallow copy of the transfer dict
+                with core.PROJECT_SYNC_LOCK:
+                    transfer_data = core.PROJECT_SYNC_STATE.get(proj_name, {}).get("transfer", {}).copy()
+                
                 if not isinstance(transfer_data, dict):
                     continue
                 
+                # 3. Iterate through the shallow copy (much faster than deepcopy)
                 for file_uuid, entry in transfer_data.items():
                     if not isinstance(entry, dict):
                         continue
@@ -668,6 +673,8 @@ class App(tk.Tk):
                     total  = entry.get("total_chunks", 1)
                 
                     chunks_raw = entry.get("chunks", {})
+                    
+                    # Fast chunk counting logic
                     if isinstance(chunks_raw, dict):
                         chunks_iterable = chunks_raw.values()
                     else:
@@ -677,8 +684,11 @@ class App(tk.Tk):
                                   if isinstance(c, dict) and c.get("status") == "READY"])
                 
                     progress = f"{done_c}/{total}"
+                    
+                    # Insert into the UI
                     self._xfer_tree.insert("", "end",
                         values=(proj_name, file_uuid[:12], fname, status, progress))
+                        
         except Exception as e:
             log.error(f"_refresh_transfer_list error: {e}")
 
