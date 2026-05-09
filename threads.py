@@ -15,7 +15,7 @@ import threading
 import debug_logger as log
 import core
 
-JANITOR_INTERVAL   = 5 * 60   # run janitor every 5 minutes
+JANITOR_INTERVAL   = 15 * 60   # 15 min base — gives download threads 5+ min of safe headroom above MIN_ENTRY_AGE
 REPLAY_INTERVAL    = 60        # re-check journal every 60 s (in case of missed events)
 
 
@@ -111,12 +111,26 @@ class ServerThreadManager:
             log.error(f"[ThreadManager] Project init failed for {proj_name}: {e}", exc_info=True)
 
     def _loop_janitor(self):
-        """Periodically clean up Drive and prune journal."""
+        """Periodically clean up Drive and prune journal.
+        FIX: Base interval raised to 15 min to give MIN_ENTRY_AGE (5 min) + 10 min buffer.
+        FIX: Adaptive backoff increases interval further when backlog is large.
+        This ensures Janitor NEVER races ahead of active download threads.
+        """
         log.debug("Janitor: started")
-        while not self._stop.wait(JANITOR_INTERVAL):
+        interval = JANITOR_INTERVAL
+        while not self._stop.wait(interval):
             try:
                 for proj_name in list(core.LIVE_STATE["projects"].keys()):
                     core.run_janitor(proj_name)
+                total_pending = sum(
+                    len(core.PROJECT_SYNC_STATE.get(p, {}).get("transfer", {}))
+                    for p in core.LIVE_STATE["projects"]
+                )
+                if total_pending > 1000:
+                    interval = min(30 * 60, JANITOR_INTERVAL * 2)
+                    log.debug(f"[Janitor] Backlog={total_pending} — slowing to {interval//60}min cycle")
+                else:
+                    interval = JANITOR_INTERVAL
             except Exception as e:
                 log.error(f"[Janitor] Error: {e}", exc_info=True)
         log.debug("Janitor: exiting")
