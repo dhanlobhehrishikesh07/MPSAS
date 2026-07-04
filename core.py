@@ -176,6 +176,58 @@ def _is_receiver_path(path: Path) -> bool:
     with _RECEIVER_WRITTEN_LOCK:
         return str(path).lower() in _RECEIVER_WRITTEN
 
+# ─── FIX 10: Sender-side in-flight upload tracker ─────────────────────────────
+# Root cause of the double-fire redundant upload bug: watchdog fires a
+# `Created` event AND a `Modified` event for the same brand-new file almost
+# simultaneously. sync_create_file()'s multi-server branch hands the file
+# off to a background upload thread and returns immediately WITHOUT writing
+# the new file into the local RAM inventory (that only happens once the
+# background thread finishes and pushes to Firebase). So when the second
+# event arrives a few milliseconds later, the "is this already tracked?"
+# scan in _trigger_sync checks that same not-yet-updated inventory, finds
+# nothing, and fires a second, fully independent upload of the same file.
+#
+# Fix: the instant _trigger_sync decides to start a new sync for a path, it
+# marks that path as "in flight" here — synchronously, before any thread is
+# spawned. Every later event for that same path (Created, Modified, or a
+# duplicate Created) checks this set first and is skipped for free, with no
+# dependency on inventory replication timing at all. The mark is cleared
+# only once the upload actually finishes (success, partial failure, or
+# exception) so a genuine later edit to the same path is not lost.
+#
+# Each entry also stores a timestamp so a stale mark (e.g. process crash
+# mid-upload before a previous run) can never permanently block future
+# syncs of that path — _reap_stale_sender_marks() is called from the
+# Janitor cycle to clear anything older than _SENDER_UPLOAD_STALE_AFTER.
+_SENDER_UPLOADING: dict[str, float] = {}
+_SENDER_UPLOADING_LOCK = threading.Lock()
+_SENDER_UPLOAD_STALE_AFTER = 20 * 60  # 20 minutes — matches download timeout
+
+def _mark_sender_uploading(path_key: str):
+    with _SENDER_UPLOADING_LOCK:
+        _SENDER_UPLOADING[path_key] = time.time()
+
+def _unmark_sender_uploading(path_key: str):
+    with _SENDER_UPLOADING_LOCK:
+        _SENDER_UPLOADING.pop(path_key, None)
+
+def _is_sender_uploading(path_key: str) -> bool:
+    with _SENDER_UPLOADING_LOCK:
+        return path_key in _SENDER_UPLOADING
+
+def _reap_stale_sender_marks():
+    """Safety net: clears any in-flight mark older than 20 minutes so a
+    crashed/aborted upload thread can never permanently block future
+    syncs of that path. Called once per Janitor cycle."""
+    now = time.time()
+    with _SENDER_UPLOADING_LOCK:
+        stale = [k for k, ts in _SENDER_UPLOADING.items()
+                 if now - ts > _SENDER_UPLOAD_STALE_AFTER]
+        for k in stale:
+            _SENDER_UPLOADING.pop(k, None)
+    if stale:
+        log.warning(f"[Watcher] Reaped {len(stale)} stale in-flight upload mark(s).")
+
 # ─── Per-project file watchers ───────────────────────────────────────────────
 _watchers: dict = {}
 
@@ -1045,9 +1097,22 @@ def _get_or_create_folder_uuid(project: str, folder_name: str, parent_id: str) -
     return new_uuid
 
 
-def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root") -> str:
+def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
+                      path_key: str | None = None) -> str:
+    """
+    FIX 10: path_key is the in-flight upload marker registered by the watcher
+    (_trigger_sync) before this function is called. If the background upload
+    path is taken, ownership of clearing that mark passes to
+    _upload_file_chunks (it runs in a separate thread and may take a long
+    time). Every other exit from this function clears the mark itself,
+    since the caller has finished the whole thing synchronously.
+    """
+    if path_key is None:
+        path_key = str(local_path).lower()
+
     if not local_path.exists() or not local_path.is_file():
         log.warning(f"[Sync:CREATE] File not found: {local_path}")
+        _unmark_sender_uploading(path_key)
         return ""
 
     file_uuid    = str(uuid.uuid4())
@@ -1066,14 +1131,19 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root") 
 
     # FIX 6: Use > 0 not > 1; and always record in local inventory
     if len(LIVE_STATE["registered"]) > 0:
+        # FIX 10: _upload_file_chunks now owns clearing the in-flight mark
+        # (in its own try/finally) once the upload actually completes.
         threading.Thread(
             target=_upload_file_chunks,
-            args=(project, file_uuid, local_path, total_chunks, meta),
+            args=(project, file_uuid, local_path, total_chunks, meta, path_key),
             daemon=True, name=f"Upload-{file_uuid[:8]}"
         ).start()
     else:
-        meta["checksum"] = _sha256(local_path)
-        add_to_inventory(project, file_uuid, "files", meta)
+        try:
+            meta["checksum"] = _sha256(local_path)
+            add_to_inventory(project, file_uuid, "files", meta)
+        finally:
+            _unmark_sender_uploading(path_key)
 
     return file_uuid
 
@@ -1081,76 +1151,94 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root") 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
-                         total_chunks: int, file_meta: dict):
+                         total_chunks: int, file_meta: dict,
+                         path_key: str | None = None):
+    """
+    FIX 10: path_key is the in-flight marker set by the watcher before this
+    thread was started. This function now owns clearing it — via the outer
+    try/finally — no matter which of the three exit paths is taken
+    (full success, partial-chunk-failure abort, or Firebase push exception).
+    This closes the double-fire redundant-upload window: any Created/
+    Modified event that arrives for this path while the upload is still
+    running is skipped by the watcher instead of starting a second upload.
+    """
+    if path_key is None:
+        path_key = str(local_path).lower()
+
     log.section(f"PARALLEL UPLOAD: {local_path.name}")
 
-    chunk_payload: dict = {}
+    try:
+        chunk_payload: dict = {}
 
-    def upload_worker(idx):
-        worker_service = get_drive_service()
-        if not worker_service:
-            return idx, None
-        try:
-            with open(local_path, "rb") as f_chunk:
-                f_chunk.seek(idx * CHUNK_SIZE)
-                chunk_data = f_chunk.read(CHUNK_SIZE)
-            c_hash = hashlib.sha256(chunk_data).hexdigest()
-            g_id   = drive_upload_chunk(worker_service, chunk_data, f"{file_uuid}_{idx}")
-            if g_id:
-                return idx, {"gdrive_id": g_id, "status": "READY",
-                             "hash": c_hash, "uploaded_at": _now_ts()}
-            else:
-                log.warning(f"[Upload] Chunk {idx} permanently failed for "
-                            f"{local_path.name} — skipping chunk.")
+        def upload_worker(idx):
+            worker_service = get_drive_service()
+            if not worker_service:
                 return idx, None
-        except Exception as e:
-            log.error(f"[Upload:Chunk-{idx}] Exception: {e}")
-            return idx, None
+            try:
+                with open(local_path, "rb") as f_chunk:
+                    f_chunk.seek(idx * CHUNK_SIZE)
+                    chunk_data = f_chunk.read(CHUNK_SIZE)
+                c_hash = hashlib.sha256(chunk_data).hexdigest()
+                g_id   = drive_upload_chunk(worker_service, chunk_data, f"{file_uuid}_{idx}")
+                if g_id:
+                    return idx, {"gdrive_id": g_id, "status": "READY",
+                                 "hash": c_hash, "uploaded_at": _now_ts()}
+                else:
+                    log.warning(f"[Upload] Chunk {idx} permanently failed for "
+                                f"{local_path.name} — skipping chunk.")
+                    return idx, None
+            except Exception as e:
+                log.error(f"[Upload:Chunk-{idx}] Exception: {e}")
+                return idx, None
 
-    with TRANSFER_SEMAPHORE:
-        with ThreadPoolExecutor(max_workers=5) as executor:
-            futures = [executor.submit(upload_worker, i) for i in range(total_chunks)]
-            for future in as_completed(futures):
-                idx, result = future.result()
-                if result:
-                    chunk_payload[str(idx)] = result
+        with TRANSFER_SEMAPHORE:
+            with ThreadPoolExecutor(max_workers=5) as executor:
+                futures = [executor.submit(upload_worker, i) for i in range(total_chunks)]
+                for future in as_completed(futures):
+                    idx, result = future.result()
+                    if result:
+                        chunk_payload[str(idx)] = result
 
-        if len(chunk_payload) < max(1, total_chunks * 0.5):
-            log.error(f"[Upload] Too many chunks failed ({len(chunk_payload)}/{total_chunks}) "
-                      f"for {local_path.name}. Aborting.")
-            return
+            if len(chunk_payload) < max(1, total_chunks * 0.5):
+                log.error(f"[Upload] Too many chunks failed ({len(chunk_payload)}/{total_chunks}) "
+                          f"for {local_path.name}. Aborting.")
+                return
 
-        file_meta["checksum"] = _sha256(local_path)
+            file_meta["checksum"] = _sha256(local_path)
 
-        try:
-            gsid         = _next_gsid(project)
-            atomic_bundle = {
-                f"{inventory_path(project)}/files/{file_uuid}": file_meta,
-                f"{journal_path(project)}/{gsid}": {
-                    "action": "CREATE", "uuid": file_uuid,
-                    "origin": get_device_name(), "timestamp": _now_ts(),
-                    "gsid": gsid, "meta": file_meta,
-                },
-                f"{transfer_path(project)}/{file_uuid}": {
-                    "file_name":     file_meta["name"],
-                    "total_chunks":  total_chunks,
-                    "gsid":          gsid,
-                    "status":        "UPLOAD_COMPLETE",
-                    "sender":        get_device_name(),
-                    "started_at":    _now_ts(),
-                    "chunks":        chunk_payload,
-                    "sync_progress": {s: "PENDING" for s in LIVE_STATE["registered"]
-                                      if s != get_device_name()},
-                },
-            }
-            _fb_ref("/").update(atomic_bundle)
+            try:
+                gsid         = _next_gsid(project)
+                atomic_bundle = {
+                    f"{inventory_path(project)}/files/{file_uuid}": file_meta,
+                    f"{journal_path(project)}/{gsid}": {
+                        "action": "CREATE", "uuid": file_uuid,
+                        "origin": get_device_name(), "timestamp": _now_ts(),
+                        "gsid": gsid, "meta": file_meta,
+                    },
+                    f"{transfer_path(project)}/{file_uuid}": {
+                        "file_name":     file_meta["name"],
+                        "total_chunks":  total_chunks,
+                        "gsid":          gsid,
+                        "status":        "UPLOAD_COMPLETE",
+                        "sender":        get_device_name(),
+                        "started_at":    _now_ts(),
+                        "chunks":        chunk_payload,
+                        "sync_progress": {s: "PENDING" for s in LIVE_STATE["registered"]
+                                          if s != get_device_name()},
+                    },
+                }
+                _fb_ref("/").update(atomic_bundle)
 
-            inv = get_local_inventory(project)
-            inv.setdefault("files", {})[file_uuid] = file_meta
-            save_local_inventory(project, inv)
-            log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
-        except Exception as e:
-            log.error(f"[Upload] Atomic push failed: {e}")
+                inv = get_local_inventory(project)
+                inv.setdefault("files", {})[file_uuid] = file_meta
+                save_local_inventory(project, inv)
+                log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
+            except Exception as e:
+                log.error(f"[Upload] Atomic push failed: {e}")
+    finally:
+        # FIX 10: Always clear the in-flight mark, on every exit path, so the
+        # watcher can process genuine future events for this path again.
+        _unmark_sender_uploading(path_key)
 
 
 def sync_create_folder(project: str, folder_name: str, parent_uuid: str = "root") -> str:
@@ -1358,10 +1446,37 @@ def _apply_create_folder(project: str, folder_uuid: str, meta: dict):
     save_local_inventory(project, inv)
 
 
+# FIX 12 support: prevents two applies (normal journal replay, a
+# corruption-triggered retry, and a reconciliation pass) from ever running
+# concurrently for the same file_uuid, which would mean two threads writing
+# chunks into the same local file at once.
+_APPLYING_UUIDS: set[str] = set()
+_APPLYING_UUIDS_LOCK = threading.Lock()
+
+def _try_start_apply(file_uuid: str) -> bool:
+    with _APPLYING_UUIDS_LOCK:
+        if file_uuid in _APPLYING_UUIDS:
+            return False
+        _APPLYING_UUIDS.add(file_uuid)
+        return True
+
+def _finish_apply(file_uuid: str):
+    with _APPLYING_UUIDS_LOCK:
+        _APPLYING_UUIDS.discard(file_uuid)
+
+
 def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
-    """Receiver-side file creation: build ghost shell then download chunks.
+    """Receiver-side file creation entry point: build ghost shell then
+    download chunks.
     FIX 1/3: Register the local path in _RECEIVER_WRITTEN before writing any
     bytes so the watcher skips it and does NOT re-upload back to Drive.
+    FIX 12: Guarded by _try_start_apply so a corruption retry or a
+    reconciliation pass can never overlap with an apply already in flight
+    for this same file_uuid. This function OWNS acquiring the guard; the
+    actual work is in _apply_create_file_body so that a corruption retry
+    (which is logically a continuation of the same apply, still holding
+    the guard) can call the body directly without trying to re-acquire a
+    guard it already holds.
     """
     current_inv  = get_local_inventory(project)
 
@@ -1369,6 +1484,30 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
     if existing_meta and gsid < get_checkpoint(project):
         log.debug(f"[Apply:Skip] Older GSID received for {file_uuid}. Ignoring.")
         return
+
+    if not _try_start_apply(file_uuid):
+        log.debug(f"[Apply:Skip] {file_uuid} is already being applied — "
+                  f"skipping duplicate/overlapping apply.")
+        return
+
+    started = _apply_create_file_body(project, file_uuid, meta, gsid, current_inv)
+    if not started:
+        # Body returned early (no local_path / ghost-shell write failed) —
+        # no download thread was started, so nobody else will ever release
+        # this guard. Release it here.
+        _finish_apply(file_uuid)
+
+
+def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
+                             current_inv: dict | None = None) -> bool:
+    """Does the actual ghost-shell + download-thread-launch work.
+    Returns True if a background download thread was started (that thread's
+    own `finally` is then responsible for releasing the _APPLYING_UUIDS
+    guard for file_uuid), or False if it returned early (caller must release
+    the guard itself). The caller is assumed to already hold the guard.
+    """
+    if current_inv is None:
+        current_inv = get_local_inventory(project)
 
     file_meta = {
         "name":          meta.get("name", file_uuid),
@@ -1387,7 +1526,7 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
 
     local_path = _uuid_to_local_path_from_inv(project, file_uuid, current_inv)
     if not local_path:
-        return
+        return False
 
     # FIX 1/3: Register path BEFORE touching disk so watcher events are suppressed
     _mark_receiver_path(local_path)
@@ -1402,28 +1541,110 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
     except Exception as e:
         log.error(f"[Apply:Ghost] Shell failed: {e}")
         _unmark_receiver_path(local_path)
-        return
+        return False
 
     threading.Thread(
         target=_download_file_chunks,
         args=(project, file_uuid, local_path,
-              file_meta["total_chunks"], file_meta["checksum"], gsid),
+              file_meta["total_chunks"], file_meta["checksum"], gsid, meta),
         daemon=True,
         name=f"Download-{file_uuid[:8]}",
     ).start()
+    return True
+
+
+# FIX 11: Silent-corruption quarantine + bounded auto-retry.
+# Root cause of the "landed but wrong bytes" accuracy hole: when the final
+# whole-file hash didn't match, the code logged an error and stopped — the
+# wrong-content file was left in place under its real name, indistinguishable
+# from a correct one to anything that isn't re-hashing it. That's the worst
+# kind of failure because it's invisible: the sync log shows nothing wrong.
+MAX_CORRUPTION_RETRIES = 3
+_corruption_retry_counts: dict[str, int] = {}
+_corruption_retry_lock = threading.Lock()
+
+def _quarantine_and_retry_corrupted_file(project: str, file_uuid: str,
+                                          local_path: Path, gsid: str,
+                                          origin_meta: dict) -> bool:
+    """
+    Called when a fully-downloaded file fails its final whole-file hash
+    check. Moves the wrong-content bytes out of the live path (so nothing
+    downstream ever reads them believing they're correct), clears the local
+    inventory entry for this uuid (so it reads as "missing" rather than
+    "silently wrong" if anything inspects state before the retry lands),
+    and re-runs the apply pipeline from scratch — up to
+    MAX_CORRUPTION_RETRIES times — before giving up and leaving the gap for
+    the reconciliation pass (FIX 12) to catch on its next cycle.
+
+    IMPORTANT: this is called from inside the failing download's own thread,
+    which already holds the _APPLYING_UUIDS guard for file_uuid. It calls
+    _apply_create_file_body directly (not the public _apply_create_file
+    wrapper) so it reuses that same guard ownership instead of trying to
+    re-acquire a guard it's already holding — which would just deadlock the
+    retry (it would always see "already applying" and skip).
+
+    Returns True if a new download thread was started (guard ownership
+    transfers to it — the caller must NOT release the guard itself), or
+    False if no retry was started (caller must release the guard).
+    """
+    try:
+        quarantine_dir = local_path.parent / ".mpsas_quarantine"
+        quarantine_dir.mkdir(parents=True, exist_ok=True)
+        dest = quarantine_dir / f"{file_uuid}_{int(time.time())}_{local_path.name}"
+        if local_path.exists():
+            shutil.move(str(local_path), str(dest))
+        log.warning(f"[Download:Quarantine] Corrupted '{local_path.name}' "
+                    f"moved to {dest} (not left under its real name).")
+    except Exception as e:
+        log.error(f"[Download:Quarantine] Failed to quarantine {local_path}: {e}")
+
+    try:
+        inv = get_local_inventory(project)
+        inv.get("files", {}).pop(file_uuid, None)
+        save_local_inventory(project, inv)
+    except Exception as e:
+        log.error(f"[Download:Quarantine] Inventory cleanup failed for {file_uuid}: {e}")
+
+    with _corruption_retry_lock:
+        attempts = _corruption_retry_counts.get(file_uuid, 0) + 1
+        _corruption_retry_counts[file_uuid] = attempts
+
+    if attempts <= MAX_CORRUPTION_RETRIES:
+        log.warning(f"[Download:Retry] Re-attempting '{local_path.name}' "
+                    f"(corruption retry {attempts}/{MAX_CORRUPTION_RETRIES})")
+        try:
+            return _apply_create_file_body(project, file_uuid, origin_meta, gsid)
+        except Exception as e:
+            log.error(f"[Download:Retry] Re-apply failed for {file_uuid}: {e}")
+            return False
+    else:
+        log.error(f"[Download:GaveUp] '{local_path.name}' failed hash verification "
+                  f"{MAX_CORRUPTION_RETRIES} times in a row. Leaving for the next "
+                  f"reconciliation pass rather than retrying forever.")
+        return False
 
 
 def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
-                            total_chunks: int, expected_hash: str, gsid: str):
+                            total_chunks: int, expected_hash: str, gsid: str,
+                            origin_meta: dict | None = None):
     """Pipelined Parallel Downloader.
     FIX 1/3: Unmarks the receiver path on completion so watcher can resume
     tracking the file (e.g. for future local edits that should be synced).
+    FIX 11: origin_meta (the raw journal meta) is threaded through so that a
+    final hash-mismatch can trigger a clean, bounded re-apply instead of
+    silently leaving corrupted bytes on disk under the real filename.
     """
+    if origin_meta is None:
+        origin_meta = {}
     global socket_counter
     downloaded_count  = 0
     processed_indices: set[int] = set()
     start_time        = time.time()
     MAX_DOWNLOAD_WAIT = 20 * 60  # 20 minutes
+    # FIX 12: tracks whether a corruption-triggered retry started a new
+    # download thread that has taken over ownership of the _APPLYING_UUIDS
+    # guard for this file_uuid — if so, THIS call's finally must not release it.
+    retry_started = False
 
     try:
         while downloaded_count < total_chunks:
@@ -1497,10 +1718,17 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                 log.info(f"[Download:Success] {local_path.name}")
                 mark_transfer_server_done(project, file_uuid, get_device_name())
                 _adjust_velocity(True)
+                with _corruption_retry_lock:
+                    _corruption_retry_counts.pop(file_uuid, None)
             else:
                 log.error(f"[Download:FAIL] Final hash mismatch for {local_path.name}! "
                           f"expected={expected_hash[:12]} got={actual_hash[:12]}")
                 _adjust_velocity(False)
+                # FIX 11: don't leave wrong bytes silently in place — quarantine
+                # and auto-retry instead of just logging and stopping.
+                retry_started = _quarantine_and_retry_corrupted_file(
+                    project, file_uuid, local_path, gsid, origin_meta
+                )
 
             with socket_lock:
                 socket_counter += 1
@@ -1512,6 +1740,10 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
         # FIX 1/3: Always unmark so future local edits to this file are tracked
         # Use a small delay so the final write event is already consumed by watchdog
         threading.Timer(3.0, _unmark_receiver_path, args=(local_path,)).start()
+        # FIX 12: only release the apply-in-progress guard if a retry didn't
+        # just take over ownership of it for a new download thread.
+        if not retry_started:
+            _finish_apply(file_uuid)
 
 
 def _apply_move(project: str, item_uuid: str, meta: dict):
@@ -1674,6 +1906,18 @@ class _ProjectWatcher(FileSystemEventHandler):
         self._handle_delete(path)
 
     def _trigger_sync(self, path: Path):
+        # FIX 10: in-flight guard closes the double-fire redundant-upload bug.
+        # watchdog fires Created AND Modified for the same brand-new file
+        # almost simultaneously; the inventory-based check below can't catch
+        # the second event because the local inventory isn't updated until
+        # the (possibly slow, network-bound) upload finishes. This check has
+        # no such lag — it's a synchronous, in-memory flag set the instant
+        # the first event starts a sync for this path.
+        path_key = str(path).lower()
+        if _is_sender_uploading(path_key):
+            log.debug(f"[Watcher] Skipping duplicate event for in-flight upload: {path.name}")
+            return
+
         try:
             inv         = get_local_inventory(self.project)
             parent_uuid = self._get_parent_uuid(path)
@@ -1686,11 +1930,24 @@ class _ProjectWatcher(FileSystemEventHandler):
                             meta.get("parent_id") == parent_uuid):
                         return  # Already tracked — skip to avoid re-upload loop
 
+            # FIX 10: mark BEFORE doing anything else — synchronous, so the
+            # very next event for this path (even microseconds later) sees it.
+            _mark_sender_uploading(path_key)
+
             if path.is_dir():
-                sync_create_folder(self.project, path.name, parent_uuid)
+                try:
+                    sync_create_folder(self.project, path.name, parent_uuid)
+                finally:
+                    # sync_create_folder is fully synchronous — safe to
+                    # clear the mark as soon as it returns.
+                    _unmark_sender_uploading(path_key)
             else:
-                sync_create_file(self.project, path, parent_uuid)
+                # sync_create_file clears the mark itself: immediately for
+                # the single-server branch, or once the background upload
+                # thread finishes for the multi-server branch.
+                sync_create_file(self.project, path, parent_uuid, path_key=path_key)
         except Exception as e:
+            _unmark_sender_uploading(path_key)
             log.error(f"[Watcher:Sync] {e}")
 
     def _handle_delete(self, path: Path):
@@ -1758,8 +2015,127 @@ def stop_project_watchers():
 # Janitor
 # ══════════════════════════════════════════════════════════════════════════════
 
+# ══════════════════════════════════════════════════════════════════════════════
+# FIX 12: Reconciliation — catches "truly missing" files
+# ══════════════════════════════════════════════════════════════════════════════
+# The journal/watcher/janitor pipeline is entirely event-driven: it reacts to
+# things it was told happened. If a CREATE's journal/transfer entry was ever
+# lost or never written in the first place — a dropped Firebase write, a
+# crash between steps of an atomic bundle, a device going offline mid-upload
+# — nothing in the reactive pipeline ever notices, because nothing ever
+# fires an event for it. That's exactly the audit's "truly missing" column.
+# This pass periodically re-checks ground truth directly: does everything
+# Firebase's inventory says should exist actually exist on this disk, with
+# matching bytes? Anything that doesn't gets a fresh, bounded re-apply.
+
+_RECONCILE_LAST_RUN: dict[str, float] = {}
+RECONCILE_INTERVAL = 10 * 60          # run at most every 10 minutes per project
+MAX_RECONCILE_PER_RUN = 500           # cap Firebase reads/local hashing per cycle
+
+def run_reconciliation(project: str):
+    """
+    Compares the authoritative Firebase inventory for `project` against what
+    actually exists on local disk (inventory record present? file present?
+    hash matches?), independent of the journal/watcher event pipeline.
+    Self-throttled to RECONCILE_INTERVAL so it's safe to call from every
+    Janitor cycle without hammering Firebase or the disk.
+    """
+    now  = time.time()
+    last = _RECONCILE_LAST_RUN.get(project, 0.0)
+    if now - last < RECONCILE_INTERVAL:
+        return
+    _RECONCILE_LAST_RUN[project] = now
+
+    log.info(f"[Reconcile] Running for project: {project}")
+
+    remote_inv = _fb_get(inventory_path(project))
+    if not remote_inv or not isinstance(remote_inv, dict):
+        return
+
+    remote_files = remote_inv.get("files", {})
+    if not isinstance(remote_files, dict) or not remote_files:
+        return
+
+    local_inv   = get_local_inventory(project)
+    local_files = local_inv.get("files", {})
+
+    checked   = 0
+    recovered = 0
+
+    for file_uuid, remote_meta in list(remote_files.items()):
+        if not isinstance(remote_meta, dict):
+            continue
+        if checked >= MAX_RECONCILE_PER_RUN:
+            log.debug(f"[Reconcile] Capped at {MAX_RECONCILE_PER_RUN} entries this cycle "
+                      f"for {project}; remainder will be checked next cycle.")
+            break
+        checked += 1
+
+        # Skip anything already mid-apply (normal replay, a corruption retry,
+        # or a previous reconciliation hit still running) — never overlap.
+        if file_uuid in _APPLYING_UUIDS:
+            continue
+
+        local_meta = local_files.get(file_uuid)
+        local_path = _uuid_to_local_path_from_inv(project, file_uuid, local_inv)
+
+        needs_recovery = False
+        reason = ""
+
+        if local_meta is None:
+            needs_recovery, reason = True, "no local inventory record"
+        elif not local_path or not local_path.exists():
+            needs_recovery, reason = True, "missing from disk"
+        else:
+            expected_hash = remote_meta.get("checksum", "")
+            if expected_hash:
+                try:
+                    actual_hash = _sha256(local_path)
+                except Exception:
+                    actual_hash = None
+                if actual_hash != expected_hash:
+                    needs_recovery, reason = True, "on-disk hash mismatch"
+
+        if needs_recovery:
+            log.warning(f"[Reconcile] '{remote_meta.get('name', file_uuid)}' "
+                        f"({reason}) — re-triggering apply.")
+            try:
+                # Fresh gsid guarantees it's newer than any existing checkpoint,
+                # so _apply_create_file's own conflict check won't skip it.
+                fresh_gsid = _next_gsid(project)
+                _apply_create_file(project, file_uuid, remote_meta, fresh_gsid)
+                recovered += 1
+            except Exception as e:
+                log.error(f"[Reconcile] Re-apply failed for {file_uuid}: {e}")
+
+    if recovered:
+        log.info(f"[Reconcile] {project}: re-triggered {recovered} file(s) "
+                 f"out of {checked} checked this cycle.")
+    else:
+        log.debug(f"[Reconcile] {project}: {checked} file(s) checked, all consistent.")
+
+
 def run_janitor(project: str):
     log.info(f"[Janitor] Running for project: {project}")
+
+    # FIX 10: clear any stale in-flight upload marks before anything else,
+    # so a crashed/interrupted upload can never permanently block future
+    # syncs of that path. Cheap, in-memory, safe to run every cycle.
+    try:
+        _reap_stale_sender_marks()
+    except Exception as e:
+        log.warning(f"[Janitor] Stale-mark reap failed: {e}")
+
+    # FIX 12: reconciliation pass. Deliberately runs BEFORE the transfer-index
+    # early-return below — an empty transfer index means everything the
+    # event pipeline knows about has already synced, which is exactly the
+    # steady state where a file that silently never got a transfer entry at
+    # all (the "truly missing" case) would otherwise never be caught.
+    try:
+        run_reconciliation(project)
+    except Exception as e:
+        log.warning(f"[Reconcile] Failed for {project}: {e}")
+
     try:
         transfer_data = _fb_get(transfer_path(project))
         if not transfer_data or not isinstance(transfer_data, dict):
