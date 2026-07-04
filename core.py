@@ -2032,6 +2032,31 @@ _RECONCILE_LAST_RUN: dict[str, float] = {}
 RECONCILE_INTERVAL = 10 * 60          # run at most every 10 minutes per project
 MAX_RECONCILE_PER_RUN = 500           # cap Firebase reads/local hashing per cycle
 
+# ── FIX 12b: mtime/size skip cache ──────────────────────────────────────────
+# Re-hashing every already-synced file on every cycle, forever, is the one
+# recurring cost of the reconciliation pass. Most of those files never
+# changed since the last time we verified them, so the hash is guaranteed to
+# come back identical — it's wasted disk I/O and CPU. This cache remembers,
+# per (project, file_uuid), the (mtime, size) pair the file had the last time
+# its hash was confirmed to match Firebase. On the next cycle, if the file's
+# current (mtime, size) still matches what's cached, we already know the
+# content hasn't changed — the hash would be identical — so we skip hashing
+# it entirely and treat it as verified. Only a file whose mtime or size has
+# actually moved (a real edit, a restore, a touch) pays the hash cost again.
+# This is in-memory and per-process: a fresh process starts with an empty
+# cache and simply re-verifies everything once, same as today, before
+# settling back into near-zero-cost cycles.
+_RECONCILE_VERIFIED: dict[str, dict[str, tuple]] = {}
+
+def _reconcile_cache_get(project: str, file_uuid: str):
+    return _RECONCILE_VERIFIED.get(project, {}).get(file_uuid)
+
+def _reconcile_cache_set(project: str, file_uuid: str, mtime: float, size: int):
+    _RECONCILE_VERIFIED.setdefault(project, {})[file_uuid] = (mtime, size)
+
+def _reconcile_cache_clear(project: str, file_uuid: str):
+    _RECONCILE_VERIFIED.get(project, {}).pop(file_uuid, None)
+
 def run_reconciliation(project: str):
     """
     Compares the authoritative Firebase inventory for `project` against what
@@ -2059,8 +2084,9 @@ def run_reconciliation(project: str):
     local_inv   = get_local_inventory(project)
     local_files = local_inv.get("files", {})
 
-    checked   = 0
-    recovered = 0
+    checked      = 0
+    recovered    = 0
+    skipped_hash = 0
 
     for file_uuid, remote_meta in list(remote_files.items()):
         if not isinstance(remote_meta, dict):
@@ -2086,15 +2112,38 @@ def run_reconciliation(project: str):
             needs_recovery, reason = True, "no local inventory record"
         elif not local_path or not local_path.exists():
             needs_recovery, reason = True, "missing from disk"
+            _reconcile_cache_clear(project, file_uuid)
         else:
             expected_hash = remote_meta.get("checksum", "")
             if expected_hash:
+                # FIX 12b: skip the hash entirely if this file's mtime/size
+                # haven't moved since the last time we confirmed its hash
+                # matched Firebase — nothing changed, so re-hashing can only
+                # reproduce the answer we already have.
                 try:
-                    actual_hash = _sha256(local_path)
+                    st = local_path.stat()
+                    current_stamp = (st.st_mtime, st.st_size)
                 except Exception:
-                    actual_hash = None
+                    current_stamp = None
+
+                cached_stamp = _reconcile_cache_get(project, file_uuid)
+
+                if current_stamp is not None and cached_stamp == current_stamp:
+                    skipped_hash += 1
+                    actual_hash = expected_hash  # trust the cached verification
+                else:
+                    try:
+                        actual_hash = _sha256(local_path)
+                    except Exception:
+                        actual_hash = None
+
                 if actual_hash != expected_hash:
                     needs_recovery, reason = True, "on-disk hash mismatch"
+                    _reconcile_cache_clear(project, file_uuid)
+                elif current_stamp is not None:
+                    # Hash confirmed (freshly or via cache) — remember this
+                    # mtime/size so the next cycle can skip the hash too.
+                    _reconcile_cache_set(project, file_uuid, *current_stamp)
 
         if needs_recovery:
             log.warning(f"[Reconcile] '{remote_meta.get('name', file_uuid)}' "
@@ -2105,14 +2154,28 @@ def run_reconciliation(project: str):
                 fresh_gsid = _next_gsid(project)
                 _apply_create_file(project, file_uuid, remote_meta, fresh_gsid)
                 recovered += 1
+                # The file on disk is about to be rewritten by the re-apply;
+                # its old mtime/size stamp (if any) is no longer meaningful.
+                _reconcile_cache_clear(project, file_uuid)
             except Exception as e:
                 log.error(f"[Reconcile] Re-apply failed for {file_uuid}: {e}")
 
+    # Prune cache entries for uuids that no longer appear in Firebase's
+    # inventory at all (deleted files) — keeps the cache bounded over a
+    # long-running process instead of growing forever.
+    proj_cache = _RECONCILE_VERIFIED.get(project)
+    if proj_cache:
+        for stale_uuid in list(proj_cache.keys()):
+            if stale_uuid not in remote_files:
+                proj_cache.pop(stale_uuid, None)
+
     if recovered:
         log.info(f"[Reconcile] {project}: re-triggered {recovered} file(s) "
-                 f"out of {checked} checked this cycle.")
+                 f"out of {checked} checked this cycle "
+                 f"({skipped_hash} skipped re-hash via mtime/size cache).")
     else:
-        log.debug(f"[Reconcile] {project}: {checked} file(s) checked, all consistent.")
+        log.debug(f"[Reconcile] {project}: {checked} file(s) checked, all consistent "
+                  f"({skipped_hash} skipped re-hash via mtime/size cache).")
 
 
 def run_janitor(project: str):
