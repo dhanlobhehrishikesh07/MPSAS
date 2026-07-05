@@ -831,6 +831,7 @@ def init_transfer_entry(project: str, file_uuid: str, total_chunks: int,
         "sender":        get_device_name(),
         "sync_progress": sync_progress,
         "chunks":        {},
+        "_synced_at":    time.time(),        # <-- ADDED
     }
     _fb_set(f"{transfer_path(project)}/{file_uuid}", entry)
     log.info(f"[Transfer] Init relay for {file_name} ({total_chunks} chunks)")
@@ -843,15 +844,15 @@ def update_transfer_chunk(project: str, file_uuid: str, chunk_idx: int,
         "hash":        chunk_hash,
         "status":      "READY",
         "uploaded_at": _now_ts(),
+        "_synced_at":  time.time(),          # <-- ADDED
     })
-
 
 def mark_transfer_server_done(project: str, file_uuid: str, server_name: str):
     _fb_set(
         f"{transfer_path(project)}/{file_uuid}/sync_progress/{server_name}",
         "COMPLETED"
     )
-
+    _fb_set(f"{transfer_path(project)}/{file_uuid}/_synced_at", time.time())   # <-- ADDED
 
 # ══════════════════════════════════════════════════════════════════════════════
 # Google Drive OAuth + Upload/Download
@@ -1225,6 +1226,7 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                         "chunks":        chunk_payload,
                         "sync_progress": {s: "PENDING" for s in LIVE_STATE["registered"]
                                           if s != get_device_name()},
+                        "_synced_at":    time.time(),          # <-- ADDED
                     },
                 }
                 _fb_ref("/").update(atomic_bundle)
@@ -2359,12 +2361,26 @@ def _transfer_queue_worker():
 
             with PROJECT_SYNC_LOCK:
                 if evt_path == "/":
-                    if isinstance(data, list):
-                        PROJECT_SYNC_STATE[project]["transfer"] = {
-                            str(i): v for i, v in enumerate(data) if v is not None
-                        }
-                    else:
-                        PROJECT_SYNC_STATE[project]["transfer"] = data if data else {}
+                    incoming = (
+                        {str(i): v for i, v in enumerate(data) if v is not None}
+                        if isinstance(data, list) else (data or {})
+                    )
+                    current = PROJECT_SYNC_STATE[project]["transfer"]
+                    for file_uuid, incoming_entry in incoming.items():
+                        if not isinstance(incoming_entry, dict):
+                            continue
+                        existing = current.get(file_uuid)
+                        if existing is None:
+                            # brand new file we didn't know about -- always accept
+                            current[file_uuid] = incoming_entry
+                        else:
+                            # only accept if the incoming copy is same-age or NEWER
+                            if incoming_entry.get("_synced_at", 0) >= existing.get("_synced_at", 0):
+                                current[file_uuid] = incoming_entry
+                            # else: stale snapshot data for this key -- ignore it,
+                            # keep the newer local state. THIS is the actual fix.
+                    # NOTE: we deliberately never delete a key just because this
+                    # snapshot doesn't mention it -- that was the original bug.
 
                 else:
                     parts     = evt_path.lstrip("/").split("/")
