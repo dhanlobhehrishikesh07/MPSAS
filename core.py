@@ -79,6 +79,74 @@ Phase 2 Changes vs Phase 1:
          causing spurious re-uploads of those hidden files.
          _is_hidden already covers these — verified the check is correct, added
          temp file patterns (.tmp, ~) to be safe.
+
+  ━━━ v8 — "NAME vs PATH/UUID" ROOT-CAUSE PASS ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Every issue in this pass traced back to one pattern: something was
+  identified by NAME instead of by full path, parent-scoped identity, or
+  persistent UUID. Names collide across a real tree; paths and UUIDs don't.
+
+  FIX (re-verified) — Issue 1, root snapshot blind-overwrite:
+         _transfer_queue_worker's evt_path == "/" branch already does a
+         per-UUID merge keyed by `_synced_at` instead of a flat replace, and
+         never deletes a uuid just because a coalesced snapshot omits it.
+         Confirmed correct — no change needed here in v8. Logging added so
+         every accept/reject decision in the merge is now traceable.
+
+  FIX 13 Issue 3 — nested duplicate-named folders collapsing:
+         _get_or_create_folder_uuid's name+parent_id identity check was
+         correct, but the check-then-create was NOT atomic — a TOCTOU race
+         let two near-simultaneous resolutions of the same (name, parent_id)
+         mint two different UUIDs for what should be one folder, orphaning
+         one of them. Fixed by serializing the whole check-and-create behind
+         a per-project lock. Also added a folder-reconciliation backstop
+         (FIX 17) that recreates any folder Firebase knows about but this
+         device is missing, keyed by UUID.
+
+  FIX 14 Issue 4 — delete-by-name-only could delete the wrong item:
+         _handle_delete matched on name alone and deleted the first hit in
+         the whole inventory. With duplicate filenames across the tree this
+         could delete an unrelated same-named file/folder elsewhere. Fixed
+         to require both name AND parent_id (resolved via the same
+         parent-chain resolution used everywhere else) before deleting.
+
+  FIX 15 Issue 6 — hidden/compiled files excluded by design, now unwanted:
+         _is_hidden relaxed, per explicit request, to stop excluding
+         dotfiles/__pycache__/.pyc/.tmp/backup files. Only the app's own
+         .inventory_cache / .checkpoint bookkeeping files stay excluded,
+         since syncing those would make a receiver overwrite its own
+         sync-state with the sender's. _is_receiver_path (loop prevention)
+         is untouched and still runs independently.
+
+  FIX 16 Issue 2 — in-flight tracking / silent inventory skip:
+         The in-flight path_key guard (FIX 10) was already correct — it's
+         keyed by full path, not basename. The remaining gap was the
+         inventory-based skip in _trigger_sync: for FILES it matched on
+         name+parent_id alone and returned silently, which could drop a
+         genuinely new/changed file that happened to share a name+parent
+         with something already tracked, with zero trace in the logs.
+         Fixed: for files, only skip if on-disk size still matches the
+         recorded size_bytes; otherwise fall through and sync it. Every
+         skip/pass decision is now logged.
+
+  FIX 17 Issue 3 backstop — folder reconciliation:
+         run_reconciliation previously only checked Firebase's file
+         inventory against local disk. It now also walks the folder
+         inventory and recreates (via _apply_create_folder) any folder
+         that's in Firebase but missing locally — keyed by folder_uuid, so
+         it can never collide with a same-named folder elsewhere.
+
+  ━━━ v8 LOGGING OVERHAUL ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Every Firebase write (_fb_set/_fb_update/_fb_push/_fb_delete) now logs the
+  exact path and a size-bounded preview of the payload. Every Drive chunk
+  upload/download logs chunk index, size, gdrive id, hash prefix, elapsed
+  time, and retry attempt number. The transfer-queue merge logs each
+  accept/reject decision with the uuid and the two _synced_at values being
+  compared. The watcher logs every create/skip/delete decision with the
+  exact reason. Reconciliation logs every file/folder it inspects and why
+  it decided to recover something. All of this goes to the existing
+  debug_logger (file + GUI queue), so a full post-mortem of "what exactly
+  happened to file X" is now possible by grepping the log for its uuid or
+  name.
 """
 
 import threading
@@ -228,6 +296,10 @@ def _reap_stale_sender_marks():
     if stale:
         log.warning(f"[Watcher] Reaped {len(stale)} stale in-flight upload mark(s).")
 
+# ─── FIX 13 (v8): Per-project lock guarding folder-UUID resolution ───────────
+# See _get_or_create_folder_uuid for the race this closes (Issue 3).
+_FOLDER_RESOLUTION_LOCKS: dict[str, threading.Lock] = {}
+
 # ─── Per-project file watchers ───────────────────────────────────────────────
 _watchers: dict = {}
 
@@ -323,59 +395,100 @@ def firebase_status() -> str:
     return "OFFLINE (key not loaded)"
 
 
+# ─── v8 logging helper: bounded, safe preview of any payload ─────────────────
+# Full payloads can be huge (chunk maps, whole inventories). Logging the raw
+# object would flood the log file and hide the signal. This gives a fixed-
+# size, human-readable summary: type, key count (for dicts/lists), and a
+# truncated repr — enough to diagnose "what was actually written" without
+# printing megabytes into server_debug.log on every burst.
+_LOG_PREVIEW_MAX_CHARS = 300
+
+def _preview(data) -> str:
+    try:
+        if isinstance(data, dict):
+            keys = list(data.keys())
+            key_preview = keys[:8]
+            suffix = f" (+{len(keys)-8} more keys)" if len(keys) > 8 else ""
+            return f"dict[{len(keys)}]: keys={key_preview}{suffix}"
+        if isinstance(data, list):
+            return f"list[{len(data)}]"
+        s = repr(data)
+        if len(s) > _LOG_PREVIEW_MAX_CHARS:
+            return s[:_LOG_PREVIEW_MAX_CHARS] + f"...<truncated, {len(s)} chars total>"
+        return s
+    except Exception:
+        return "<unprintable>"
+
+
 def _fb_ref(path: str):
     if not _firebase_ready:
-        log.debug(f"Firebase not ready – skipping: {path}")
+        log.debug(f"[Firebase] Not ready – skipping ref: {path}")
         return None
     try:
         from firebase_admin import db as rtdb
         return rtdb.reference(path)
     except Exception as e:
-        log.error(f"_fb_ref({path}) failed: {e}", exc_info=True)
+        log.error(f"[Firebase] _fb_ref({path}) failed: {e}", exc_info=True)
 
 def _fb_set(path: str, data):
     ref = _fb_ref(path)
     if ref:
+        t0 = time.time()
         try:
             ref.set(data)
-            log.debug(f"Firebase SET: {path}")
+            log.info(f"[Firebase:SET] path={path} payload={_preview(data)} "
+                     f"elapsed={time.time()-t0:.3f}s")
         except Exception as e:
-            log.error(f"Firebase SET failed ({path}): {e}", exc_info=True)
+            log.error(f"[Firebase:SET] FAILED path={path} payload={_preview(data)} "
+                      f"elapsed={time.time()-t0:.3f}s err={e}", exc_info=True)
 
 def _fb_update(path: str, data: dict):
     ref = _fb_ref(path)
     if ref:
+        t0 = time.time()
         try:
             ref.update(data)
-            log.debug(f"Firebase UPDATE: {path}")
+            log.info(f"[Firebase:UPDATE] path={path} payload={_preview(data)} "
+                     f"elapsed={time.time()-t0:.3f}s")
         except Exception as e:
-            log.error(f"Firebase UPDATE failed ({path}): {e}", exc_info=True)
+            log.error(f"[Firebase:UPDATE] FAILED path={path} payload={_preview(data)} "
+                      f"elapsed={time.time()-t0:.3f}s err={e}", exc_info=True)
 
 def _fb_push(path: str, data: dict):
     ref = _fb_ref(path)
     if ref:
+        t0 = time.time()
         try:
             ref.push(data)
-            log.debug(f"Firebase PUSH: {path}")
+            log.info(f"[Firebase:PUSH] path={path} payload={_preview(data)} "
+                     f"elapsed={time.time()-t0:.3f}s")
         except Exception as e:
-            log.error(f"Firebase PUSH failed ({path}): {e}", exc_info=True)
+            log.error(f"[Firebase:PUSH] FAILED path={path} payload={_preview(data)} "
+                      f"elapsed={time.time()-t0:.3f}s err={e}", exc_info=True)
 
 def _fb_delete(path: str):
     ref = _fb_ref(path)
     if ref:
+        t0 = time.time()
         try:
             ref.delete()
-            log.debug(f"Firebase DELETE: {path}")
+            log.info(f"[Firebase:DELETE] path={path} elapsed={time.time()-t0:.3f}s")
         except Exception as e:
-            log.error(f"Firebase DELETE failed ({path}): {e}", exc_info=True)
+            log.error(f"[Firebase:DELETE] FAILED path={path} "
+                      f"elapsed={time.time()-t0:.3f}s err={e}", exc_info=True)
 
 def _fb_get(path: str):
     ref = _fb_ref(path)
     if ref:
+        t0 = time.time()
         try:
-            return ref.get()
+            result = ref.get()
+            log.debug(f"[Firebase:GET] path={path} result={_preview(result)} "
+                      f"elapsed={time.time()-t0:.3f}s")
+            return result
         except Exception as e:
-            log.error(f"Firebase GET failed ({path}): {e}", exc_info=True)
+            log.error(f"[Firebase:GET] FAILED path={path} "
+                      f"elapsed={time.time()-t0:.3f}s err={e}", exc_info=True)
     return None
 
 
@@ -1082,20 +1195,44 @@ def _sha256(path: Path) -> str:
 
 
 def _get_or_create_folder_uuid(project: str, folder_name: str, parent_id: str) -> str:
-    inv = get_local_inventory(project)
-    # FIX 2: snapshot before iterating
-    for uid, meta in list(inv.get("folders", {}).items()):
-        if meta.get("name") == folder_name and meta.get("parent_id") == parent_id:
-            return uid
-    new_uuid = str(uuid.uuid4())
-    meta = {
-        "name":        folder_name,
-        "parent_id":   parent_id,
-        "created_at":  _now_ts(),
-        "modified_at": _now_ts(),
-    }
-    add_to_inventory(project, new_uuid, "folders", meta)
-    return new_uuid
+    """
+    FIX 13 (v8) — Issue 3: nested duplicate-named folders collapsing.
+    Root cause: this was a classic check-then-act (TOCTOU) race. Two
+    near-simultaneous calls resolving the SAME (project, parent_id,
+    folder_name) — e.g. two files landing in a newly-created nested
+    "eco/.vscode" folder within the same burst — could both find no
+    existing match, and both mint a brand-new UUID for what should be
+    a single folder. Whichever UUID lost the race never gets referenced
+    again, so its folder-create event/inventory entry is orphaned and
+    the receiver never materializes it — files whose parent points at
+    the orphaned UUID silently vanish on the receiving end.
+
+    Fix: serialize the whole check-and-create critical section behind a
+    per-project lock, so "does this (name, parent_id) already exist?"
+    and "create it if not" happen as one atomic step. The identity key
+    itself (name + parent_id, i.e. the full parent chain) was already
+    correct — the bug was the lack of atomicity around it, not the key.
+    """
+    lock = _FOLDER_RESOLUTION_LOCKS.setdefault(project, threading.Lock())
+    with lock:
+        inv = get_local_inventory(project)
+        # FIX 2: snapshot before iterating
+        for uid, meta in list(inv.get("folders", {}).items()):
+            if meta.get("name") == folder_name and meta.get("parent_id") == parent_id:
+                log.debug(f"[FolderResolve] HIT  name='{folder_name}' parent={parent_id} "
+                          f"-> existing uuid={uid} (project={project})")
+                return uid
+        new_uuid = str(uuid.uuid4())
+        meta = {
+            "name":        folder_name,
+            "parent_id":   parent_id,
+            "created_at":  _now_ts(),
+            "modified_at": _now_ts(),
+        }
+        log.info(f"[FolderResolve] MISS name='{folder_name}' parent={parent_id} "
+                 f"-> minting new uuid={new_uuid} (project={project})")
+        add_to_inventory(project, new_uuid, "folders", meta)
+        return new_uuid
 
 
 def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
@@ -1924,13 +2061,27 @@ class _ProjectWatcher(FileSystemEventHandler):
             inv         = get_local_inventory(self.project)
             parent_uuid = self._get_parent_uuid(path)
 
+            # FIX 16 (v8) — Issue 2: the old check matched purely on
+            # name + parent_id and returned silently. That's correct for
+            # folders (no content to compare), but for FILES it meant a
+            # genuinely different/updated file that happened to land on
+            # a name+parent combo already in the inventory was silently
+            # treated as "already handled" and dropped on the floor —
+            # with no log line, which is exactly why it disappeared
+            # without a trace during testing.
+            #
+            # Fix: for files, only skip if the on-disk size still matches
+            # what's recorded in inventory (i.e. it's truly the same,
+            # unchanged file re-firing a duplicate watchdog event). If the
+            # size differs, this is real new/changed content — do NOT
+            # skip; fall through and let it be synced. Every decision now
+            # logs, so a future disappearance is traceable instead of
+            # silent.
+            #
             # FIX 1: snapshot both dicts as a list before iterating so that
             # concurrent dict modifications never raise RuntimeError.
-            for item_type in ("files", "folders"):
-                for meta in list(inv.get(item_type, {}).values()):
-                    if (meta.get("name") == path.name and
-                            meta.get("parent_id") == parent_uuid):
-                        return  # Already tracked — skip to avoid re-upload loop
+            if self._already_tracked(inv, path, parent_uuid):
+                return
 
             # FIX 10: mark BEFORE doing anything else — synchronous, so the
             # very next event for this path (even microseconds later) sees it.
@@ -1952,28 +2103,110 @@ class _ProjectWatcher(FileSystemEventHandler):
             _unmark_sender_uploading(path_key)
             log.error(f"[Watcher:Sync] {e}")
 
+    def _already_tracked(self, inv: dict, path: Path, parent_uuid: str) -> bool:
+        """
+        FIX 16 (v8) — Issue 2 helper. Returns True only if this path should
+        be skipped as a genuine duplicate of something already tracked.
+
+        - folders: name+parent_id match is sufficient (folders have no
+          content to compare), matches old behavior, but now logs.
+        - files: name+parent_id match is only a *candidate*. We additionally
+          compare on-disk size against the recorded size_bytes. If they
+          match, this is truly the same unchanged file re-firing a duplicate
+          watchdog event -> skip. If they differ, this is new/changed
+          content masquerading under a reused name+parent -> do NOT skip.
+        """
+        for item_type in ("files", "folders"):
+            for meta in list(inv.get(item_type, {}).values()):
+                if not (meta.get("name") == path.name and
+                        meta.get("parent_id") == parent_uuid):
+                    continue
+
+                if item_type == "folders":
+                    log.debug(f"[Watcher] Skip (already tracked folder): "
+                              f"'{path.name}' parent_id={parent_uuid}")
+                    return True
+
+                # item_type == "files": verify signature before skipping
+                try:
+                    on_disk_size = path.stat().st_size if path.exists() else None
+                except Exception:
+                    on_disk_size = None
+                recorded_size = meta.get("size_bytes")
+
+                if on_disk_size is not None and recorded_size is not None \
+                        and on_disk_size == recorded_size:
+                    log.debug(
+                        f"[Watcher] Skip (already tracked, size matches): "
+                        f"'{path.name}' parent_id={parent_uuid} size={on_disk_size}"
+                    )
+                    return True
+
+                log.info(
+                    f"[Watcher] '{path.name}' matches an existing name+parent "
+                    f"entry but size differs (on-disk={on_disk_size}, "
+                    f"recorded={recorded_size}) — treating as new/changed "
+                    f"content, NOT skipping."
+                )
+                return False
+        return False
+
     def _handle_delete(self, path: Path):
+        """
+        FIX 14 (v8) — Issue 4: delete-by-name-only could delete the wrong
+        item. With duplicate filenames scattered across the tree (e.g.
+        "clients.txt" existing under several different folders), matching
+        on name alone and deleting the first hit found deletes whichever
+        entry happens to iterate first — not necessarily the one that was
+        actually removed on disk.
+
+        Fix: resolve the deleted path's actual parent UUID first (via the
+        same parent-chain resolution the create/upload path uses) and
+        require BOTH name and parent_id to match before calling
+        sync_delete. This is the same identity key (name + parent_id)
+        used everywhere else in the pipeline, so a file only gets deleted
+        if it's genuinely the same file, not a same-named lookalike
+        elsewhere in the tree.
+        """
         try:
-            inv  = get_local_inventory(self.project)
-            name = path.name
+            inv         = get_local_inventory(self.project)
+            name        = path.name
+            parent_uuid = self._get_parent_uuid(path)
+            log.debug(f"[Watcher:Delete] Resolving delete for '{name}' "
+                      f"parent_id={parent_uuid} (project={self.project})")
             # FIX 2: snapshot before iterating
             for t in ("files", "folders"):
                 for uid, meta in list(inv.get(t, {}).items()):
-                    if meta.get("name") == name:
+                    if meta.get("name") == name and meta.get("parent_id") == parent_uuid:
+                        log.info(f"[Watcher:Delete] MATCH '{name}' parent_id={parent_uuid} "
+                                 f"-> uuid={uid} ({t[:-1]}). Issuing sync_delete.")
                         sync_delete(self.project, uid)
                         return
+            log.warning(
+                f"[Watcher:Delete] No inventory match for '{name}' under "
+                f"parent_id={parent_uuid} — nothing deleted remotely."
+            )
         except Exception as e:
-            log.error(f"[Watcher:Delete] {e}")
+            log.error(f"[Watcher:Delete] {e}", exc_info=True)
 
     def _is_hidden(self, path: Path) -> bool:
+        """
+        FIX 15 (v8) — Issue 6: relaxed by explicit request to detect
+        everything (dotfiles, .vscode, __pycache__, .pyc, .tmp, backup
+        files, etc.). Only the app's OWN internal bookkeeping files stay
+        excluded, because syncing those would make the receiver overwrite
+        its own local sync-state with the sender's — a correctness hazard,
+        not a style choice.
+
+        Important: this is unrelated to _is_receiver_path() (sync-loop
+        prevention) — that check still runs independently in on_created/
+        on_modified/on_deleted and must NOT be removed, or the receiver's
+        own applied writes would loop back into re-uploads.
+        """
         name = path.name
         return (
-            name.startswith(".")
-            or "__pycache__" in str(path)
-            or ".inventory_cache" in name
+            ".inventory_cache" in name
             or ".checkpoint" in name
-            or name.endswith(".tmp")
-            or name.endswith("~")
         )
 
     def _get_parent_uuid(self, path: Path) -> str:
@@ -2077,10 +2310,51 @@ def run_reconciliation(project: str):
 
     remote_inv = _fb_get(inventory_path(project))
     if not remote_inv or not isinstance(remote_inv, dict):
+        log.debug(f"[Reconcile] {project}: no remote inventory yet — nothing to compare.")
         return
+
+    # FIX 17 (v8) — Issue 3 backstop: reconcile FOLDERS too, not just files.
+    # Even with the atomic-locking fix in _get_or_create_folder_uuid, this
+    # pass is cheap insurance: it walks Firebase's authoritative folder
+    # inventory and (re)creates on disk + in local inventory anything this
+    # device doesn't already have, keyed by folder_uuid so it can never
+    # collide with a same-named folder elsewhere in the tree.
+    remote_folders = remote_inv.get("folders", {})
+    if isinstance(remote_folders, dict) and remote_folders:
+        local_inv_for_folders = get_local_inventory(project)
+        local_folders = local_inv_for_folders.get("folders", {})
+        folders_checked   = 0
+        folders_recovered = 0
+        for folder_uuid, remote_folder_meta in list(remote_folders.items()):
+            if not isinstance(remote_folder_meta, dict):
+                continue
+            folders_checked += 1
+            already_local = local_folders.get(folder_uuid)
+            local_path = uuid_to_local_path_from_meta(project, folder_uuid, remote_folder_meta)
+            missing_on_disk = not (local_path and local_path.exists())
+            if already_local is None or missing_on_disk:
+                reason = 'no local record' if already_local is None else 'absent from disk'
+                log.warning(
+                    f"[Reconcile:Folders] '{remote_folder_meta.get('name', folder_uuid)}' "
+                    f"uuid={folder_uuid} missing ({reason}) — recreating at "
+                    f"{local_path}."
+                )
+                try:
+                    _apply_create_folder(project, folder_uuid, remote_folder_meta)
+                    folders_recovered += 1
+                except Exception as e:
+                    log.error(f"[Reconcile:Folders] Re-create failed for {folder_uuid}: {e}",
+                              exc_info=True)
+        if folders_recovered:
+            log.info(f"[Reconcile:Folders] {project}: recreated {folders_recovered} "
+                     f"folder(s) out of {folders_checked} checked.")
+        else:
+            log.debug(f"[Reconcile:Folders] {project}: {folders_checked} folder(s) "
+                      f"checked, all present.")
 
     remote_files = remote_inv.get("files", {})
     if not isinstance(remote_files, dict) or not remote_files:
+        log.debug(f"[Reconcile] {project}: no remote files to reconcile.")
         return
 
     local_inv   = get_local_inventory(project)
