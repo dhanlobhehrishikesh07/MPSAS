@@ -1,0 +1,290 @@
+"""
+sync_engine.sync_ops
+───────────────────────
+Layer L3 — Sender-side sync operations.
+
+Everything a device does when it *originates* a change: hashing, chunked
+parallel upload to Drive, and pushing atomic Inventory+Journal(+Transfer)
+bundles to Firebase in one update. Deliberately never calls anything in
+apply_ops.py — that one-way rule (sync_* never triggers apply_*, and
+apply_* never triggers sync_*) is what prevents an infinite create→apply→
+re-create loop between two devices.
+"""
+import uuid
+import shutil
+import hashlib
+import threading
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+import debug_logger as log
+from .config import CHUNK_SIZE
+from .utils import _now_ts, _sha256
+from .state import LIVE_STATE, TRANSFER_SEMAPHORE, _unmark_sender_uploading
+from .firebase_client import _fb_ref, get_device_name
+from .drive_client import get_drive_service, drive_upload_chunk
+from .inventory import (
+    inventory_path, get_local_inventory, save_local_inventory, add_to_inventory,
+    get_inventory_item, uuid_to_local_path, _collect_recursive_uuids,
+)
+from .journal import _next_gsid, journal_path
+from .transfer import transfer_path
+
+def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
+                      path_key: str | None = None) -> str:
+    """
+    FIX 10: path_key is the in-flight upload marker registered by the watcher
+    (_trigger_sync) before this function is called. If the background upload
+    path is taken, ownership of clearing that mark passes to
+    _upload_file_chunks (it runs in a separate thread and may take a long
+    time). Every other exit from this function clears the mark itself,
+    since the caller has finished the whole thing synchronously.
+    """
+    if path_key is None:
+        path_key = str(local_path).lower()
+
+    if not local_path.exists() or not local_path.is_file():
+        log.warning(f"[Sync:CREATE] File not found: {local_path}")
+        _unmark_sender_uploading(path_key)
+        return ""
+
+    file_uuid    = str(uuid.uuid4())
+    file_size    = local_path.stat().st_size
+    total_chunks = max(1, (file_size + CHUNK_SIZE - 1) // CHUNK_SIZE)
+
+    meta = {
+        "name":          local_path.name,
+        "extension":     local_path.suffix,
+        "size_bytes":    file_size,
+        "parent_id":     parent_uuid,
+        "total_chunks":  total_chunks,
+        "created_at":    _now_ts(),
+        "last_modified": _now_ts(),
+    }
+
+    # FIX 6: Use > 0 not > 1; and always record in local inventory
+    if len(LIVE_STATE["registered"]) > 0:
+        # FIX 10: _upload_file_chunks now owns clearing the in-flight mark
+        # (in its own try/finally) once the upload actually completes.
+        threading.Thread(
+            target=_upload_file_chunks,
+            args=(project, file_uuid, local_path, total_chunks, meta, path_key),
+            daemon=True, name=f"Upload-{file_uuid[:8]}"
+        ).start()
+    else:
+        try:
+            meta["checksum"] = _sha256(local_path)
+            add_to_inventory(project, file_uuid, "files", meta)
+        finally:
+            _unmark_sender_uploading(path_key)
+
+    return file_uuid
+
+def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
+                         total_chunks: int, file_meta: dict,
+                         path_key: str | None = None):
+    """
+    FIX 10: path_key is the in-flight marker set by the watcher before this
+    thread was started. This function now owns clearing it — via the outer
+    try/finally — no matter which of the three exit paths is taken
+    (full success, partial-chunk-failure abort, or Firebase push exception).
+    This closes the double-fire redundant-upload window: any Created/
+    Modified event that arrives for this path while the upload is still
+    running is skipped by the watcher instead of starting a second upload.
+    """
+    if path_key is None:
+        path_key = str(local_path).lower()
+
+    log.section(f"PARALLEL UPLOAD: {local_path.name}")
+
+    try:
+        chunk_payload: dict = {}
+
+        def upload_worker(idx):
+            worker_service = get_drive_service()
+            if not worker_service:
+                return idx, None
+            try:
+                with open(local_path, "rb") as f_chunk:
+                    f_chunk.seek(idx * CHUNK_SIZE)
+                    chunk_data = f_chunk.read(CHUNK_SIZE)
+                c_hash = hashlib.sha256(chunk_data).hexdigest()
+                g_id   = drive_upload_chunk(worker_service, chunk_data, f"{file_uuid}_{idx}")
+                if g_id:
+                    return idx, {"gdrive_id": g_id, "status": "READY",
+                                 "hash": c_hash, "uploaded_at": _now_ts()}
+                else:
+                    log.warning(f"[Upload] Chunk {idx} permanently failed for "
+                                f"{local_path.name} — skipping chunk.")
+                    return idx, None
+            except Exception as e:
+                log.error(f"[Upload:Chunk-{idx}] Exception: {e}")
+                return idx, None
+
+        with TRANSFER_SEMAPHORE:
+            with ThreadPoolExecutor(max_workers=5) as executor:
+                futures = [executor.submit(upload_worker, i) for i in range(total_chunks)]
+                for future in as_completed(futures):
+                    idx, result = future.result()
+                    if result:
+                        chunk_payload[str(idx)] = result
+
+            if len(chunk_payload) < max(1, total_chunks * 0.5):
+                log.error(f"[Upload] Too many chunks failed ({len(chunk_payload)}/{total_chunks}) "
+                          f"for {local_path.name}. Aborting.")
+                return
+
+            file_meta["checksum"] = _sha256(local_path)
+
+            try:
+                gsid         = _next_gsid(project)
+                atomic_bundle = {
+                    f"{inventory_path(project)}/files/{file_uuid}": file_meta,
+                    f"{journal_path(project)}/{gsid}": {
+                        "action": "CREATE", "uuid": file_uuid,
+                        "origin": get_device_name(), "timestamp": _now_ts(),
+                        "gsid": gsid, "meta": file_meta,
+                    },
+                    f"{transfer_path(project)}/{file_uuid}": {
+                        "file_name":     file_meta["name"],
+                        "total_chunks":  total_chunks,
+                        "gsid":          gsid,
+                        "status":        "UPLOAD_COMPLETE",
+                        "sender":        get_device_name(),
+                        "started_at":    _now_ts(),
+                        "chunks":        chunk_payload,
+                        "sync_progress": {s: "PENDING" for s in LIVE_STATE["registered"]
+                                          if s != get_device_name()},
+                    },
+                }
+                _fb_ref("/").update(atomic_bundle)
+
+                inv = get_local_inventory(project)
+                inv.setdefault("files", {})[file_uuid] = file_meta
+                save_local_inventory(project, inv)
+                log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
+            except Exception as e:
+                log.error(f"[Upload] Atomic push failed: {e}")
+    finally:
+        # FIX 10: Always clear the in-flight mark, on every exit path, so the
+        # watcher can process genuine future events for this path again.
+        _unmark_sender_uploading(path_key)
+
+def sync_create_folder(project: str, folder_name: str, parent_uuid: str = "root") -> str:
+    folder_uuid = str(uuid.uuid4())
+    now         = _now_ts()
+    meta        = {
+        "name":        folder_name,
+        "parent_id":   parent_uuid,
+        "created_at":  now,
+        "modified_at": now,
+    }
+    gsid = _next_gsid(project)
+    atomic_package = {
+        f"{inventory_path(project)}/folders/{folder_uuid}": meta,
+        f"{journal_path(project)}/{gsid}": {
+            "action": "CREATE_FOLDER", "uuid": folder_uuid,
+            "origin": get_device_name(), "timestamp": now,
+            "gsid": gsid, "meta": meta,
+        },
+    }
+    _fb_ref("/").update(atomic_package)
+    inv = get_local_inventory(project)
+    inv.setdefault("folders", {})[folder_uuid] = meta
+    save_local_inventory(project, inv)
+    return folder_uuid
+
+
+def sync_copy(project: str, item_uuid: str, new_parent_uuid: str) -> str:
+    src_item = get_inventory_item(project, item_uuid)
+    if not src_item:
+        return ""
+
+    new_uuid = str(uuid.uuid4())
+    new_meta = dict(src_item)
+    new_meta["parent_id"]  = new_parent_uuid
+    new_meta["created_at"] = _now_ts()
+
+    gsid      = _next_gsid(project)
+    inv       = get_local_inventory(project)
+    item_type = "files" if item_uuid in inv.get("files", {}) else "folders"
+
+    atomic_package = {
+        f"{inventory_path(project)}/{item_type}/{new_uuid}": new_meta,
+        f"{journal_path(project)}/{gsid}": {
+            "action": "COPY", "uuid": item_uuid,
+            "origin": get_device_name(), "timestamp": _now_ts(),
+            "gsid": gsid,
+            "meta": {"new_uuid": new_uuid, "new_parent_uuid": new_parent_uuid},
+        },
+    }
+    _fb_ref("/").update(atomic_package)
+    add_to_inventory(project, new_uuid, item_type, new_meta)
+
+    src_path  = uuid_to_local_path(project, item_uuid)
+    dest_path = uuid_to_local_path(project, new_uuid)
+    if src_path and dest_path and src_path.exists():
+        try:
+            dest_path.parent.mkdir(parents=True, exist_ok=True)
+            if src_path.is_file():
+                shutil.copy2(str(src_path), str(dest_path))
+            else:
+                shutil.copytree(str(src_path), str(dest_path), dirs_exist_ok=True)
+        except Exception as e:
+            log.error(f"[Sync:COPY] Local copy failed: {e}")
+
+    return new_uuid
+
+
+def sync_move(project: str, item_uuid: str, new_parent_uuid: str):
+    inv       = get_local_inventory(project)
+    item_type = "files" if item_uuid in inv.get("files", {}) else "folders"
+    if item_uuid not in inv.get(item_type, {}):
+        return
+
+    old_parent = inv[item_type][item_uuid].get("parent_id", "root")
+    gsid       = _next_gsid(project)
+    now        = _now_ts()
+
+    atomic_package = {
+        f"{inventory_path(project)}/{item_type}/{item_uuid}/parent_id": new_parent_uuid,
+        f"{journal_path(project)}/{gsid}": {
+            "action": "MOVE", "uuid": item_uuid,
+            "origin": get_device_name(), "timestamp": now, "gsid": gsid,
+            "meta": {"old_parent_uuid": old_parent, "new_parent_uuid": new_parent_uuid},
+        },
+    }
+    _fb_ref("/").update(atomic_package)
+    inv[item_type][item_uuid]["parent_id"] = new_parent_uuid
+    save_local_inventory(project, inv)
+
+
+def sync_delete(project: str, item_uuid: str):
+    inv       = get_local_inventory(project)
+    is_folder = item_uuid in inv.get("folders", {})
+    delete_payload: dict = {}
+
+    if is_folder:
+        all_to_delete = _collect_recursive_uuids(project, item_uuid)
+        for uid in all_to_delete:
+            delete_payload[f"{inventory_path(project)}/files/{uid}"]   = None
+            delete_payload[f"{inventory_path(project)}/folders/{uid}"] = None
+    else:
+        delete_payload[f"{inventory_path(project)}/files/{item_uuid}"] = None
+
+    gsid = _next_gsid(project)
+    delete_payload[f"{journal_path(project)}/{gsid}"] = {
+        "action": "DELETE", "uuid": item_uuid,
+        "origin": get_device_name(), "timestamp": _now_ts(),
+        "gsid": gsid, "meta": {"recursive": is_folder},
+    }
+    _fb_ref("/").update(delete_payload)
+
+    if is_folder:
+        for uid in all_to_delete:
+            inv.get("files",   {}).pop(uid, None)
+            inv.get("folders", {}).pop(uid, None)
+    else:
+        inv.get("files", {}).pop(item_uuid, None)
+    save_local_inventory(project, inv)
+
