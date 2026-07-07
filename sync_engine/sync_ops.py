@@ -43,6 +43,9 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
     if path_key is None:
         path_key = str(local_path).lower()
 
+    log.debug(f"[Sync:CREATE] Requested for project={project} path={local_path} "
+              f"parent={parent_uuid} path_key={path_key}")
+
     if not local_path.exists() or not local_path.is_file():
         log.warning(f"[Sync:CREATE] File not found: {local_path}")
         _unmark_sender_uploading(path_key)
@@ -51,6 +54,8 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
     file_uuid    = str(uuid.uuid4())
     file_size    = local_path.stat().st_size
     total_chunks = max(1, (file_size + CHUNK_SIZE - 1) // CHUNK_SIZE)
+    log.debug(f"[Sync:CREATE] {local_path.name}: uuid={file_uuid} size={file_size}B "
+              f"total_chunks={total_chunks}")
 
     meta = {
         "name":          local_path.name,
@@ -66,15 +71,20 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
     if len(LIVE_STATE["registered"]) > 0:
         # FIX 10: _upload_file_chunks now owns clearing the in-flight mark
         # (in its own try/finally) once the upload actually completes.
+        log.info(f"[Sync:CREATE] {len(LIVE_STATE['registered'])} device(s) registered — "
+                 f"starting background upload thread for {local_path.name} (uuid={file_uuid})")
         threading.Thread(
             target=_upload_file_chunks,
             args=(project, file_uuid, local_path, total_chunks, meta, path_key),
             daemon=True, name=f"Upload-{file_uuid[:8]}"
         ).start()
     else:
+        log.info(f"[Sync:CREATE] No other devices registered — recording {local_path.name} "
+                 f"(uuid={file_uuid}) inventory-only, no upload needed")
         try:
             meta["checksum"] = _sha256(local_path)
             add_to_inventory(project, file_uuid, "files", meta)
+            log.debug(f"[Sync:CREATE] Inventory-only path complete for uuid={file_uuid}")
         finally:
             _unmark_sender_uploading(path_key)
 
@@ -103,14 +113,17 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
         def upload_worker(idx):
             worker_service = get_drive_service()
             if not worker_service:
+                log.warning(f"[Upload:Chunk-{idx}] No Drive service available — skipping chunk.")
                 return idx, None
             try:
                 with open(local_path, "rb") as f_chunk:
                     f_chunk.seek(idx * CHUNK_SIZE)
                     chunk_data = f_chunk.read(CHUNK_SIZE)
                 c_hash = hashlib.sha256(chunk_data).hexdigest()
+                log.debug(f"[Upload:Chunk-{idx}] Read {len(chunk_data)}B, hash={c_hash[:12]}..., uploading")
                 g_id   = drive_upload_chunk(worker_service, chunk_data, f"{file_uuid}_{idx}")
                 if g_id:
+                    log.debug(f"[Upload:Chunk-{idx}] Uploaded OK -> gdrive_id={g_id}")
                     return idx, {"gdrive_id": g_id, "status": "READY",
                                  "hash": c_hash, "uploaded_at": _now_ts()}
                 else:
@@ -118,10 +131,12 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                                 f"{local_path.name} — skipping chunk.")
                     return idx, None
             except Exception as e:
-                log.error(f"[Upload:Chunk-{idx}] Exception: {e}")
+                log.error(f"[Upload:Chunk-{idx}] Exception: {e}", exc_info=True)
                 return idx, None
 
         with TRANSFER_SEMAPHORE:
+            log.debug(f"[Upload] Acquired transfer semaphore, dispatching {total_chunks} "
+                      f"chunk worker(s) for {local_path.name} (max_workers=5)")
             with ThreadPoolExecutor(max_workers=5) as executor:
                 futures = [executor.submit(upload_worker, i) for i in range(total_chunks)]
                 for future in as_completed(futures):
@@ -129,12 +144,17 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                     if result:
                         chunk_payload[str(idx)] = result
 
+            log.debug(f"[Upload] Chunk pass complete for {local_path.name}: "
+                      f"{len(chunk_payload)}/{total_chunks} succeeded")
+
             if len(chunk_payload) < max(1, total_chunks * 0.5):
                 log.error(f"[Upload] Too many chunks failed ({len(chunk_payload)}/{total_chunks}) "
                           f"for {local_path.name}. Aborting.")
                 return
 
             file_meta["checksum"] = _sha256(local_path)
+            log.debug(f"[Upload] Final checksum computed for {local_path.name}: "
+                      f"{file_meta['checksum'][:16]}...")
 
             try:
                 gsid         = _next_gsid(project)
@@ -157,6 +177,8 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                                           if s != get_device_name()},
                     },
                 }
+                log.debug(f"[Upload] Pushing atomic bundle (inventory+journal+transfer) "
+                          f"gsid={gsid} for {local_path.name}")
                 _fb_ref("/").update(atomic_bundle)
 
                 inv = get_local_inventory(project)
@@ -164,13 +186,14 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                 save_local_inventory(project, inv)
                 log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
             except Exception as e:
-                log.error(f"[Upload] Atomic push failed: {e}")
+                log.error(f"[Upload] Atomic push failed: {e}", exc_info=True)
     finally:
         # FIX 10: Always clear the in-flight mark, on every exit path, so the
         # watcher can process genuine future events for this path again.
         _unmark_sender_uploading(path_key)
 
 def sync_create_folder(project: str, folder_name: str, parent_uuid: str = "root") -> str:
+    log.debug(f"[Sync:CREATE_FOLDER] project={project} name={folder_name!r} parent={parent_uuid}")
     folder_uuid = str(uuid.uuid4())
     now         = _now_ts()
     meta        = {
@@ -192,12 +215,15 @@ def sync_create_folder(project: str, folder_name: str, parent_uuid: str = "root"
     inv = get_local_inventory(project)
     inv.setdefault("folders", {})[folder_uuid] = meta
     save_local_inventory(project, inv)
+    log.info(f"[Sync:CREATE_FOLDER] '{folder_name}' -> uuid={folder_uuid} gsid={gsid}")
     return folder_uuid
 
 
 def sync_copy(project: str, item_uuid: str, new_parent_uuid: str) -> str:
+    log.debug(f"[Sync:COPY] project={project} item={item_uuid} -> new_parent={new_parent_uuid}")
     src_item = get_inventory_item(project, item_uuid)
     if not src_item:
+        log.warning(f"[Sync:COPY] Source item {item_uuid} not found in inventory — aborting copy")
         return ""
 
     new_uuid = str(uuid.uuid4())
@@ -220,6 +246,8 @@ def sync_copy(project: str, item_uuid: str, new_parent_uuid: str) -> str:
     }
     _fb_ref("/").update(atomic_package)
     add_to_inventory(project, new_uuid, item_type, new_meta)
+    log.debug(f"[Sync:COPY] {item_type} {item_uuid} -> {new_uuid} recorded in inventory/journal "
+              f"gsid={gsid}")
 
     src_path  = uuid_to_local_path(project, item_uuid)
     dest_path = uuid_to_local_path(project, new_uuid)
@@ -230,16 +258,22 @@ def sync_copy(project: str, item_uuid: str, new_parent_uuid: str) -> str:
                 shutil.copy2(str(src_path), str(dest_path))
             else:
                 shutil.copytree(str(src_path), str(dest_path), dirs_exist_ok=True)
+            log.info(f"[Sync:COPY] Local copy done: {src_path} -> {dest_path}")
         except Exception as e:
-            log.error(f"[Sync:COPY] Local copy failed: {e}")
+            log.error(f"[Sync:COPY] Local copy failed: {e}", exc_info=True)
+    else:
+        log.debug(f"[Sync:COPY] No local filesystem copy performed "
+                  f"(src exists={bool(src_path and src_path.exists())})")
 
     return new_uuid
 
 
 def sync_move(project: str, item_uuid: str, new_parent_uuid: str):
+    log.debug(f"[Sync:MOVE] project={project} item={item_uuid} -> new_parent={new_parent_uuid}")
     inv       = get_local_inventory(project)
     item_type = "files" if item_uuid in inv.get("files", {}) else "folders"
     if item_uuid not in inv.get(item_type, {}):
+        log.warning(f"[Sync:MOVE] {item_uuid} not found in local inventory — aborting move")
         return
 
     old_parent = inv[item_type][item_uuid].get("parent_id", "root")
@@ -257,15 +291,20 @@ def sync_move(project: str, item_uuid: str, new_parent_uuid: str):
     _fb_ref("/").update(atomic_package)
     inv[item_type][item_uuid]["parent_id"] = new_parent_uuid
     save_local_inventory(project, inv)
+    log.info(f"[Sync:MOVE] {item_type[:-1]} {item_uuid}: {old_parent} -> {new_parent_uuid} "
+             f"gsid={gsid}")
 
 
 def sync_delete(project: str, item_uuid: str):
+    log.debug(f"[Sync:DELETE] project={project} item={item_uuid}")
     inv       = get_local_inventory(project)
     is_folder = item_uuid in inv.get("folders", {})
     delete_payload: dict = {}
 
     if is_folder:
         all_to_delete = _collect_recursive_uuids(project, item_uuid)
+        log.info(f"[Sync:DELETE] {item_uuid} is a folder — recursively deleting "
+                 f"{len(all_to_delete)} item(s)")
         for uid in all_to_delete:
             delete_payload[f"{inventory_path(project)}/files/{uid}"]   = None
             delete_payload[f"{inventory_path(project)}/folders/{uid}"] = None
@@ -287,4 +326,5 @@ def sync_delete(project: str, item_uuid: str):
     else:
         inv.get("files", {}).pop(item_uuid, None)
     save_local_inventory(project, inv)
+    log.info(f"[Sync:DELETE] Complete for {item_uuid} (recursive={is_folder}) gsid={gsid}")
 

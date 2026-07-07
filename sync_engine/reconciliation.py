@@ -66,6 +66,8 @@ def run_reconciliation(project: str):
     now  = time.time()
     last = _RECONCILE_LAST_RUN.get(project, 0.0)
     if now - last < RECONCILE_INTERVAL:
+        log.debug(f"[Reconcile] Throttled for '{project}' "
+                  f"({RECONCILE_INTERVAL - (now - last):.0f}s remaining)")
         return
     _RECONCILE_LAST_RUN[project] = now
 
@@ -73,10 +75,12 @@ def run_reconciliation(project: str):
 
     remote_inv = _fb_get(inventory_path(project))
     if not remote_inv or not isinstance(remote_inv, dict):
+        log.debug(f"[Reconcile] '{project}': no remote inventory found — nothing to check")
         return
 
     remote_files = remote_inv.get("files", {})
     if not isinstance(remote_files, dict) or not remote_files:
+        log.debug(f"[Reconcile] '{project}': remote inventory has no files — nothing to check")
         return
 
     local_inv   = get_local_inventory(project)
@@ -156,7 +160,7 @@ def run_reconciliation(project: str):
                 # its old mtime/size stamp (if any) is no longer meaningful.
                 _reconcile_cache_clear(project, file_uuid)
             except Exception as e:
-                log.error(f"[Reconcile] Re-apply failed for {file_uuid}: {e}")
+                log.error(f"[Reconcile] Re-apply failed for {file_uuid}: {e}", exc_info=True)
 
     # Prune cache entries for uuids that no longer appear in Firebase's
     # inventory at all (deleted files) — keeps the cache bounded over a

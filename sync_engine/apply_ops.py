@@ -21,11 +21,12 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import debug_logger as log
-from .config import CHUNK_SIZE
+from .config import CHUNK_SIZE, RETRY_WAIT_SECONDS
 from .utils import _now_ts, _sha256, _get_system_headroom
 from .state import (
     PROJECT_SYNC_LOCK, PROJECT_SYNC_STATE,
     _mark_receiver_path, _unmark_receiver_path, _adjust_velocity,
+    get_or_create_ready_event, clear_ready_event,
 )
 from .firebase_client import get_device_name
 from .drive_client import get_drive_service, drive_download_chunk
@@ -47,6 +48,8 @@ socket_lock    = threading.Lock()
 BATCH_LIMIT    = 200
 
 def _apply_create_folder(project: str, folder_uuid: str, meta: dict):
+    log.debug(f"[Apply:CREATE_FOLDER] project={project} uuid={folder_uuid} "
+              f"name={meta.get('name')!r} parent={meta.get('parent_id')}")
     local_path = uuid_to_local_path_from_meta(project, folder_uuid, meta)
     if local_path:
         try:
@@ -80,13 +83,18 @@ _APPLYING_UUIDS_LOCK = threading.Lock()
 def _try_start_apply(file_uuid: str) -> bool:
     with _APPLYING_UUIDS_LOCK:
         if file_uuid in _APPLYING_UUIDS:
+            log.debug(f"[Apply:Guard] {file_uuid} already in-flight — guard denied")
             return False
         _APPLYING_UUIDS.add(file_uuid)
+        log.debug(f"[Apply:Guard] {file_uuid} guard acquired "
+                  f"({len(_APPLYING_UUIDS)} apply(ies) in flight)")
         return True
 
 def _finish_apply(file_uuid: str):
     with _APPLYING_UUIDS_LOCK:
         _APPLYING_UUIDS.discard(file_uuid)
+        log.debug(f"[Apply:Guard] {file_uuid} guard released "
+                  f"({len(_APPLYING_UUIDS)} apply(ies) remaining)")
 
 
 def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
@@ -102,6 +110,8 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
     the guard) can call the body directly without trying to re-acquire a
     guard it already holds.
     """
+    log.debug(f"[Apply:CREATE] project={project} uuid={file_uuid} gsid={gsid} "
+              f"name={meta.get('name')!r}")
     current_inv  = get_local_inventory(project)
 
     existing_meta = current_inv.get("files", {}).get(file_uuid)
@@ -150,6 +160,8 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
 
     local_path = _uuid_to_local_path_from_inv(project, file_uuid, current_inv)
     if not local_path:
+        log.warning(f"[Apply:Ghost] Could not resolve local path for uuid={file_uuid} "
+                    f"— parent folder likely missing from inventory. Aborting.")
         return False
 
     # FIX 1/3: Register path BEFORE touching disk so watcher events are suppressed
@@ -162,11 +174,22 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
                 if file_meta["size_bytes"] > 0:
                     f.seek(file_meta["size_bytes"] - 1)
                     f.write(b"\0")
+            log.debug(f"[Apply:Ghost] Pre-allocated {file_meta['size_bytes']}B shell at "
+                      f"{local_path}")
     except Exception as e:
-        log.error(f"[Apply:Ghost] Shell failed: {e}")
+        log.error(f"[Apply:Ghost] Shell failed: {e}", exc_info=True)
         _unmark_receiver_path(local_path)
         return False
 
+    # ISSUE 1 FIX — Surgery 1: create the ready-event now, BEFORE the download
+    # thread starts, so there is never a window where the thread could ask
+    # for an event that doesn't exist yet. get_or_create_ready_event() is
+    # idempotent — the worker in stream_bridge.py will just find and .set()
+    # this same Event object later once the Transfer entry actually merges.
+    get_or_create_ready_event(file_uuid)
+
+    log.info(f"[Apply:CREATE] Starting background download thread for {local_path.name} "
+             f"({file_meta['total_chunks']} chunk(s), uuid={file_uuid})")
     threading.Thread(
         target=_download_file_chunks,
         args=(project, file_uuid, local_path,
@@ -270,6 +293,9 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
     # guard for this file_uuid — if so, THIS call's finally must not release it.
     retry_started = False
 
+    log.debug(f"[Download] Starting pipelined download for {local_path.name} "
+              f"({total_chunks} chunk(s), expected_hash={expected_hash[:12]}...)")
+
     try:
         while downloaded_count < total_chunks:
             if time.time() - start_time > MAX_DOWNLOAD_WAIT:
@@ -278,35 +304,62 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                 return
 
             ready_to_download = []
+            have_entry        = False
 
             with PROJECT_SYNC_LOCK:
                 transfer_root = PROJECT_SYNC_STATE.get(project, {}).get("transfer", {})
+                have_entry    = file_uuid in transfer_root
 
-                if file_uuid not in transfer_root:
-                    if downloaded_count >= total_chunks:
-                        break
-                    log.warning(f"[Download:Abort] Entry for {file_uuid} gone before completion "
-                                f"({downloaded_count}/{total_chunks} chunks). Janitor was too fast.")
+                if have_entry:
+                    entry     = transfer_root.get(file_uuid, {})
+                    chunk_map = entry.get("chunks", {})
+
+                    if isinstance(chunk_map, list):
+                        chunk_map = {str(i): v for i, v in enumerate(chunk_map) if v is not None}
+
+                    for idx_str, info in list(chunk_map.items()):
+                        idx = int(idx_str)
+                        if idx not in processed_indices and info.get("status") == "READY":
+                            ready_to_download.append((idx, info.get("gdrive_id"), info.get("hash")))
+
+            # ISSUE 1 FIX — Surgery 1: the entry not being here YET is not
+            # proof it's never coming — it may just mean the single (or now
+            # sharded) merge worker hasn't caught up under a burst. Instead
+            # of guessing from one dict-membership check, wait on the
+            # per-file_uuid ready-event that stream_bridge.py's worker sets
+            # the instant it finishes merging this entry. The wait is
+            # bounded (RETRY_WAIT_SECONDS) so a genuinely-missing entry
+            # (e.g. the file really was deleted mid-transfer) still produces
+            # a real, logged abort instead of hanging forever — it just no
+            # longer aborts on lucky-but-wrong timing.
+            # NOTE: this must happen OUTSIDE the PROJECT_SYNC_LOCK block
+            # above — the merge worker needs that same lock to write the
+            # entry we're waiting for, so waiting while holding it would
+            # deadlock the very thing we're waiting on.
+            if not have_entry:
+                if downloaded_count >= total_chunks:
+                    break
+                ready_event = get_or_create_ready_event(file_uuid)
+                if not ready_event.wait(timeout=RETRY_WAIT_SECONDS):
+                    log.warning(f"[Download:Abort] {file_uuid} entry never arrived after "
+                                f"{RETRY_WAIT_SECONDS}s wait ({downloaded_count}/{total_chunks} "
+                                f"chunks) — giving up.")
                     return
-
-                entry     = transfer_root.get(file_uuid, {})
-                chunk_map = entry.get("chunks", {})
-
-                if isinstance(chunk_map, list):
-                    chunk_map = {str(i): v for i, v in enumerate(chunk_map) if v is not None}
-
-                for idx_str, info in list(chunk_map.items()):
-                    idx = int(idx_str)
-                    if idx not in processed_indices and info.get("status") == "READY":
-                        ready_to_download.append((idx, info.get("gdrive_id"), info.get("hash")))
+                log.debug(f"[Download] {file_uuid} entry became ready — resuming chunk scan")
+                continue
 
             if ready_to_download:
+                log.debug(f"[Download] {len(ready_to_download)} chunk(s) ready — "
+                          f"dispatching batch for {local_path.name}")
+
                 def download_worker(idx, g_id, c_hash):
                     dl_service = get_drive_service()
                     if not dl_service:
+                        log.warning(f"[Download:Chunk-{idx}] No Drive service available")
                         return None
                     chunk_bytes = drive_download_chunk(dl_service, g_id)
                     if not chunk_bytes:
+                        log.warning(f"[Download:Chunk-{idx}] Empty/failed download for gdrive_id={g_id}")
                         return None
                     actual_c_hash = hashlib.sha256(chunk_bytes).hexdigest()
                     if actual_c_hash != c_hash:
@@ -316,9 +369,10 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                         with open(local_path, "r+b") as f:
                             f.seek(idx * CHUNK_SIZE)
                             f.write(chunk_bytes)
+                        log.debug(f"[Download:Chunk-{idx}] Written OK ({len(chunk_bytes)}B)")
                         return idx
                     except Exception as e:
-                        log.error(f"[Download:WriteError] Chunk {idx}: {e}")
+                        log.error(f"[Download:WriteError] Chunk {idx}: {e}", exc_info=True)
                         return None
 
                 with ThreadPoolExecutor(max_workers=5) as executor:
@@ -368,6 +422,14 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
         # just take over ownership of it for a new download thread.
         if not retry_started:
             _finish_apply(file_uuid)
+            # ISSUE 1 FIX — Surgery 1: drop this file_uuid's ready-event once
+            # this attempt is truly done (success or final abort) so the
+            # registry doesn't grow unbounded across a long session. If a
+            # retry just started, it owns a fresh attempt for the same
+            # file_uuid and will clear the event itself when IT finishes —
+            # clearing it here too would risk racing a brand-new waiter that
+            # the retry's own thread just started waiting on.
+            clear_ready_event(file_uuid)
 
 
 def _apply_move(project: str, item_uuid: str, meta: dict):
@@ -377,6 +439,8 @@ def _apply_move(project: str, item_uuid: str, meta: dict):
     which would cause duplicate journal entries when called from the receiver.
     Instead, update inventory in RAM directly and do the local os.rename.
     """
+    log.debug(f"[Apply:MOVE] project={project} item={item_uuid} -> "
+              f"{meta.get('new_parent_uuid')}")
     old_path = uuid_to_local_path(project, item_uuid)
 
     # Update inventory locally (no Firebase push)
@@ -385,6 +449,9 @@ def _apply_move(project: str, item_uuid: str, meta: dict):
     if item_uuid in inv.get(item_type, {}):
         inv[item_type][item_uuid]["parent_id"] = meta.get("new_parent_uuid", "root")
         save_local_inventory(project, inv)
+    else:
+        log.warning(f"[Apply:MOVE] {item_uuid} not found in local inventory — "
+                    f"filesystem move (if any) will proceed but bookkeeping was skipped")
 
     new_path = uuid_to_local_path(project, item_uuid)
 
@@ -397,13 +464,18 @@ def _apply_move(project: str, item_uuid: str, meta: dict):
             shutil.move(str(old_path), str(new_path))
             log.info(f"[Apply:MOVE] {old_path} → {new_path}")
         except Exception as e:
-            log.error(f"[Apply:MOVE] {e}")
+            log.error(f"[Apply:MOVE] {e}", exc_info=True)
         finally:
             threading.Timer(2.0, _unmark_receiver_path, args=(old_path,)).start()
             threading.Timer(2.0, _unmark_receiver_path, args=(new_path,)).start()
+    else:
+        log.debug(f"[Apply:MOVE] No local filesystem move performed for {item_uuid} "
+                  f"(old_path exists={bool(old_path and old_path.exists())}, "
+                  f"unchanged={old_path == new_path if old_path and new_path else 'n/a'})")
 
 
 def _apply_copy(project: str, item_uuid: str, meta: dict):
+    log.debug(f"[Apply:COPY] project={project} item={item_uuid} -> new_uuid={meta.get('new_uuid')}")
     src_path  = uuid_to_local_path(project, item_uuid)
     new_uuid  = meta.get("new_uuid", str(uuid.uuid4()))
     new_parent = meta.get("new_parent_uuid", "root")
@@ -426,12 +498,17 @@ def _apply_copy(project: str, item_uuid: str, meta: dict):
             shutil.copy2(str(src_path), str(new_path))
             log.info(f"[Apply:COPY] {src_path} → {new_path}")
         except Exception as e:
-            log.error(f"[Apply:COPY] {e}")
+            log.error(f"[Apply:COPY] {e}", exc_info=True)
         finally:
             threading.Timer(2.0, _unmark_receiver_path, args=(new_path,)).start()
+    else:
+        log.debug(f"[Apply:COPY] No local filesystem copy performed for {item_uuid} "
+                  f"(src exists={bool(src_path and src_path.exists())})")
 
 
 def _apply_delete(project: str, item_uuid: str, meta: dict):
+    log.debug(f"[Apply:DELETE] project={project} item={item_uuid} "
+              f"recursive={meta.get('recursive', False)}")
     local_path   = uuid_to_local_path(project, item_uuid)
     is_recursive = meta.get("recursive", False)
 
@@ -444,11 +521,16 @@ def _apply_delete(project: str, item_uuid: str, meta: dict):
                 local_path.unlink(missing_ok=True)
             log.info(f"[Apply:DELETE] {local_path}")
         except Exception as e:
-            log.error(f"[Apply:DELETE] {e}")
+            log.error(f"[Apply:DELETE] {e}", exc_info=True)
         # No unmark needed — path is gone
+    else:
+        log.debug(f"[Apply:DELETE] Local path for {item_uuid} not found on disk — "
+                  f"only inventory will be cleaned up")
 
     if is_recursive:
         all_uuids = _collect_recursive_uuids(project, item_uuid)
+        log.debug(f"[Apply:DELETE] Pruning {len(all_uuids)} inventory entries "
+                  f"under folder {item_uuid}")
         inv = get_local_inventory(project)
         for uid in all_uuids:
             for t in ("files", "folders"):

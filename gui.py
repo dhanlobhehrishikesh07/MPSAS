@@ -118,7 +118,7 @@ class App(tk.Tk):
         self._poll_log()
         self._poll_status()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
-        log.info("GUI ready  (Phase 2)")
+        log.info("[GUI:Init] GUI ready  (Phase 2)")
 
         # ── ADD THESE 3 LINES FOR PHASE 3 AUTO-START ──
         import sys
@@ -127,15 +127,15 @@ class App(tk.Tk):
         # ──────────────────────────────────────────────
 
     # ── Firebase stream callback ───────────────────────────────────────────────
+    # NOTE: this method used to be defined twice (an earlier partial stub that
+    # only called _dash_refresh(), silently shadowed by this full version since
+    # Python keeps the last definition of a repeated method name). The dead
+    # stub has been removed as part of the logging-upgrade pass; no runtime
+    # behavior changes since the stub was never reachable.
 
     def _on_firebase_update(self):
         """Called via root.after() whenever Firebase stream delivers new data."""
-        self._dash_refresh()
-
-    # ── Firebase stream callback ───────────────────────────────────────────────
-
-    def _on_firebase_update(self):
-        """Called via root.after() whenever Firebase stream delivers new data."""
+        log.debug("[GUI:FirebaseUpdate] refresh triggered by Firebase stream callback")
         self._dash_refresh()
         self._refresh_srv_list()
         self._refresh_proj_list()
@@ -283,7 +283,7 @@ class App(tk.Tk):
                 text=f"Sync: {n_proj} project(s) mirrored",
                 fg=GREEN if n_proj > 0 else FG2)
         except Exception as e:
-            log.error(f"_dash_refresh: {e}", exc_info=True)
+            log.error(f"[GUI:Dashboard] _dash_refresh: {e}", exc_info=True)
 
     def _add_activity(self, msg: str):
         """Append a line to the activity feed on the dashboard."""
@@ -374,74 +374,103 @@ class App(tk.Tk):
 
     def _do_register(self):
         name = self._e_reg.get().strip()
+        log.debug(f"[GUI:Register] _do_register() invoked, name={name!r}")
         if not name:
+            log.debug("[GUI:Register] empty device name — aborting")
             messagebox.showwarning("Register", "Enter a device name."); return
         try:
             msg = core.register_server(name)
+            log.info(f"[GUI:Register] server '{name}' registered: {msg}")
             messagebox.showinfo("Register Server", msg)
             self._refresh_srv_list(); self._dash_refresh()
         except Exception as e:
-            log.error(f"_do_register: {e}", exc_info=True)
+            log.error(f"[GUI:Register] _do_register failed for '{name}': {e}", exc_info=True)
             messagebox.showerror("Register Server", str(e))
 
     def _browse_key(self):
         p = filedialog.askopenfilename(title="Select serviceAccountKey.json",
                                         filetypes=[("JSON", "*.json")])
         if p:
+            log.debug(f"[GUI:BrowseKey] serviceAccountKey.json path selected: {p}")
             self._e_key.delete(0, "end"); self._e_key.insert(0, p)
+        else:
+            log.debug("[GUI:BrowseKey] file dialog cancelled")
 
     def _load_key(self):
         src_text = self._e_key.get().strip()
-        if not src_text: return
+        log.debug(f"[GUI:LoadKey] _load_key() invoked, src={src_text!r}")
+        if not src_text:
+            log.debug("[GUI:LoadKey] no path entered — aborting")
+            return
         src = Path(src_text)
         if not src.is_file():
+            log.warning(f"[GUI:LoadKey] not a file: {src}")
             messagebox.showerror("Firebase Key", f"Not a file:\n{src}"); return
         try:
             dest = core.APP_DIR / "serviceAccountKey.json"
             if src.resolve() != dest.resolve():
                 import shutil; shutil.copy2(str(src), str(dest))
+                log.info(f"[GUI:LoadKey] copied key {src} -> {dest}")
+            else:
+                log.debug("[GUI:LoadKey] source already is the active key file — skipping copy")
             ok = core.init_firebase()
             if ok:
+                log.info("[GUI:LoadKey] Firebase connected successfully with new key")
                 messagebox.showinfo("Firebase", "Connected successfully!")
             else:
+                log.error(f"[GUI:LoadKey] Firebase connection failed: {core._firebase_error}")
                 messagebox.showerror("Firebase",
                     f"Connection failed.\n{core._firebase_error}\n\nSee Debug Log.")
             self._update_key_status(); self._dash_refresh()
         except Exception as e:
-            log.error(f"_load_key: {e}", exc_info=True)
+            log.error(f"[GUI:LoadKey] _load_key failed: {e}", exc_info=True)
             messagebox.showerror("Firebase Key", str(e))
 
     def _update_key_status(self):
         exists = core.FIREBASE_KEY.exists()
+        log.debug(f"[GUI:KeyStatus] serviceAccountKey.json present={exists}")
         self._lbl_key_status.config(
             text=f"Current: {core.FIREBASE_KEY}  [{'✓ Found' if exists else '✗ Not found'}]",
             fg=GREEN if exists else RED,
         )
 
     def _do_gdrive_auth(self):
+        log.debug("[GUI:GDriveAuth] _do_gdrive_auth() invoked — launching OAuth thread")
+
         def _auth():
             try:
                 svc = core.get_drive_service()
                 if svc:
+                    log.info("[GUI:GDriveAuth] OAuth successful, token.json saved")
                     self.after(0, lambda: messagebox.showinfo(
                         "Google Drive", "OAuth successful! token.json saved."))
                     self.after(0, self._update_gdrive_status)
                 else:
+                    log.warning("[GUI:GDriveAuth] OAuth failed (get_drive_service returned falsy)")
                     self.after(0, lambda: messagebox.showerror(
                         "Google Drive", "OAuth failed. Check Debug Log."))
             except Exception as e:
-                self.after(0, lambda: messagebox.showerror("Google Drive", str(e)))
+                # BUGFIX: the exception name 'e' is deleted by Python at the end of this
+                # `except` block, so the original lambda (which ran later, via self.after)
+                # referenced a name that no longer existed and raised NameError instead of
+                # showing the real error. Capturing it as a default argument (err=e) binds
+                # the value now, at lambda-creation time, so it survives into the callback.
+                log.error(f"[GUI:GDriveAuth] OAuth flow raised: {e}", exc_info=True)
+                self.after(0, lambda err=e: messagebox.showerror("Google Drive", str(err)))
         threading.Thread(target=_auth, daemon=True).start()
         messagebox.showinfo("Google Drive Auth",
                             "A browser window will open for Google sign-in.\n"
                             "Please complete the login flow.")
 
     def _do_gdrive_revoke(self):
+        log.debug("[GUI:GDriveRevoke] _do_gdrive_revoke() invoked")
         if core.TOKEN_FILE.exists():
             core.TOKEN_FILE.unlink()
+            log.info("[GUI:GDriveRevoke] token.json deleted, Drive access revoked")
             messagebox.showinfo("Revoke", "token.json deleted. Drive access revoked.")
             self._update_gdrive_status()
         else:
+            log.debug("[GUI:GDriveRevoke] no token.json present — nothing to revoke")
             messagebox.showinfo("Revoke", "No token.json found.")
 
     def _update_gdrive_status(self):
@@ -451,9 +480,10 @@ class App(tk.Tk):
             self._lbl_tk_status.config(text=f"Token: {core.TOKEN_FILE}  [{tk_status}]",
                                         fg=tk_color)
         except Exception:
-            pass
+            log.warning("[GUI:GDriveStatus] failed to update token status label", exc_info=True)
 
     def _refresh_srv_list(self):
+        log.debug("[GUI:ServerList] _refresh_srv_list() invoked")
         try:
             for row in self._srv_tree.get_children():
                 self._srv_tree.delete(row)
@@ -462,7 +492,7 @@ class App(tk.Tk):
                 status = "● Online" if s in snap["online"] else "○ Offline"
                 self._srv_tree.insert("", "end", values=(s, status))
         except Exception as e:
-            log.error(f"_refresh_srv_list: {e}", exc_info=True)
+            log.error(f"[GUI:ServerList] _refresh_srv_list: {e}", exc_info=True)
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 3 – Projects
@@ -505,17 +535,22 @@ class App(tk.Tk):
 
     def _do_create_proj(self):
         name = self._e_pname.get().strip()
+        log.debug(f"[GUI:CreateProject] _do_create_proj() invoked, name={name!r}")
         if not name:
+            log.debug("[GUI:CreateProject] empty project name — aborting")
             messagebox.showwarning("Create Project", "Enter a project name."); return
         try:
             msg = core.register_project(name)
+            log.info(f"[GUI:CreateProject] project '{name}' created: {msg}")
             messagebox.showinfo("Create Project", msg)
             self._add_activity(f"Project created: {name}")
             self._refresh_proj_list(); self._dash_refresh()
         except Exception as e:
+            log.error(f"[GUI:CreateProject] _do_create_proj failed for '{name}': {e}", exc_info=True)
             messagebox.showerror("Create Project", str(e))
 
     def _refresh_proj_list(self):
+        log.debug("[GUI:ProjectList] _refresh_proj_list() invoked")
         try:
             for row in self._proj_tree.get_children():
                 self._proj_tree.delete(row)
@@ -527,28 +562,40 @@ class App(tk.Tk):
                     sync_st   = "✓ Folder exists" if folder_exists else "⚠ Creating…"
                     self._proj_tree.insert("", "end", values=(row[0], proj_name, folder, sync_st))
         except Exception as e:
-            log.error(f"_refresh_proj_list: {e}", exc_info=True)
+            log.error(f"[GUI:ProjectList] _refresh_proj_list: {e}", exc_info=True)
 
     def _open_proj_folder(self):
         sel = self._proj_tree.selection()
         if not sel:
+            log.debug("[GUI:OpenFolder] no project selected — aborting")
             messagebox.showinfo("Open Folder", "Select a project first."); return
         folder = Path(self._proj_tree.item(sel[0])["values"][2])
         if folder.exists():
+            log.debug(f"[GUI:OpenFolder] opening {folder}")
             _explorer(folder)
         else:
+            log.warning(f"[GUI:OpenFolder] folder not found: {folder}")
             messagebox.showwarning("Open Folder", f"Folder not found:\n{folder}")
 
     def _do_force_replay(self):
         sel = self._proj_tree.selection()
         if not sel:
+            log.debug("[GUI:ForceReplay] no project selected — aborting")
             messagebox.showinfo("Replay", "Select a project first."); return
         proj_name = str(self._proj_tree.item(sel[0])["values"][1])
+        log.info(f"[GUI:ForceReplay] force replay requested for project '{proj_name}'")
+
         def _replay():
-            core.replay_journal(proj_name)
-            self.after(0, lambda: messagebox.showinfo(
-                "Replay", f"Journal replay complete for: {proj_name}"))
-            self.after(0, self._refresh_sync_tab)
+            try:
+                core.replay_journal(proj_name)
+                log.info(f"[GUI:ForceReplay] replay complete for '{proj_name}'")
+                self.after(0, lambda: messagebox.showinfo(
+                    "Replay", f"Journal replay complete for: {proj_name}"))
+                self.after(0, self._refresh_sync_tab)
+            except Exception as e:
+                log.error(f"[GUI:ForceReplay] replay failed for '{proj_name}': {e}", exc_info=True)
+                self.after(0, lambda err=e: messagebox.showerror(
+                    "Replay", f"Replay failed for {proj_name}:\n{err}"))
         threading.Thread(target=_replay, daemon=True).start()
         messagebox.showinfo("Replay", f"Journal replay started for: {proj_name}\nSee Debug Log.")
 
@@ -630,6 +677,7 @@ class App(tk.Tk):
         self._refresh_sync_tab()
 
     def _refresh_sync_tab(self):
+        log.debug("[GUI:SyncTab] _refresh_sync_tab() invoked")
         try:
             proj_names = [r[1] for r in core.read_projects() if len(r) > 1]
             for cb in (self._cb_inv_proj, self._cb_jrn_proj):
@@ -637,7 +685,7 @@ class App(tk.Tk):
                 if proj_names and not cb.get():
                     cb.current(0)
         except Exception as e:
-            log.error(f"_refresh_sync_tab: {e}", exc_info=True)
+            log.error(f"[GUI:SyncTab] _refresh_sync_tab: {e}", exc_info=True)
 
         self._refresh_transfer_list()
 
@@ -690,11 +738,13 @@ class App(tk.Tk):
                         values=(proj_name, file_uuid[:12], fname, status, progress))
                         
         except Exception as e:
-            log.error(f"_refresh_transfer_list error: {e}")
+            log.error(f"[GUI:TransferList] _refresh_transfer_list error: {e}", exc_info=True)
 
     def _load_inventory(self):
         proj = self._cb_inv_proj.get().strip()
+        log.debug(f"[GUI:Inventory] _load_inventory() invoked, project={proj!r}")
         if not proj:
+            log.debug("[GUI:Inventory] no project selected — aborting")
             messagebox.showinfo("Inventory", "Select a project."); return
         try:
             for row in self._inv_tree.get_children():
@@ -715,20 +765,29 @@ class App(tk.Tk):
                     (meta.get("parent_id", "?") or "root")[:12],
                     "—", "—",
                 ))
+            log.debug(f"[GUI:Inventory] loaded inventory for '{proj}': "
+                      f"{len(inv.get('files', {}))} files, {len(inv.get('folders', {}))} folders")
         except Exception as e:
-            log.error(f"_load_inventory: {e}", exc_info=True)
+            log.error(f"[GUI:Inventory] _load_inventory failed for '{proj}': {e}", exc_info=True)
             messagebox.showerror("Inventory", str(e))
 
     def _load_journal(self):
         proj = self._cb_jrn_proj.get().strip()
+        log.debug(f"[GUI:Journal] _load_journal() invoked, project={proj!r}")
         if not proj:
+            log.debug("[GUI:Journal] no project selected — aborting")
             messagebox.showinfo("Journal", "Select a project."); return
         def _fetch():
             try:
                 data = core._fb_get(core.journal_path(proj))
+                log.debug(f"[GUI:Journal] fetched {len(data) if isinstance(data, dict) else 0} "
+                          f"journal entries for '{proj}'")
                 self.after(0, lambda: self._populate_journal(data))
             except Exception as e:
-                self.after(0, lambda: messagebox.showerror("Journal", str(e)))
+                # BUGFIX: same class of bug as _do_gdrive_auth — 'e' is unbound by the time
+                # the deferred lambda runs via self.after(). Bind it as a default argument.
+                log.error(f"[GUI:Journal] fetch failed for '{proj}': {e}", exc_info=True)
+                self.after(0, lambda err=e: messagebox.showerror("Journal", str(err)))
         threading.Thread(target=_fetch, daemon=True).start()
 
     def _populate_journal(self, data):
@@ -751,7 +810,7 @@ class App(tk.Tk):
                     ts_str,
                 ))
         except Exception as e:
-            log.error(f"_populate_journal: {e}", exc_info=True)
+            log.error(f"[GUI:Journal] _populate_journal: {e}", exc_info=True)
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 5 – Debug Log
@@ -836,9 +895,11 @@ class App(tk.Tk):
         self._autoscroll = not self._autoscroll
 
     def _open_log_file(self):
+        log.debug(f"[GUI:OpenLogFile] opening {log.LOG_FILE}")
         _explorer(log.LOG_FILE)
 
     def _open_log_dir(self):
+        log.debug(f"[GUI:OpenLogDir] opening {log.LOG_DIR}")
         _explorer(log.LOG_DIR)
 
     def _poll_log(self):
@@ -861,9 +922,13 @@ class App(tk.Tk):
 
     def _start(self):
         name = self._srv_var.get().strip()
+        log.debug(f"[GUI:Start] _start() invoked, name={name!r}")
         if not name:
+            log.debug("[GUI:Start] empty device name — aborting")
             messagebox.showwarning("Start", "Enter a device name."); return
-        if self._running: return
+        if self._running:
+            log.debug("[GUI:Start] already running — ignoring duplicate start")
+            return
         try:
             core.ensure_dirs()
             core.register_server(name)
@@ -872,39 +937,49 @@ class App(tk.Tk):
             self._running = True
             self._btn_start.config(state="disabled")
             self._btn_stop.config(state="normal")
-            log.info(f"Server '{name}' started  [Phase 2]")
+            log.info(f"[GUI:Start] server '{name}' started  [Phase 2]")
             self._dash_refresh(); self._refresh_srv_list()
             self._add_activity(f"Server started: {name}")
         except Exception as e:
-            log.error(f"_start: {e}", exc_info=True)
+            log.error(f"[GUI:Start] _start failed for '{name}': {e}", exc_info=True)
             messagebox.showerror("Start Server", str(e))
 
     def _stop(self):
         name = self._srv_var.get().strip()
+        log.debug(f"[GUI:Stop] _stop() invoked, name={name!r}")
         try:
             tm.thread_manager.stop()
             core.mark_offline(name)
             self._running = False
             self._btn_start.config(state="normal")
             self._btn_stop.config(state="disabled")
-            log.info(f"Server '{name}' stopped")
+            log.info(f"[GUI:Stop] server '{name}' stopped")
             self._dash_refresh(); self._refresh_srv_list()
             self._add_activity(f"Server stopped: {name}")
         except Exception as e:
-            log.error(f"_stop: {e}", exc_info=True)
+            log.error(f"[GUI:Stop] _stop failed for '{name}': {e}", exc_info=True)
 
     def _bg_firebase_init(self):
-        log.debug("Background Firebase init started")
-        core.init_firebase()
+        log.debug("[GUI:BgInit] background Firebase init started")
+        try:
+            ok = core.init_firebase()
+            log.info(f"[GUI:BgInit] init_firebase() result={ok}")
+        except Exception as e:
+            # BUGFIX: previously unguarded — an exception here would silently kill this
+            # daemon thread with no message anywhere (not even the console), leaving the
+            # GUI's "Firebase: —" status stuck forever with zero diagnostic trail.
+            log.error(f"[GUI:BgInit] init_firebase() raised: {e}", exc_info=True)
         self.after(0, self._dash_refresh)
         self.after(0, self._update_key_status)
 
     def _on_close(self):
+        log.debug("[GUI:Close] _on_close() invoked")
         if self._running:
             if not messagebox.askyesno("Exit", "Server is running. Stop and exit?"):
+                log.debug("[GUI:Close] user cancelled exit while server running")
                 return
             self._stop()
-        log.info("Application closing"); self.destroy()
+        log.info("[GUI:Close] application closing"); self.destroy()
 
 
 def _explorer(path: Path):
@@ -916,12 +991,15 @@ def _explorer(path: Path):
         else:
             subprocess.Popen(["xdg-open", str(path)])
     except Exception as e:
+        log.error(f"[GUI:Explorer] cannot open {path}: {e}", exc_info=True)
         messagebox.showerror("Open", f"Cannot open:\n{path}\n\n{e}")
 
 
 def main():
+    log.debug("[GUI:Main] main() invoked — constructing App")
     app = App()
     app.mainloop()
+    log.debug("[GUI:Main] mainloop exited")
 
 
 if __name__ == "__main__":

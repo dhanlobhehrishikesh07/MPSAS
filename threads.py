@@ -29,6 +29,7 @@ class ServerThreadManager:
         log.debug("ServerThreadManager created")
 
     def start(self, server_name: str):
+        log.debug(f"[ThreadManager:Start] start() called for server_name={server_name!r}")
         if self.is_running():
             log.warning("Thread manager already running – ignoring start()")
             return
@@ -80,7 +81,9 @@ class ServerThreadManager:
         log.info("All background tasks stopped")
 
     def is_running(self) -> bool:
-        return bool(self._threads) and not self._stop.is_set()
+        running = bool(self._threads) and not self._stop.is_set()
+        log.debug(f"[ThreadManager:IsRunning] {running} (threads={len(self._threads)})")
+        return running
 
     def _start_project_threads(self):
         """Start watcher + stream + journal replay for each known project."""
