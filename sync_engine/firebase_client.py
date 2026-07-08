@@ -178,40 +178,6 @@ def _fb_delete(path: str):
         log.warning(f"[Firebase] DELETE {path}: no reference available — nothing was deleted")
 
 
-def _fb_transaction(path: str, update_fn):
-    """Atomically applies update_fn(current_value) -> new_value at path.
-
-    ISSUE 1 FIX — Surgery 2: used to stamp a monotonic `rev` on every
-    Transfer-entry write. Firebase's transaction() mechanism re-invokes
-    update_fn (possibly more than once) if it detects a conflicting
-    concurrent write to the same path, so the increment is atomic at the
-    source even if two chunk-writers race to bump the same file_uuid's rev
-    — that race is exactly what plain read-then-write (_fb_get + _fb_set)
-    would NOT protect against, which is why this exists as its own helper
-    instead of being folded into _fb_set.
-
-    Returns the new value on success, or None if unavailable/failed (the
-    caller should treat that the same as "write didn't happen" — same
-    fallback posture as every other _fb_* helper here).
-    """
-    log.debug(f"[Firebase] TRANSACTION {path} — requesting atomic update ...")
-    ref = _fb_ref(path)
-    if not ref:
-        log.warning(f"[Firebase] TRANSACTION {path}: no reference available — update was NOT sent")
-        return None
-    t0 = time.monotonic()
-    try:
-        result = ref.transaction(update_fn)
-        elapsed = time.monotonic() - t0
-        log.debug(f"[Firebase] Firebase TRANSACTION: {path} OK ({elapsed*1000:.1f}ms) -> {result!r}")
-        return result
-    except Exception as e:
-        elapsed = time.monotonic() - t0
-        log.error(f"[Firebase] Firebase TRANSACTION failed ({path}) after {elapsed*1000:.1f}ms: {e}",
-                  exc_info=True)
-        return None
-
-
 def _fb_get(path: str):
     log.debug(f"[Firebase] GET {path} — requesting ...")
     ref = _fb_ref(path)

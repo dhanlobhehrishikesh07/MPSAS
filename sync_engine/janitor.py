@@ -29,7 +29,7 @@ def run_janitor(project: str):
     try:
         _reap_stale_sender_marks()
     except Exception as e:
-        log.warning(f"[Janitor] Stale-mark reap failed: {e}", exc_info=True)
+        log.warning(f"[Janitor] Stale-mark reap failed: {e}")
 
     # FIX 12: reconciliation pass. Deliberately runs BEFORE the transfer-index
     # early-return below — an empty transfer index means everything the
@@ -154,7 +154,6 @@ def _janitor_process_entry(project: str, file_uuid: str, entry: dict, service):
 def _prune_journal(project: str):
     all_servers = list(LIVE_STATE["registered"])
     if not all_servers:
-        log.debug(f"[Janitor] '{project}': no registered servers — skipping journal prune")
         return
 
     min_checkpoint = None
@@ -166,27 +165,21 @@ def _prune_journal(project: str):
                 min_checkpoint = chk
 
     if not min_checkpoint:
-        log.debug(f"[Janitor] '{project}': no checkpoints found yet — skipping journal prune")
         return
 
     journal_data = _fb_get(journal_path(project))
     if not isinstance(journal_data, dict):
-        log.debug(f"[Janitor] '{project}': no journal data — skipping prune")
         return
 
-    log.debug(f"[Janitor] '{project}': pruning journal entries older than "
-              f"min_checkpoint={min_checkpoint} across {len(all_servers)} device(s)")
     pruned = 0
     for gsid in list(journal_data.keys()):
         if gsid < min_checkpoint:
             try:
                 _fb_delete(f"{journal_path(project)}/{gsid}")
                 pruned += 1
-            except Exception as e:
-                log.debug(f"[Janitor] Failed to delete journal entry {gsid}: {e}")
+            except Exception:
+                pass
 
     if pruned:
         log.info(f"[Janitor] Pruned {pruned} journal entries for {project}")
-    else:
-        log.debug(f"[Janitor] '{project}': nothing to prune this cycle")
 

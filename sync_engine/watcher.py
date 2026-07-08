@@ -58,7 +58,6 @@ class _ProjectWatcher(FileSystemEventHandler):
     def on_created(self, event):
         path = Path(event.src_path)
         if self._is_hidden(path):
-            log.debug(f"[Watcher] Ignoring hidden/system path (created): {path.name}")
             return
         # FIX 3: skip receiver-written paths
         if _is_receiver_path(path):
@@ -113,15 +112,11 @@ class _ProjectWatcher(FileSystemEventHandler):
                 for meta in list(inv.get(item_type, {}).values()):
                     if (meta.get("name") == path.name and
                             meta.get("parent_id") == parent_uuid):
-                        log.debug(f"[Watcher] {path.name} already tracked under "
-                                  f"parent={parent_uuid} — skipping to avoid re-upload loop")
                         return  # Already tracked — skip to avoid re-upload loop
 
             # FIX 10: mark BEFORE doing anything else — synchronous, so the
             # very next event for this path (even microseconds later) sees it.
             _mark_sender_uploading(path_key)
-            log.debug(f"[Watcher] Marked in-flight and dispatching sync for {path.name} "
-                      f"(is_dir={path.is_dir()}, parent={parent_uuid})")
 
             if path.is_dir():
                 try:
@@ -137,7 +132,7 @@ class _ProjectWatcher(FileSystemEventHandler):
                 sync_create_file(self.project, path, parent_uuid, path_key=path_key)
         except Exception as e:
             _unmark_sender_uploading(path_key)
-            log.error(f"[Watcher:Sync] {e}", exc_info=True)
+            log.error(f"[Watcher:Sync] {e}")
 
     def _handle_delete(self, path: Path):
         try:
@@ -147,13 +142,10 @@ class _ProjectWatcher(FileSystemEventHandler):
             for t in ("files", "folders"):
                 for uid, meta in list(inv.get(t, {}).items()):
                     if meta.get("name") == name:
-                        log.debug(f"[Watcher] Matched deleted path {name} -> uuid={uid}, "
-                                  f"dispatching sync_delete")
                         sync_delete(self.project, uid)
                         return
-            log.debug(f"[Watcher] Deleted path {name} had no matching inventory entry — ignoring")
         except Exception as e:
-            log.error(f"[Watcher:Delete] {e}", exc_info=True)
+            log.error(f"[Watcher:Delete] {e}")
 
     def _is_hidden(self, path: Path) -> bool:
         name = path.name
@@ -184,7 +176,6 @@ class _ProjectWatcher(FileSystemEventHandler):
 
 def start_project_watcher(project: str, stop_event: threading.Event):
     if project in _watchers:
-        log.debug(f"[Watcher] start_project_watcher: '{project}' already running — no-op")
         return
     watcher = _ProjectWatcher(project, stop_event)
     t = threading.Thread(
@@ -194,16 +185,12 @@ def start_project_watcher(project: str, stop_event: threading.Event):
     )
     t.start()
     _watchers[project] = (watcher, t)
-    log.info(f"[Watcher] start_project_watcher: launched thread for '{project}' "
-             f"({len(_watchers)} watcher(s) now active)")
 
 
 def stop_project_watchers():
     global _watchers
-    log.debug(f"[Watcher] stop_project_watchers: signalling {len(_watchers)} watcher(s)")
     for proj, (watcher, thread) in _watchers.items():
         watcher.stop_event.set()
-        log.debug(f"[Watcher] stop_event set for '{proj}'")
     _watchers.clear()
     log.info("[Watcher] All observers shutting down")
 

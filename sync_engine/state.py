@@ -22,11 +22,6 @@ Owns:
     between infra_stream.py (infrastructure streams) and stream_bridge.py
     (per-project streams) because both append to the same list and
     stop_all_streams() needs to close everything in one place.
-  • _transfer_ready_events — [ISSUE 1 FIX] per-file_uuid threading.Event
-    registry. Shared between stream_bridge.py (sets the event once a
-    Transfer entry merge lands) and apply_ops.py (waits on the event
-    instead of polling dict membership once). See get_or_create_ready_event
-    / clear_ready_event below.
 """
 import threading
 import time
@@ -244,63 +239,3 @@ def _adjust_velocity(work_done: bool):
 # so stop_all_streams() can close every stream from one place, regardless of
 # which module subscribed it.
 _active_listeners: list = []
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# ISSUE 1 FIX — Surgery 1: event signal instead of polling
-# ═══════════════════════════════════════════════════════════════════════════
-# Root cause of the "Janitor was too fast" false-abort bug: the Transfer
-# entry for a file_uuid is written asynchronously by a single background
-# worker (stream_bridge._transfer_queue_worker), while the download thread
-# that needs that entry (apply_ops._download_file_chunks) used to check for
-# it exactly once, with no retry — a guess about timing that only held up
-# under light load. Under a large burst the worker falls behind and the
-# guess fails, aborting a transfer that was actually still in flight.
-#
-# Fix: replace the guess with a guarantee. Every file_uuid gets its own
-# threading.Event. The worker that merges a Transfer entry into
-# PROJECT_SYNC_STATE sets that event the instant it's done; the download
-# thread waits on the event (bounded, with a timeout) instead of polling a
-# dict once and giving up.
-#
-# Per Rule 4 in the developer guide: this is a dict of Event objects, always
-# mutated in place (created/popped by key), never reassigned wholesale — so
-# it survives static `from .state import ...` imports correctly across
-# every module that uses it (apply_ops.py, stream_bridge.py).
-_transfer_ready_events: dict[str, threading.Event] = {}
-_transfer_ready_lock = threading.Lock()
-
-
-def get_or_create_ready_event(file_uuid: str) -> threading.Event:
-    """Returns the threading.Event for file_uuid, creating it if this is the
-    first time anyone has asked for it. Safe to call from multiple threads/
-    modules — the dict is only ever mutated in place, never reassigned, so
-    every caller always sees the same Event object for a given file_uuid.
-
-    Must be called (by apply_ops.py) the moment the ghost shell is
-    allocated, before the download thread starts, so there is never a
-    window where the event doesn't exist yet for a file_uuid that's about
-    to be waited on.
-    """
-    with _transfer_ready_lock:
-        ev = _transfer_ready_events.get(file_uuid)
-        if ev is None:
-            ev = threading.Event()
-            _transfer_ready_events[file_uuid] = ev
-            log.debug(f"[State][ReadyEvent] Created new ready-event for file_uuid={file_uuid} "
-                      f"({len(_transfer_ready_events)} tracked)")
-        else:
-            log.debug(f"[State][ReadyEvent] Reusing existing ready-event for file_uuid={file_uuid} "
-                      f"(is_set={ev.is_set()})")
-        return ev
-
-
-def clear_ready_event(file_uuid: str):
-    """Drops the tracked Event for file_uuid once a download finishes
-    (success or final abort), so the registry doesn't grow unbounded across
-    a long session. Safe to call even if no event was ever created for this
-    file_uuid."""
-    with _transfer_ready_lock:
-        existed = _transfer_ready_events.pop(file_uuid, None) is not None
-    log.debug(f"[State][ReadyEvent] clear_ready_event(file_uuid={file_uuid}) -> existed={existed} "
-              f"({len(_transfer_ready_events)} remaining tracked)")

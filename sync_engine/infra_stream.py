@@ -63,7 +63,6 @@ def _merge_presence_event(state: dict, key: str, evt_path: str, data):
     else:
         server_name = evt_path.lstrip("/")
         if not _is_valid_server_name(server_name):
-            log.debug(f"  [{key}] ignoring invalid server name in event path: {server_name!r}")
             return
         current: list = state[key]
         if data is None:
@@ -140,16 +139,14 @@ def stop_all_streams():
         try:
             listener.close()
         except Exception as e:
-            log.error(f"Error closing listener: {e}", exc_info=True)
-    log.debug(f"[Stream] Closed {len(_active_listeners)} listener(s)")
+            log.error(f"Error closing listener: {e}")
     _active_listeners.clear()
     for project in list(_checkpoint_dirty.keys()):
         if _checkpoint_dirty.get(project):
             try:
                 _flush_checkpoint(project)
-                log.debug(f"[Stream] Flushed dirty checkpoint for '{project}' on shutdown")
-            except Exception as e:
-                log.warning(f"[Stream] Checkpoint flush failed for '{project}' on shutdown: {e}")
+            except Exception:
+                pass
     log.info("All Firebase streams closed")
 
 
@@ -168,14 +165,12 @@ def register_server(name: str) -> str:
     ensure_dirs()
     name = name.strip()
     if not name:
-        log.warning("[Server] register_server called with empty name — aborting")
         return "ERROR: Name empty"
     _fb_set(f"Registered_Server_Locations/{name}", {
         "registered":    True,
         "registered_at": _now(),
         "hostname":      name,
     })
-    log.info(f"[Server] Registration request sent for '{name}'")
     return f"Registration request sent for {name}"
 
 
@@ -222,20 +217,17 @@ def register_project(project_name: str) -> str:
     ensure_dirs()
     project_name = project_name.strip()
     if project_name in LIVE_STATE["projects"]:
-        log.debug(f"[Project] '{project_name}' already exists — skipping creation")
         return f"Project '{project_name}' already exists."
 
     (SERVER_DIR / project_name).mkdir(parents=True, exist_ok=True)
     ids    = [v.get("id", 0) for v in LIVE_STATE["projects"].values() if isinstance(v, dict)]
     new_id = max(ids, default=0) + 1
-    log.debug(f"[Project] Assigning new_id={new_id} to '{project_name}'")
 
     atomic_init = {
         f"Projects/{project_name}":              {"id": new_id, "created_at": _now(), "creator": get_device_name()},
         f"ProjectSync/{project_name}/inventory": {"files": {}, "folders": {}},
     }
     _fb_ref("/").update(atomic_init)
-    log.info(f"[Project] '{project_name}' created atomically (id={new_id})")
     return f"Project '{project_name}' created atomically."
 
 
