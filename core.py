@@ -22,14 +22,24 @@ already have to the submodule that actually owns it, live, on every access
 — so `core._firebase_error` keeps working exactly like it did when
 core.py was one file with one shared global namespace.
 """
+import debug_logger as log
+
+log.debug("[Core:Import] core.py facade loading — re-exporting sync_engine public surface")
+
 from sync_engine import *  # noqa: F401,F403 — re-exports the full public surface (see sync_engine/__init__.py __all__)
 
 from sync_engine import firebase_client as _firebase_client_module
 from sync_engine import state as _state_module
 
+log.debug("[Core:Import] facade ready — __getattr__ fallback covers firebase_client, state")
+
 
 def __getattr__(name):
+    """PEP 562 live-forwarding fallback for rebound globals (e.g. _firebase_error)
+    that a static `from ... import` would freeze at import time. See MODULARIZATION.md."""
     for _mod in (_firebase_client_module, _state_module):
         if hasattr(_mod, name):
+            log.debug(f"[Core:Getattr] '{name}' forwarded from {_mod.__name__}")
             return getattr(_mod, name)
+    log.warning(f"[Core:Getattr] '{name}' not found in core facade or fallback modules")
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
