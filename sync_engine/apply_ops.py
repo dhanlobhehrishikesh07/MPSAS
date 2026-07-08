@@ -47,6 +47,8 @@ socket_lock    = threading.Lock()
 BATCH_LIMIT    = 200
 
 def _apply_create_folder(project: str, folder_uuid: str, meta: dict):
+    log.debug(f"[Apply:CREATE_FOLDER] project={project} uuid={folder_uuid} "
+              f"name={meta.get('name')!r} parent={meta.get('parent_id')}")
     local_path = uuid_to_local_path_from_meta(project, folder_uuid, meta)
     if local_path:
         try:
@@ -80,13 +82,18 @@ _APPLYING_UUIDS_LOCK = threading.Lock()
 def _try_start_apply(file_uuid: str) -> bool:
     with _APPLYING_UUIDS_LOCK:
         if file_uuid in _APPLYING_UUIDS:
+            log.debug(f"[Apply:Guard] {file_uuid} already in-flight — guard denied")
             return False
         _APPLYING_UUIDS.add(file_uuid)
+        log.debug(f"[Apply:Guard] {file_uuid} guard acquired "
+                  f"({len(_APPLYING_UUIDS)} apply(ies) in flight)")
         return True
 
 def _finish_apply(file_uuid: str):
     with _APPLYING_UUIDS_LOCK:
         _APPLYING_UUIDS.discard(file_uuid)
+        log.debug(f"[Apply:Guard] {file_uuid} guard released "
+                  f"({len(_APPLYING_UUIDS)} apply(ies) remaining)")
 
 
 def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
@@ -102,6 +109,8 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
     the guard) can call the body directly without trying to re-acquire a
     guard it already holds.
     """
+    log.debug(f"[Apply:CREATE] project={project} uuid={file_uuid} gsid={gsid} "
+              f"name={meta.get('name')!r}")
     current_inv  = get_local_inventory(project)
 
     existing_meta = current_inv.get("files", {}).get(file_uuid)
@@ -150,6 +159,8 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
 
     local_path = _uuid_to_local_path_from_inv(project, file_uuid, current_inv)
     if not local_path:
+        log.warning(f"[Apply:Ghost] Could not resolve local path for uuid={file_uuid} "
+                    f"— parent folder likely missing from inventory. Aborting.")
         return False
 
     # FIX 1/3: Register path BEFORE touching disk so watcher events are suppressed
@@ -162,11 +173,15 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
                 if file_meta["size_bytes"] > 0:
                     f.seek(file_meta["size_bytes"] - 1)
                     f.write(b"\0")
+            log.debug(f"[Apply:Ghost] Pre-allocated {file_meta['size_bytes']}B shell at "
+                      f"{local_path}")
     except Exception as e:
-        log.error(f"[Apply:Ghost] Shell failed: {e}")
+        log.error(f"[Apply:Ghost] Shell failed: {e}", exc_info=True)
         _unmark_receiver_path(local_path)
         return False
 
+    log.info(f"[Apply:CREATE] Starting background download thread for {local_path.name} "
+             f"({file_meta['total_chunks']} chunk(s), uuid={file_uuid})")
     threading.Thread(
         target=_download_file_chunks,
         args=(project, file_uuid, local_path,
@@ -270,6 +285,9 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
     # guard for this file_uuid — if so, THIS call's finally must not release it.
     retry_started = False
 
+    log.debug(f"[Download] Starting pipelined download for {local_path.name} "
+              f"({total_chunks} chunk(s), expected_hash={expected_hash[:12]}...)")
+
     try:
         while downloaded_count < total_chunks:
             if time.time() - start_time > MAX_DOWNLOAD_WAIT:
@@ -301,12 +319,17 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                         ready_to_download.append((idx, info.get("gdrive_id"), info.get("hash")))
 
             if ready_to_download:
+                log.debug(f"[Download] {len(ready_to_download)} chunk(s) ready — "
+                          f"dispatching batch for {local_path.name}")
+
                 def download_worker(idx, g_id, c_hash):
                     dl_service = get_drive_service()
                     if not dl_service:
+                        log.warning(f"[Download:Chunk-{idx}] No Drive service available")
                         return None
                     chunk_bytes = drive_download_chunk(dl_service, g_id)
                     if not chunk_bytes:
+                        log.warning(f"[Download:Chunk-{idx}] Empty/failed download for gdrive_id={g_id}")
                         return None
                     actual_c_hash = hashlib.sha256(chunk_bytes).hexdigest()
                     if actual_c_hash != c_hash:
@@ -316,9 +339,10 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                         with open(local_path, "r+b") as f:
                             f.seek(idx * CHUNK_SIZE)
                             f.write(chunk_bytes)
+                        log.debug(f"[Download:Chunk-{idx}] Written OK ({len(chunk_bytes)}B)")
                         return idx
                     except Exception as e:
-                        log.error(f"[Download:WriteError] Chunk {idx}: {e}")
+                        log.error(f"[Download:WriteError] Chunk {idx}: {e}", exc_info=True)
                         return None
 
                 with ThreadPoolExecutor(max_workers=5) as executor:
@@ -377,6 +401,8 @@ def _apply_move(project: str, item_uuid: str, meta: dict):
     which would cause duplicate journal entries when called from the receiver.
     Instead, update inventory in RAM directly and do the local os.rename.
     """
+    log.debug(f"[Apply:MOVE] project={project} item={item_uuid} -> "
+              f"{meta.get('new_parent_uuid')}")
     old_path = uuid_to_local_path(project, item_uuid)
 
     # Update inventory locally (no Firebase push)
@@ -385,6 +411,9 @@ def _apply_move(project: str, item_uuid: str, meta: dict):
     if item_uuid in inv.get(item_type, {}):
         inv[item_type][item_uuid]["parent_id"] = meta.get("new_parent_uuid", "root")
         save_local_inventory(project, inv)
+    else:
+        log.warning(f"[Apply:MOVE] {item_uuid} not found in local inventory — "
+                    f"filesystem move (if any) will proceed but bookkeeping was skipped")
 
     new_path = uuid_to_local_path(project, item_uuid)
 
@@ -397,13 +426,18 @@ def _apply_move(project: str, item_uuid: str, meta: dict):
             shutil.move(str(old_path), str(new_path))
             log.info(f"[Apply:MOVE] {old_path} → {new_path}")
         except Exception as e:
-            log.error(f"[Apply:MOVE] {e}")
+            log.error(f"[Apply:MOVE] {e}", exc_info=True)
         finally:
             threading.Timer(2.0, _unmark_receiver_path, args=(old_path,)).start()
             threading.Timer(2.0, _unmark_receiver_path, args=(new_path,)).start()
+    else:
+        log.debug(f"[Apply:MOVE] No local filesystem move performed for {item_uuid} "
+                  f"(old_path exists={bool(old_path and old_path.exists())}, "
+                  f"unchanged={old_path == new_path if old_path and new_path else 'n/a'})")
 
 
 def _apply_copy(project: str, item_uuid: str, meta: dict):
+    log.debug(f"[Apply:COPY] project={project} item={item_uuid} -> new_uuid={meta.get('new_uuid')}")
     src_path  = uuid_to_local_path(project, item_uuid)
     new_uuid  = meta.get("new_uuid", str(uuid.uuid4()))
     new_parent = meta.get("new_parent_uuid", "root")
@@ -426,12 +460,17 @@ def _apply_copy(project: str, item_uuid: str, meta: dict):
             shutil.copy2(str(src_path), str(new_path))
             log.info(f"[Apply:COPY] {src_path} → {new_path}")
         except Exception as e:
-            log.error(f"[Apply:COPY] {e}")
+            log.error(f"[Apply:COPY] {e}", exc_info=True)
         finally:
             threading.Timer(2.0, _unmark_receiver_path, args=(new_path,)).start()
+    else:
+        log.debug(f"[Apply:COPY] No local filesystem copy performed for {item_uuid} "
+                  f"(src exists={bool(src_path and src_path.exists())})")
 
 
 def _apply_delete(project: str, item_uuid: str, meta: dict):
+    log.debug(f"[Apply:DELETE] project={project} item={item_uuid} "
+              f"recursive={meta.get('recursive', False)}")
     local_path   = uuid_to_local_path(project, item_uuid)
     is_recursive = meta.get("recursive", False)
 
@@ -444,11 +483,16 @@ def _apply_delete(project: str, item_uuid: str, meta: dict):
                 local_path.unlink(missing_ok=True)
             log.info(f"[Apply:DELETE] {local_path}")
         except Exception as e:
-            log.error(f"[Apply:DELETE] {e}")
+            log.error(f"[Apply:DELETE] {e}", exc_info=True)
         # No unmark needed — path is gone
+    else:
+        log.debug(f"[Apply:DELETE] Local path for {item_uuid} not found on disk — "
+                  f"only inventory will be cleaned up")
 
     if is_recursive:
         all_uuids = _collect_recursive_uuids(project, item_uuid)
+        log.debug(f"[Apply:DELETE] Pruning {len(all_uuids)} inventory entries "
+                  f"under folder {item_uuid}")
         inv = get_local_inventory(project)
         for uid in all_uuids:
             for t in ("files", "folders"):

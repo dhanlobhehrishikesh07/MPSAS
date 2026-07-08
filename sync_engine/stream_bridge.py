@@ -33,6 +33,8 @@ def _transfer_queue_worker():
     while True:
         try:
             project, evt_path, data = _transfer_event_queue.get()
+            log.debug(f"[TransferQueue] Dequeued event project={project} path={evt_path} "
+                      f"dtype={type(data).__name__}")
             _ensure_project_state(project)
 
             with PROJECT_SYNC_LOCK:
@@ -72,7 +74,7 @@ def _transfer_queue_worker():
             _transfer_event_queue.task_done()
 
         except Exception as e:
-            log.error(f"[TransferQueue] Critical Mirror Update Failed: {e}")
+            log.error(f"[TransferQueue] Critical Mirror Update Failed: {e}", exc_info=True)
 
 
 threading.Thread(
@@ -116,10 +118,12 @@ def subscribe_project_streams(project: str, stop_event: threading.Event):
 def _on_journal_event(project: str, event):
     data, evt_path = event.data, getattr(event, "path", "/")
     if data is None:
+        log.debug(f"[JournalStream:{project}] Received null data at path={evt_path} — ignoring")
         return
 
     if evt_path == "/":
         if isinstance(data, dict):
+            log.debug(f"[JournalStream:{project}] Full snapshot with {len(data)} entries")
             for gsid, entry in sorted(data.items()):
                 if isinstance(entry, dict):
                     _process_journal_logic(project, gsid, entry)
@@ -132,17 +136,20 @@ def _on_journal_event(project: str, event):
 
 def _process_journal_logic(project: str, gsid: str, entry: dict):
     if entry.get("origin") == get_device_name() or gsid <= get_checkpoint(project):
+        log.debug(f"[Journal] Skipping gsid={gsid} (self-originated or already past checkpoint)")
         return
     try:
         _apply_journal_entry(project, gsid, entry)
         set_checkpoint(project, gsid)
         _fire_gui_update()
+        log.debug(f"[Journal] Applied gsid={gsid}, checkpoint advanced")
     except Exception as e:
-        log.error(f"[Journal] Apply failed: {e}")
+        log.error(f"[Journal] Apply failed: {e}", exc_info=True)
 
 
 def _on_transfer_event(project: str, event):
     data     = event.data
     evt_path = getattr(event, "path", "/")
+    log.debug(f"[TransferStream:{project}] Queuing event path={evt_path}")
     _transfer_event_queue.put((project, evt_path, data))
 
