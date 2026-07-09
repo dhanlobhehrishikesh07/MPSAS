@@ -15,25 +15,6 @@ Firebase SET line in firebase_client.py and, later, against replay.py
 picking it back up on another device. Checkpoint flushes log the
 counter/time trigger that caused them, since "why did it flush now" is a
 common debugging question.
-
-═══════════════════════════════════════════════════════════════════════════
-ISSUE 2 FIX — scalar checkpoint re-scoped to "resume bookmark" only
-═══════════════════════════════════════════════════════════════════════════
-get_checkpoint()/set_checkpoint() are kept exactly as they were — the
-scalar is NOT being removed, still gets flushed to disk, and is still
-useful. Its job just changes: it is no longer read anywhere as the thing
-that decides skip-or-apply for a Journal entry (see state.py's per-uuid
-_journal_last_applied and stream_bridge.py/replay.py/apply_ops.py for the
-per-uuid gate that replaces it for that purpose). It remains a "how far
-have I gotten, roughly" bookmark, useful for trimming a bootstrap replay's
-fetch range for efficiency.
-
-publish_safe_checkpoint() below is new: it writes a SECOND, separate
-Firebase node (checkpoints_safe/{device}) holding the provably-safe prune
-floor from state.get_safe_prune_floor(). janitor.py reads THAT node, never
-the live checkpoints/{device} scalar this module's set_checkpoint() writes
-— so a prune decision never has to trust a value that can legitimately
-race ahead of what's actually been applied.
 """
 import threading
 import time
@@ -43,7 +24,6 @@ import debug_logger as log
 from .config import SERVER_DIR
 from .utils import _now_ts
 from .firebase_client import _fb_set, get_device_name
-from .state import get_safe_prune_floor
 
 
 def journal_path(project: str) -> str:
@@ -143,25 +123,3 @@ def _flush_checkpoint(project: str):
                   f"({pending} write(s) coalesced into this flush)")
     except Exception as e:
         log.error(f"[Journal] Checkpoint flush failed for {project}: {e}", exc_info=True)
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# ISSUE 2 FIX — Surgery 3: provably-safe prune floor, published separately
-# ═══════════════════════════════════════════════════════════════════════════
-def safe_checkpoint_path(project: str) -> str:
-    return f"ProjectSync/{project}/checkpoints_safe/{get_device_name()}"
-
-
-def publish_safe_checkpoint(project: str):
-    """Writes this device's provably-safe Journal prune floor to a SECOND
-    Firebase node, separate from checkpoint_path()'s live resume-bookmark.
-    Cheap, periodic, out-of-band — never on the live-apply hot path — so
-    janitor.py can read every device's floor without ever touching (or
-    trusting) the scalar stream_bridge.py uses to decide skip-or-apply."""
-    floor = get_safe_prune_floor(project, fallback=get_checkpoint(project))
-    try:
-        _fb_set(safe_checkpoint_path(project), floor)
-        log.debug(f"[Journal] publish_safe_checkpoint({project}): published floor={floor!r} "
-                  f"to {safe_checkpoint_path(project)}")
-    except Exception as e:
-        log.error(f"[Journal] publish_safe_checkpoint({project}) failed: {e}", exc_info=True)
