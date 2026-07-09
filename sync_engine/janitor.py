@@ -9,6 +9,22 @@ every entry in the Transfer index (timing out stale transfers, and once
 every receiver has confirmed COMPLETED, deleting the now-redundant Drive
 chunks and pruning the Transfer node), and finally prunes Journal entries
 that every currently-registered device has already replayed.
+
+═══════════════════════════════════════════════════════════════════════════
+ISSUE 2 FIX — Surgery 3: _prune_journal is the highest-severity fix in the
+Issue 2 manual. The live resume-bookmark scalar (journal.get_checkpoint)
+can legitimately sit ahead of an entry that hasn't actually been applied
+yet for a straggling file — that's the whole point of the Surgery 1
+per-uuid gate. Pruning against that scalar risked permanently deleting a
+still-pending Journal entry from Firebase before it was ever applied
+anywhere, with no history left for reconciliation.py to recover from.
+_prune_journal now reads a SECOND, separate node — checkpoints_safe/{dev},
+published by journal.publish_safe_checkpoint() — that is never higher than
+the smallest gsid this device has seen-but-not-confirmed-applied. A device
+that hasn't published a safe floor yet blocks the WHOLE prune cycle
+([Janitor:PruneBlocked]) rather than being silently excluded from the
+min() calculation, since treating an unreported device as "not a
+constraint" would reintroduce the same premature-deletion risk.
 """
 import debug_logger as log
 from .config import TRANSFER_TIMEOUT
@@ -16,7 +32,7 @@ from .utils import _now_ts
 from .state import LIVE_STATE, _reap_stale_sender_marks
 from .firebase_client import _fb_get, _fb_set, _fb_delete, get_device_name
 from .drive_client import get_drive_service, drive_delete_file
-from .journal import journal_path
+from .journal import journal_path, publish_safe_checkpoint
 from .transfer import transfer_path
 from .reconciliation import run_reconciliation
 
@@ -157,16 +173,43 @@ def _prune_journal(project: str):
         log.debug(f"[Janitor] '{project}': no registered servers — skipping journal prune")
         return
 
-    min_checkpoint = None
+    # ISSUE 2 FIX — Surgery 3: publish this device's own provably-safe
+    # floor right before reading everyone else's, so other devices see a
+    # reasonably fresh value and this device's own floor is never stale
+    # relative to the read below.
+    try:
+        publish_safe_checkpoint(project)
+    except Exception as e:
+        log.warning(f"[Janitor] '{project}': publish_safe_checkpoint failed: {e}", exc_info=True)
+
+    # ISSUE 2 FIX — Surgery 3: read the SAFE node (checkpoints_safe/{srv}),
+    # never the live resume-bookmark scalar (checkpoints/{srv}) — the live
+    # scalar can legitimately race ahead of what's actually been applied,
+    # which is exactly the shape of bug this surgery closes.
+    min_safe          = None
+    missing_publishers = []
     for srv in all_servers:
-        chk_path = f"ProjectSync/{project}/checkpoints/{srv}"
+        chk_path = f"ProjectSync/{project}/checkpoints_safe/{srv}"
         chk      = _fb_get(chk_path)
         if chk and isinstance(chk, str):
-            if min_checkpoint is None or chk < min_checkpoint:
-                min_checkpoint = chk
+            if min_safe is None or chk < min_safe:
+                min_safe = chk
+        else:
+            missing_publishers.append(srv)
 
-    if not min_checkpoint:
-        log.debug(f"[Janitor] '{project}': no checkpoints found yet — skipping journal prune")
+    if missing_publishers:
+        # ISSUE 2 FIX — Surgery 3: a device that hasn't published a safe
+        # floor yet BLOCKS the whole prune cycle instead of being silently
+        # excluded from the min() calculation — excluding it would treat
+        # "hasn't reported" as "not a constraint," reintroducing the exact
+        # premature-deletion risk this surgery exists to close.
+        log.debug(f"[Janitor:PruneBlocked] '{project}': {missing_publishers} have not "
+                  f"published a safe floor yet — skipping this prune cycle entirely "
+                  f"rather than pruning against an incomplete view.")
+        return
+
+    if not min_safe:
+        log.debug(f"[Janitor:PruneBlocked] '{project}': no safe checkpoints yet")
         return
 
     journal_data = _fb_get(journal_path(project))
@@ -175,10 +218,10 @@ def _prune_journal(project: str):
         return
 
     log.debug(f"[Janitor] '{project}': pruning journal entries older than "
-              f"min_checkpoint={min_checkpoint} across {len(all_servers)} device(s)")
+              f"provably-safe min_safe={min_safe} across {len(all_servers)} device(s)")
     pruned = 0
     for gsid in list(journal_data.keys()):
-        if gsid < min_checkpoint:
+        if gsid < min_safe:
             try:
                 _fb_delete(f"{journal_path(project)}/{gsid}")
                 pruned += 1
@@ -186,7 +229,8 @@ def _prune_journal(project: str):
                 log.debug(f"[Janitor] Failed to delete journal entry {gsid}: {e}")
 
     if pruned:
-        log.info(f"[Janitor] Pruned {pruned} journal entries for {project}")
+        log.info(f"[Janitor] Pruned {pruned} journal entries for {project} "
+                 f"(provably safe below gsid={min_safe})")
     else:
         log.debug(f"[Janitor] '{project}': nothing to prune this cycle")
 

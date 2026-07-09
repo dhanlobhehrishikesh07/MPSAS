@@ -11,6 +11,13 @@ the original header). File integrity is checked twice: per-chunk (hash
 compare after each chunk download) and once for the whole reassembled file;
 a whole-file mismatch triggers automatic quarantine and up to
 MAX_CORRUPTION_RETRIES retries.
+
+ISSUE 2 FIX: _apply_create_file's secondary duplicate-guard now compares
+against state.get_last_applied_gsid(file_uuid) (Surgery 2) instead of the
+project-wide journal checkpoint scalar, and waits on a per-folder
+"ready" event (Surgery 4b) when its parent folder isn't in local
+inventory yet — the folder-before-file race introduced by sharding
+Journal events per file_uuid in stream_bridge.py.
 """
 import threading
 import time
@@ -27,6 +34,7 @@ from .state import (
     PROJECT_SYNC_LOCK, PROJECT_SYNC_STATE,
     _mark_receiver_path, _unmark_receiver_path, _adjust_velocity,
     get_or_create_ready_event, clear_ready_event,
+    get_last_applied_gsid, get_or_create_folder_ready_event,
 )
 from .firebase_client import get_device_name
 from .drive_client import get_drive_service, drive_download_chunk
@@ -35,7 +43,6 @@ from .inventory import (
     uuid_to_local_path, uuid_to_local_path_from_meta,
     _uuid_to_local_path_from_inv, _collect_recursive_uuids,
 )
-from .journal import get_checkpoint
 from .transfer import mark_transfer_server_done
 
 # ── Socket batching (download side only — mirrors the original code, which
@@ -114,10 +121,36 @@ def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
               f"name={meta.get('name')!r}")
     current_inv  = get_local_inventory(project)
 
+    # ISSUE 2 FIX — Surgery 2: this secondary create-file guard ran the
+    # same flawed global-scalar comparison the live stream path had
+    # (checkpoint is project-wide, not per-file). Switched to the same
+    # per-uuid gate as Surgery 1/2 elsewhere — a file's fate depends only
+    # on its own gsid history, never on how far an unrelated file's entry
+    # happened to push the project-wide checkpoint forward.
     existing_meta = current_inv.get("files", {}).get(file_uuid)
-    if existing_meta and gsid < get_checkpoint(project):
-        log.debug(f"[Apply:Skip] Older GSID received for {file_uuid}. Ignoring.")
+    if existing_meta and gsid <= get_last_applied_gsid(file_uuid):
+        log.debug(f"[Journal:Duplicate] Older/duplicate GSID for {file_uuid}. Ignoring.")
         return
+
+    # ISSUE 2 FIX — Surgery 4b: sharding Journal events by file_uuid (see
+    # stream_bridge.py) means this file's CREATE and its parent folder's
+    # CREATE_FOLDER can land on different shards and run concurrently.
+    # Only wait when the parent genuinely isn't in local inventory yet —
+    # an unconditional wait would slow down the overwhelmingly common case
+    # where the folder already exists.
+    parent_uuid = meta.get("parent_id", "root")
+    if parent_uuid and parent_uuid != "root" and parent_uuid not in current_inv.get("folders", {}):
+        log.debug(f"[Apply:CREATE] Parent folder {parent_uuid} not yet local for {file_uuid} "
+                  f"— waiting up to {RETRY_WAIT_SECONDS}s on its folder-ready event "
+                  f"(Issue 2, Surgery 4b) ...")
+        became_ready = get_or_create_folder_ready_event(parent_uuid).wait(timeout=RETRY_WAIT_SECONDS)
+        if became_ready:
+            current_inv = get_local_inventory(project)  # re-fetch — folder worker just wrote it
+            log.debug(f"[Apply:CREATE] Parent folder {parent_uuid} became ready for {file_uuid}")
+        else:
+            log.warning(f"[Apply:CREATE] Timed out waiting for parent folder {parent_uuid} "
+                        f"({file_uuid}) — proceeding anyway; path resolution below may fail and "
+                        f"will be caught by a future reconciliation pass rather than left silent.")
 
     if not _try_start_apply(file_uuid):
         log.debug(f"[Apply:Skip] {file_uuid} is already being applied — "
@@ -358,7 +391,7 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                         log.warning(f"[Download:Chunk-{idx}] No Drive service available")
                         return None
                     chunk_bytes = drive_download_chunk(dl_service, g_id)
-                    if not chunk_bytes:
+                    if chunk_bytes is None:  
                         log.warning(f"[Download:Chunk-{idx}] Empty/failed download for gdrive_id={g_id}")
                         return None
                     actual_c_hash = hashlib.sha256(chunk_bytes).hexdigest()
