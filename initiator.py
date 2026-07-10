@@ -31,7 +31,8 @@ def init_firebase():
         cred = credentials.Certificate("serviceAccountKey.json")
         if not firebase_admin._apps:
             firebase_admin.initialize_app(cred, {
-                'databaseURL': 'https://oneclickserver-abafa-default-rtdb.firebaseio.com/'
+                'databaseURL': 'https://oneclickserver-new-default-rtdb.firebaseio.com/'
+
             })
             log.info("[Initiator:Firebase] firebase_admin app initialized")
         else:
