@@ -26,6 +26,15 @@ import debug_logger as log
 import core
 import threads as tm
 
+# System-management layer -- these two are intentionally the ONLY new
+# imports gui.py needs for the whole Command Centre feature. Neither one
+# imports sync_engine; command_center.py talks only to Firebase, and
+# icl_loader.py only ever calls thread_manager's existing public methods.
+import command_center
+import icl_loader
+from system_actions import ACTIONS
+from firebase_admin import db
+
 # ── Palette ────────────────────────────────────────────────────────────────────
 BG     = "#0d1117"
 BG2    = "#161b22"
@@ -110,6 +119,19 @@ class App(tk.Tk):
         core.set_gui_root(self)
         core.set_gui_callback(self._on_firebase_update)
 
+        # ── Instance-control (icl) bridge ──────────────────────────────
+        # This is the one unavoidable in-process hook discussed at length:
+        # thread_manager only exists inside this process's memory, so
+        # something has to run here to let remote "pause/resume the core
+        # engine" commands reach it. icl_loader.py never imports
+        # sync_engine and only ever calls tm.thread_manager.start()/.stop()
+        # -- the exact same calls self._start()/self._stop() already make.
+        try:
+            icl_loader.attach(thread_manager=tm.thread_manager, device_name=core.get_device_name())
+        except Exception as e:
+            log.error(f"[GUI:Init] icl_loader.attach() failed: {e}", exc_info=True)
+        # ────────────────────────────────────────────────────────────────
+
         self._build_header()
         self._build_status_bar()
         self._build_notebook()
@@ -192,15 +214,18 @@ class App(tk.Tk):
         _style_tree()
 
         for label, builder in [
-            (" Dashboard ",  self._tab_dashboard),
-            (" Servers ",    self._tab_servers),
-            (" Projects ",   self._tab_projects),
-            (" Sync ",       self._tab_sync),
-            (" Debug Log ",  self._tab_log),
+            (" Dashboard ",       self._tab_dashboard),
+            (" Servers ",         self._tab_servers),
+            (" Projects ",        self._tab_projects),
+            (" Sync ",            self._tab_sync),
+            (" Command Centre ",  self._tab_command_centre),
+            (" Debug Log ",       self._tab_log),
         ]:
             f = tk.Frame(self.nb, bg=BG2)
             self.nb.add(f, text=label)
             builder(f)
+
+        self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB 1 – Dashboard
@@ -971,6 +996,282 @@ class App(tk.Tk):
             log.error(f"[GUI:BgInit] init_firebase() raised: {e}", exc_info=True)
         self.after(0, self._dash_refresh)
         self.after(0, self._update_key_status)
+
+    # ══════════════════════════════════════════════════════════════════════════
+    # TAB — Command Centre (system management: scl + icl, fan-out to selection)
+    # ══════════════════════════════════════════════════════════════════════════
+    #
+    # Everything in this section only ever talks to Firebase via
+    # command_center.py (raw firebase_admin reads/writes, independent of
+    # sync_engine's wrapped functions) or reads local status the way the
+    # rest of gui.py already does. Nothing here touches sync_engine, and
+    # nothing here calls thread_manager directly -- sends go through the
+    # same System_Commands protocol icl_loader.py / initiator.py already
+    # listen on, so a button press behaves identically to a remote send.
+
+    def _tab_command_centre(self, p):
+        p.columnconfigure(0, weight=1)
+
+        self._cc_vars = {}          # device_name -> tk.IntVar (checkbox)
+        self._cc_dots = {}          # device_name -> canvas item id (system dot)
+        self._cc_status_lbls = {}   # device_name -> tk.Label (last action)
+        self._cc_online_lbls = {}   # device_name -> tk.Label (online/last-seen)
+        self._cc_listener_handles = []
+        self._cc_pulse_jobs = {}    # device_name -> after() id, so we can cancel cleanly
+
+        # ── Metrics row ──────────────────────────────────────────────
+        m = _frame(p); m.pack(fill="x", padx=20, pady=(18, 8))
+        mm = tk.Frame(m, bg=BG2); mm.pack(fill="x", padx=14, pady=12)
+        self._cc_lbl_system_active = _lbl(mm, "System active: — / —", color=GREEN, font=FH)
+        self._cc_lbl_system_active.pack(side="left", padx=(0, 24))
+        self._cc_lbl_instance_active = _lbl(mm, "Instance active: pending telemetry field", color=FG2, font=FH)
+        self._cc_lbl_instance_active.pack(side="left")
+
+        # ── Selection row ────────────────────────────────────────────
+        sel = tk.Frame(p, bg=BG); sel.pack(fill="x", padx=20, pady=(0, 8))
+        _btn(sel, "Select all", self._cc_select_all).pack(side="left", padx=(0, 6))
+        _btn(sel, "Deselect all", self._cc_deselect_all).pack(side="left")
+        _btn(sel, "↻ Refresh list", self._cc_refresh_device_list, color=PURPLE).pack(side="right")
+
+        # ── Command buttons row, grouped by risk ────────────────────
+        cmds = _frame(p); cmds.pack(fill="x", padx=20, pady=(0, 8))
+        crow = tk.Frame(cmds, bg=BG2); crow.pack(fill="x", padx=14, pady=12)
+        for action, meta in ACTIONS.items():
+            color = RED if meta["destructive"] else GREEN
+            _btn(crow, meta["label"], lambda a=action: self._cc_send(a), color=color)\
+                .pack(side="left", padx=4, pady=4)
+
+        # ── Live server list ─────────────────────────────────────────
+        list_wrap = _frame(p); list_wrap.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+        hdr = tk.Frame(list_wrap, bg=BG2); hdr.pack(fill="x", padx=14, pady=(10, 2))
+        for text, w in [("", 3), ("", 3), ("Server", 28), ("Status", 20), ("Last action", 20)]:
+            _lbl(hdr, text, color=FG2, font=FS, width=w, anchor="w").pack(side="left")
+
+        self._cc_list_canvas = tk.Canvas(list_wrap, bg=BG2, highlightthickness=0)
+        self._cc_list_canvas.pack(side="left", fill="both", expand=True, padx=(14, 0), pady=(0, 10))
+        vsb = ttk.Scrollbar(list_wrap, orient="vertical", command=self._cc_list_canvas.yview)
+        vsb.pack(side="right", fill="y", pady=(0, 10))
+        self._cc_list_canvas.configure(yscrollcommand=vsb.set)
+        self._cc_list_inner = tk.Frame(self._cc_list_canvas, bg=BG2)
+        self._cc_list_canvas.create_window((0, 0), window=self._cc_list_inner, anchor="nw")
+        self._cc_list_inner.bind(
+            "<Configure>",
+            lambda e: self._cc_list_canvas.configure(scrollregion=self._cc_list_canvas.bbox("all"))
+        )
+
+        self._cc_refresh_device_list()
+
+    def _cc_select_all(self):
+        for v in self._cc_vars.values():
+            v.set(1)
+
+    def _cc_deselect_all(self):
+        for v in self._cc_vars.values():
+            v.set(0)
+
+    def _cc_refresh_device_list(self):
+        """Rebuild the checkbox rows from the current Registered_Server_Locations
+        list. Read-only, raw SDK read -- see command_center.registered_devices()."""
+        log.debug("[GUI:CommandCentre] refreshing device list")
+        for child in self._cc_list_inner.winfo_children():
+            child.destroy()
+        self._cc_vars.clear()
+        self._cc_dots.clear()
+        self._cc_status_lbls.clear()
+        self._cc_online_lbls.clear()
+
+        devices = command_center.registered_devices()
+        online = command_center.online_devices()
+        my_name = core.get_device_name()
+
+        for device in devices:
+            row = tk.Frame(self._cc_list_inner, bg=BG2)
+            row.pack(fill="x", pady=1)
+
+            var = tk.IntVar(value=0)
+            self._cc_vars[device] = var
+            tk.Checkbutton(row, variable=var, bg=BG2, activebackground=BG2,
+                           highlightthickness=0, bd=0, width=2).pack(side="left")
+
+            dot = tk.Canvas(row, width=14, height=14, bg=BG2, highlightthickness=0)
+            dot.pack(side="left", padx=(0, 2))
+            fill = GREEN if device in online else FG2
+            item = dot.create_oval(2, 2, 12, 12, fill=fill, outline="")
+            self._cc_dots[device] = (dot, item)
+
+            # Instance dot placeholder -- inert until telemetry carries
+            # instance_active. Present now so the layout doesn't shift
+            # later when it goes live.
+            idot = tk.Canvas(row, width=14, height=14, bg=BG2, highlightthickness=0)
+            idot.pack(side="left", padx=(0, 6))
+            idot.create_oval(2, 2, 12, 12, fill=BORDER, outline="")
+
+            name_txt = device + ("  (this device)" if device == my_name else "")
+            name_color = ACCENT if device == my_name else FG
+            _lbl(row, name_txt, color=name_color, font=FB, width=28, anchor="w").pack(side="left")
+
+            status_txt = "Online" if device in online else "Offline"
+            status_color = GREEN if device in online else FG2
+            slbl = _lbl(row, status_txt, color=status_color, font=FS, width=20, anchor="w")
+            slbl.pack(side="left")
+            self._cc_online_lbls[device] = slbl
+
+            albl = _lbl(row, "—", color=FG2, font=FS, width=20, anchor="w")
+            albl.pack(side="left")
+            self._cc_status_lbls[device] = albl
+
+        total = len(devices)
+        active = len(online)
+        self._cc_lbl_system_active.config(text=f"System active: {active} / {total}")
+
+        # If the Command Centre tab is currently visible, (re)attach
+        # listeners for the refreshed device list.
+        if self._cc_tab_visible():
+            self._cc_detach_listeners()
+            self._cc_attach_listeners()
+
+    def _cc_tab_visible(self):
+        try:
+            return self.nb.tab(self.nb.select(), "text") == " Command Centre "
+        except Exception:
+            return False
+
+    def _on_tab_changed(self, event):
+        if self._cc_tab_visible():
+            log.debug("[GUI:CommandCentre] tab shown — attaching listeners")
+            self._cc_attach_listeners()
+        else:
+            self._cc_detach_listeners()
+
+    def _cc_attach_listeners(self):
+        """One Firebase listener per device per node -- telemetry (for
+        the blink) and current_task/gui_control (for the results column).
+        Attached only while this tab is visible, so an app left open on
+        another tab doesn't accumulate idle listeners indefinitely."""
+        if self._cc_listener_handles:
+            return  # already attached
+        for device in list(self._cc_vars.keys()):
+            try:
+                h1 = db.reference(f"/System_Telemetry/{device}").listen(
+                    lambda event, d=device: self.after(0, self._cc_on_telemetry_event, d, event)
+                )
+                self._cc_listener_handles.append(h1)
+            except Exception as e:
+                log.error(f"[GUI:CommandCentre] telemetry listen failed for {device}: {e}", exc_info=True)
+            try:
+                h2 = db.reference(f"/System_Commands/{device}/current_task").listen(
+                    lambda event, d=device: self.after(0, self._cc_on_status_event, d, event)
+                )
+                self._cc_listener_handles.append(h2)
+            except Exception as e:
+                log.error(f"[GUI:CommandCentre] scl status listen failed for {device}: {e}", exc_info=True)
+            try:
+                h3 = db.reference(f"/System_Commands/{device}/gui_control").listen(
+                    lambda event, d=device: self.after(0, self._cc_on_status_event, d, event)
+                )
+                self._cc_listener_handles.append(h3)
+            except Exception as e:
+                log.error(f"[GUI:CommandCentre] icl status listen failed for {device}: {e}", exc_info=True)
+        log.info(f"[GUI:CommandCentre] attached {len(self._cc_listener_handles)} listeners")
+
+    def _cc_detach_listeners(self):
+        for h in self._cc_listener_handles:
+            try:
+                h.close()
+            except Exception:
+                pass
+        self._cc_listener_handles = []
+
+    def _cc_on_telemetry_event(self, device, event):
+        """Pulses the system dot once per telemetry write. Honest about
+        cadence: this only fires as often as telemetry actually writes
+        (currently every 60s) -- it is a 'trusted as of last heartbeat'
+        indicator, not a live-second-by-second signal."""
+        if device not in self._cc_dots:
+            return
+        dot, item = self._cc_dots[device]
+        try:
+            dot.itemconfig(item, fill=GREEN)
+            if device in self._cc_online_lbls:
+                self._cc_online_lbls[device].config(text="Online", fg=GREEN)
+            # brief pulse: dim then restore, giving a visible "beat"
+            job = self._cc_pulse_jobs.get(device)
+            if job:
+                try:
+                    self.after_cancel(job)
+                except Exception:
+                    pass
+
+            def _dim():
+                try:
+                    dot.itemconfig(item, fill=BORDER)
+                except Exception:
+                    pass
+
+            def _restore():
+                try:
+                    dot.itemconfig(item, fill=GREEN)
+                except Exception:
+                    pass
+
+            self.after(120, _dim)
+            self._cc_pulse_jobs[device] = self.after(320, _restore)
+        except Exception as e:
+            log.error(f"[GUI:CommandCentre] telemetry pulse failed for {device}: {e}", exc_info=True)
+
+    def _cc_on_status_event(self, device, event):
+        if device not in self._cc_status_lbls:
+            return
+        data = event.data if isinstance(event.data, dict) else None
+        if not data:
+            return
+        status = data.get("status", "—")
+        color = {"pending": YELLOW, "in_progress": ACCENT, "completed": GREEN, "failed": RED}.get(status, FG2)
+        try:
+            self._cc_status_lbls[device].config(text=status, fg=color)
+        except Exception as e:
+            log.error(f"[GUI:CommandCentre] status label update failed for {device}: {e}", exc_info=True)
+
+    def _cc_send(self, action):
+        selected = [d for d, v in self._cc_vars.items() if v.get() == 1]
+        if not selected:
+            messagebox.showinfo("Command Centre", "Select at least one server first.")
+            return
+
+        meta = ACTIONS[action]
+        # Confirm policy agreed earlier: destructive actions always
+        # confirm (even for one device); non-destructive actions only
+        # confirm once more than one device is targeted.
+        needs_confirm = meta["destructive"] or len(selected) > 1
+        if needs_confirm:
+            names = ", ".join(selected) if len(selected) <= 5 else f"{len(selected)} servers"
+            if not messagebox.askyesno(
+                "Confirm command",
+                f"Send '{meta['label']}' to {names}?"
+            ):
+                log.debug(f"[GUI:CommandCentre] send of '{action}' cancelled by user")
+                return
+
+        my_name = core.get_device_name()
+        try:
+            results = command_center.send_command(
+                action=action,
+                targets=selected,
+                my_device_name=my_name,
+                issued_by=my_name,
+            )
+            failed = [d for d, ok in results.items() if not ok]
+            if failed:
+                messagebox.showwarning(
+                    "Command Centre",
+                    f"'{meta['label']}' was not sent to: {', '.join(failed)}\n"
+                    f"(a higher-priority command already had that node)"
+                )
+            self._add_activity(f"Command '{meta['label']}' sent to {len(selected)} server(s)")
+            log.info(f"[GUI:CommandCentre] '{action}' -> {results}")
+        except Exception as e:
+            log.error(f"[GUI:CommandCentre] send_command failed: {e}", exc_info=True)
+            messagebox.showerror("Command Centre", f"Failed to send command:\n{e}")
 
     def _on_close(self):
         log.debug("[GUI:Close] _on_close() invoked")

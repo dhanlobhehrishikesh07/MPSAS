@@ -18,6 +18,7 @@ os.chdir(str(_APP_DIR))
 # ───────────────────────────────────────────────────────────────────────
 
 import debug_logger as log
+from system_actions import ACTIONS
 
 log.section("INITIATOR BOOT")
 log.info(f"[Initiator:Boot] app dir: {_APP_DIR}")
@@ -32,7 +33,6 @@ def init_firebase():
         if not firebase_admin._apps:
             firebase_admin.initialize_app(cred, {
                 'databaseURL': 'https://oneclickserver-new-default-rtdb.firebaseio.com/'
-
             })
             log.info("[Initiator:Firebase] firebase_admin app initialized")
         else:
@@ -72,18 +72,13 @@ def initialize_database_nodes(device_name):
         else:
             log.debug(f"[Initiator:DBNodes] command directory already exists for {device_name}")
 
-        # 2. Create the All_Servers directory if it's missing
-        all_ref = db.reference("/System_Commands/All_Servers")
-        if not all_ref.get():
-            log.info("[Initiator:DBNodes] creating All_Servers directory")
-            all_ref.set({
-                "current_task": {
-                    "action": "idle",
-                    "status": "completed"
-                }
-            })
-        else:
-            log.debug("[Initiator:DBNodes] All_Servers directory already exists")
+        # NOTE: an "All_Servers" broadcast node used to be created here.
+        # It was superseded by the checkbox multi-select fan-out design
+        # (command_center.py sends individual per-device writes instead
+        # of one shared broadcast node), so it's no longer created. If
+        # it still exists in your live Firebase from an earlier version,
+        # it's safe to delete manually via the console -- nothing reads
+        # it anymore.
     except Exception:
         log.error("[Initiator:DBNodes] initialize_database_nodes() failed", exc_info=True)
         raise
@@ -111,14 +106,33 @@ def process_command(event):
         log.debug(f"[Initiator:Command] task status='{status}' (not 'pending') — skipping")
         return
 
+    # Reject anything that isn't a known process-level (scl) action --
+    # this is the cross-check against system_actions.py that keeps an
+    # icl-level action from ever accidentally being dispatched here.
+    if action not in ACTIONS or ACTIONS[action]["level"] != "scl":
+        log.warning(f"[Initiator:Command] '{action}' is not a valid scl action — ignoring")
+        db.reference(firebase_path).update({"status": "failed", "result_msg": "Not a valid process-level action."})
+        return
+
     print(f"\n[INITIATOR] New command received from Firebase: '{action}'")
     log.info(f"[Initiator:Command] new command received: action='{action}' args={args}")
 
-    try:
-        # Mark as in_progress immediately so we don't trigger it twice
-        db.reference(firebase_path).update({"status": "in_progress"})
-        log.debug(f"[Initiator:Command] '{action}' marked in_progress")
+    # Mark as in_progress immediately so we don't trigger it twice
+    db.reference(firebase_path).update({"status": "in_progress"})
+    log.debug(f"[Initiator:Command] '{action}' marked in_progress")
 
+    # Run the actual handler on its own thread so a slow action (e.g. a
+    # server that takes a while to shut down) never blocks this listener
+    # from picking up further Firebase events for this device.
+    threading.Thread(
+        target=_run_scl_handler,
+        args=(action, args, device_name, firebase_path),
+        daemon=True,
+    ).start()
+
+
+def _run_scl_handler(action, args, device_name, firebase_path):
+    try:
         # Dynamically load the python script from scl_handlers/
         module_name = f"scl_handlers.{action}"
         handler_module = importlib.import_module(module_name)
