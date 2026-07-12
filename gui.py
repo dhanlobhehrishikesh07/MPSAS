@@ -36,22 +36,23 @@ from system_actions import ACTIONS
 from firebase_admin import db
 
 # ── Palette ────────────────────────────────────────────────────────────────────
-BG     = "#0d1117"
-BG2    = "#161b22"
-BG3    = "#21262d"
-BORDER = "#30363d"
-FG     = "#e6edf3"
-FG2    = "#8b949e"
-ACCENT = "#58a6ff"
-GREEN  = "#3fb950"
-RED    = "#f85149"
-GREY_UNKNOWN = "#6e7681"  # dot color for "never reported" -- distinct from
+BG     = "#060a10"
+BG2    = "#0b121c"
+BG3    = "#0f1826"
+BORDER = "#1c2a3d"
+FG     = "#e8f1fb"
+FG2    = "#7c93ad"
+ACCENT = "#39e0c8"
+ACCENT_DIM = "#1d6f64"  # used for restrained corner-bracket framing, not glow
+GREEN  = "#39e0c8"      # "go" / online color now shares the one signature accent
+RED    = "#ff5d5d"
+GREY_UNKNOWN = "#3a4a5e"  # dot color for "never reported" -- distinct from
                           # BORDER (widget chrome) and from RED
                           # ("registered but currently inactive")
-YELLOW = "#d29922"
-PURPLE = "#bc8cff"
-ORANGE = "#ffa657"
-TEAL   = "#39d353"
+YELLOW = "#ffb454"
+PURPLE = "#9d8cff"
+ORANGE = "#ffb454"
+TEAL   = "#4fd1e8"
 
 FT = ("Consolas", 18, "bold")
 FH = ("Consolas", 11, "bold")
@@ -67,6 +68,34 @@ def _frame(parent, **kw):
     kw.setdefault("highlightthickness", 1)
     kw.setdefault("highlightbackground", BORDER)
     return tk.Frame(parent, **kw)
+
+def _bracket(frame, size=10, color=None):
+    """Decorate a frame's corners with small HUD-style brackets -- the
+    one recurring signature motif of the v21 theme (see design mockup).
+    Deliberately restrained: no glow, no animation, just two short
+    accent-colored line segments per corner, drawn on tiny transparent
+    canvases pinned with place() so they float above the frame's own
+    border without affecting its layout or its children's geometry."""
+    color = color or ACCENT_DIM
+    corners = [
+        ("nw", 0, 0),
+        ("ne", 1.0, 0),
+        ("sw", 0, 1.0),
+        ("se", 1.0, 1.0),
+    ]
+    for anchor, relx, rely in corners:
+        cv = tk.Canvas(frame, width=size, height=size, bg=frame["bg"],
+                        highlightthickness=0)
+        x = -1 if relx == 0 else 1
+        y = -1 if rely == 0 else 1
+        cv.place(relx=relx, rely=rely, x=x, y=y, anchor=anchor)
+        h_start = 0 if relx == 0 else size
+        h_end = size * 0.6 if relx == 0 else size * 0.4
+        v_start = 0 if rely == 0 else size
+        v_end = size * 0.6 if rely == 0 else size * 0.4
+        cv.create_line(h_start, v_start, h_end, v_start, fill=color, width=2)
+        cv.create_line(h_start, v_start, h_start, v_end, fill=color, width=2)
+    return frame
 
 def _btn(parent, text, cmd, color=ACCENT, **kw):
     kw.setdefault("font", FB); kw.setdefault("cursor", "hand2")
@@ -1129,7 +1158,7 @@ class App(tk.Tk):
         self._cc_refresh_inflight = False  # guards against overlapping background telemetry fetches
 
         # ── Metrics row ──────────────────────────────────────────────
-        m = _frame(p); m.pack(fill="x", padx=20, pady=(18, 8))
+        _bracket(m := _frame(p)); m.pack(fill="x", padx=20, pady=(18, 8))
         mm = tk.Frame(m, bg=BG2); mm.pack(fill="x", padx=14, pady=12)
         self._cc_lbl_l1 = _lbl(mm, "Layer 1 · Initiator: — / —", color=GREEN, font=FH)
         self._cc_lbl_l1.pack(side="left", padx=(0, 20))
@@ -1160,7 +1189,7 @@ class App(tk.Tk):
         # enough the tail buttons were silently clipped outside the
         # frame instead of showing up. Row 1 = the five single-layer
         # toggles (on/off, in layer order); Row 2 = the three cascades.
-        cmds = _frame(p); cmds.pack(fill="x", padx=20, pady=(0, 8))
+        _bracket(cmds := _frame(p)); cmds.pack(fill="x", padx=20, pady=(0, 8))
 
         _lbl(cmds, "Layer controls", color=FG2, font=FS).pack(anchor="w", padx=14, pady=(10, 0))
         row_layer = tk.Frame(cmds, bg=BG2); row_layer.pack(fill="x", padx=14, pady=(2, 8))
@@ -1179,7 +1208,7 @@ class App(tk.Tk):
         # Online_Servers_Activated -- those only ever get written once
         # Layer 3 starts, which is exactly the bug that made a device
         # invisible here while only its initiator (Layer 1) was running.
-        list_wrap = _frame(p); list_wrap.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+        _bracket(list_wrap := _frame(p)); list_wrap.pack(fill="both", expand=True, padx=20, pady=(0, 18))
         hdr = tk.Frame(list_wrap, bg=BG2); hdr.pack(fill="x", padx=14, pady=(10, 2))
         for text, w in [("", 3), ("L1", 4), ("L2", 4), ("L3", 4), ("Server", 26),
                         ("Last heartbeat", 20), ("Last action", 16)]:
@@ -1205,7 +1234,7 @@ class App(tk.Tk):
         # is the same feed a future notification channel (e.g. WhatsApp)
         # would subscribe to, so it's kept as one place, not duplicated
         # per-row.
-        log_wrap = _frame(p); log_wrap.pack(fill="both", expand=False, padx=20, pady=(0, 18))
+        _bracket(log_wrap := _frame(p)); log_wrap.pack(fill="both", expand=False, padx=20, pady=(0, 18))
         _lbl(log_wrap, "Command Log — response / result for every command sent", color=FG2, font=FS)\
             .pack(anchor="w", padx=14, pady=(10, 2))
         log_inner = tk.Frame(log_wrap, bg=BG3); log_inner.pack(fill="x", padx=14, pady=(0, 10))
@@ -1455,6 +1484,12 @@ class App(tk.Tk):
                     except Exception:
                         pass  # widget may have been destroyed by a concurrent refresh
         self._cc_blink_job = self.after(self._CC_BLINK_INTERVAL_MS, self._cc_blink_tick)
+        if hasattr(self, "_cc_lbl_live"):
+            try:
+                mix = 1.0 if self._cc_blink_on else self._CC_BLINK_DIM_MIX
+                self._cc_lbl_live.config(fg=self._cc_blend(GREEN, mix))
+            except Exception:
+                pass
 
     def _cc_poll_freshness(self):
         """Re-evaluates staleness on a timer, not just on Firebase
