@@ -169,10 +169,26 @@ class App(tk.Tk):
         # engine" commands reach it. icl_loader.py never imports
         # sync_engine and only ever calls tm.thread_manager.start()/.stop()
         # -- the exact same calls self._start()/self._stop() already make.
-        try:
-            icl_loader.attach(thread_manager=tm.thread_manager, device_name=core.get_device_name())
-        except Exception as e:
-            log.error(f"[GUI:Init] icl_loader.attach() failed: {e}", exc_info=True)
+        #
+        # BUGFIX (v22.1): this used to be called RIGHT HERE, synchronously,
+        # before Firebase was connected. init_firebase() only actually runs
+        # later, on the background thread started below (_bg_firebase_init).
+        # icl_loader.attach() calls db.reference(...).listen(...), which
+        # requires an already-initialized firebase_admin app -- so at boot
+        # this raised every time, got swallowed by the try/except that used
+        # to be here, and NOTHING ever ended up listening on gui_control.
+        # Result: Layer 1/2 came up fine (pure process-level, no Firebase
+        # needed), but any remote "Layer 3 · Start" command just sat at
+        # status="pending" forever -- no listener alive to pick it up.
+        #
+        # Fix: attach() now happens inside _bg_firebase_init(), AFTER
+        # init_firebase() has actually succeeded (with retries). This is
+        # purely a "when do we register one idle, blocked-on-socket
+        # listener on the small gui_control node" change -- it is a
+        # completely separate Firebase node/callback from everything
+        # sync_engine/thread_manager uses to move files, so it has zero
+        # effect on the core sync engine's threads or its ~11k files/hr
+        # throughput once Layer 3 is actually running.
         # ────────────────────────────────────────────────────────────────
 
         self._build_header()
@@ -1111,6 +1127,7 @@ class App(tk.Tk):
 
     def _bg_firebase_init(self):
         log.debug("[GUI:BgInit] background Firebase init started")
+        ok = False
         try:
             ok = core.init_firebase()
             log.info(f"[GUI:BgInit] init_firebase() result={ok}")
@@ -1121,6 +1138,58 @@ class App(tk.Tk):
             log.error(f"[GUI:BgInit] init_firebase() raised: {e}", exc_info=True)
         self.after(0, self._dash_refresh)
         self.after(0, self._update_key_status)
+
+        # ── Instance-control (icl) bridge — attach only once Firebase is live ──
+        # See the long comment in __init__ for why this moved here instead of
+        # being called synchronously at construction time. This still runs
+        # entirely on this background daemon thread -- never on the Tk main
+        # thread, and never on any thread sync_engine/thread_manager uses --
+        # so retrying a couple of times at boot costs nothing towards the
+        # core engine's throughput. icl_loader.attach() itself is a one-shot
+        # registration of an event-driven Firebase listener (idle until a
+        # command actually arrives on gui_control), not a poll loop, so once
+        # attached it has zero ongoing cost either.
+        if ok:
+            self._attach_icl_loader()
+        else:
+            log.warning("[GUI:BgInit] init_firebase() failed — will retry before "
+                        "attaching icl_loader (Layer 3 remote control needs Firebase up)")
+            self._retry_icl_attach(attempt=1)
+
+    def _attach_icl_loader(self):
+        try:
+            icl_loader.attach(thread_manager=tm.thread_manager, device_name=core.get_device_name())
+            log.info("[GUI:BgInit] icl_loader attached — Layer 3 remote commands will now be picked up")
+        except Exception as e:
+            log.error(f"[GUI:BgInit] icl_loader.attach() failed: {e}", exc_info=True)
+            self._retry_icl_attach(attempt=1)
+
+    def _retry_icl_attach(self, attempt, max_attempts=5, delay_s=2):
+        """Bounded retry so a slow/unavailable network at boot doesn't permanently
+        kill the Layer 3 listener for the rest of this process's life the way a
+        single failed attach() used to. Runs on a plain background timer thread,
+        not on the GUI main thread and not anywhere near thread_manager/sync_engine,
+        so it never competes with or delays the core sync engine."""
+        if attempt > max_attempts:
+            log.error(f"[GUI:BgInit] icl_loader.attach() still failing after {max_attempts} "
+                      f"attempts — giving up. Layer 3 will only respond to the local "
+                      f"'Start Server' button until the GUI is restarted with Firebase reachable.")
+            return
+
+        def _try():
+            try:
+                ok = core.init_firebase()
+            except Exception as e:
+                ok = False
+                log.error(f"[GUI:BgInit] retry #{attempt}: init_firebase() raised: {e}", exc_info=True)
+            if ok:
+                self._attach_icl_loader()
+            else:
+                log.warning(f"[GUI:BgInit] retry #{attempt}: Firebase still not reachable, "
+                            f"retrying icl_loader attach in {delay_s}s")
+                threading.Timer(delay_s, self._retry_icl_attach, args=(attempt + 1,)).start()
+
+        threading.Timer(delay_s, _try).start()
 
     # ══════════════════════════════════════════════════════════════════════════
     # TAB — Command Centre (system management: scl + icl, fan-out to selection)
