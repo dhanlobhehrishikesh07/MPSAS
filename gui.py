@@ -1,16 +1,16 @@
 """
 gui.py
 ──────
-One Click Server – Tkinter GUI  (Phase 2)
+MPSAS — Tkinter GUI  (v22)
 
-Phase 2 Tab Structure:
+v22 Tab Structure:
   ✓ Dashboard  – kept fully
   ✓ Servers    – kept, REMOVED portable transfer section
   ✓ Projects   – kept, REMOVED allowed-servers field (all servers allowed)
   ✗ Files      – REMOVED entirely
   ✗ Changes    – REMOVED entirely
   ✓ Sync       – NEW: per-project sync status, inventory viewer, manual sync
-  ✓ Debug Log  – kept, updated for Phase 2 events
+  ✓ Debug Log  – kept, updated for v22 events
 """
 
 import tkinter as tk
@@ -138,8 +138,8 @@ class App(tk.Tk):
 
     def __init__(self):
         super().__init__()
-        log.section("GUI INIT  (Phase 2)")
-        self.title("MPSAS — Multi-Portable Server System & Architecture")
+        log.section("GUI INIT  (v22)")
+        self.title("MPSAS v22 — Multi-Portable Server System & Architecture")
         self.configure(bg=BG)
         self.geometry("1200x820")
         self.minsize(960, 660)
@@ -183,7 +183,7 @@ class App(tk.Tk):
         self._poll_log()
         self._poll_status()
         self.protocol("WM_DELETE_WINDOW", self._on_close)
-        log.info("[GUI:Init] GUI ready  (Phase 2)")
+        log.info("[GUI:Init] GUI ready  (v22)")
 
         # ── ADD THESE 3 LINES FOR PHASE 3 AUTO-START ──
         import sys
@@ -239,7 +239,9 @@ class App(tk.Tk):
     def _build_header(self):
         h = tk.Frame(self, bg=BG, pady=10)
         h.pack(fill="x", padx=20)
-        _lbl(h, "⬡  MPSAS  ·  Multi-Portable Server System & Architecture", color=ACCENT, font=FT).pack(side="left")
+        brand_col = tk.Frame(h, bg=BG); brand_col.pack(side="left")
+        _lbl(brand_col, "⬡  MPSAS  ·  Multi-Portable Server System & Architecture", color=ACCENT, font=FT).pack(anchor="w")
+        _lbl(brand_col, "v22", color=FG2, font=FS).pack(anchor="w")
 
         r = tk.Frame(h, bg=BG); r.pack(side="right")
         _lbl(r, "Device:", color=FG2, font=FS).pack(side="left", padx=(0, 4))
@@ -327,7 +329,7 @@ class App(tk.Tk):
             .grid(row=0, column=0, columnspan=2, sticky="w", padx=20, pady=(16, 8))
 
         # Left panel – stats
-        sc = _frame(p)
+        _bracket(sc := _frame(p))
         sc.grid(row=1, column=0, sticky="nsew", padx=(20, 6), pady=(0, 8))
         sc.columnconfigure(1, weight=1)
 
@@ -350,7 +352,7 @@ class App(tk.Tk):
             self._dash_labels[key] = lv
 
         # Right panel – sync activity
-        sr = _frame(p)
+        _bracket(sr := _frame(p))
         sr.grid(row=1, column=1, sticky="nsew", padx=(6, 20), pady=(0, 8))
         sr.rowconfigure(1, weight=1)
         _lbl(sr, "Live Sync Activity", color=ACCENT, font=FH)\
@@ -421,7 +423,7 @@ class App(tk.Tk):
         p.columnconfigure(0, weight=1)
 
         # Register section
-        c1 = _frame(p); c1.pack(fill="x", padx=20, pady=(18, 8))
+        _bracket(c1 := _frame(p)); c1.pack(fill="x", padx=20, pady=(18, 8))
         _lbl(c1, "Register a Server Device", color=ACCENT, font=FH)\
             .pack(anchor="w", padx=14, pady=(12, 6))
         r1 = tk.Frame(c1, bg=BG2); r1.pack(fill="x", padx=14, pady=(0, 14))
@@ -432,7 +434,7 @@ class App(tk.Tk):
         _btn(r1, "Register", self._do_register, color=GREEN).pack(side="left")
 
         # Firebase key section
-        c2 = _frame(p); c2.pack(fill="x", padx=20, pady=(0, 8))
+        _bracket(c2 := _frame(p)); c2.pack(fill="x", padx=20, pady=(0, 8))
         _lbl(c2, "Firebase Service Account Key  (serviceAccountKey.json)",
              color=ACCENT, font=FH).pack(anchor="w", padx=14, pady=(12, 6))
         key_status = "✓ Found" if core.FIREBASE_KEY.exists() else "✗ Not found"
@@ -448,8 +450,8 @@ class App(tk.Tk):
         _btn(r2, "Load & Connect", self._load_key, color=PURPLE).pack(side="left", padx=4)
 
         # Google Drive OAuth section
-        c3 = _frame(p); c3.pack(fill="x", padx=20, pady=(0, 8))
-        _lbl(c3, "Google Drive OAuth  (client_secrets.json – Phase 2 Cloud RAM)",
+        _bracket(c3 := _frame(p)); c3.pack(fill="x", padx=20, pady=(0, 8))
+        _lbl(c3, "Google Drive OAuth  (client_secrets.json – Cloud RAM)",
              color=ACCENT, font=FH).pack(anchor="w", padx=14, pady=(12, 6))
         cs_status = "✓ Found" if core.CLIENT_SECRETS.exists() else "✗ Not found"
         cs_color  = GREEN if core.CLIENT_SECRETS.exists() else RED
@@ -470,7 +472,7 @@ class App(tk.Tk):
             .pack(side="left", padx=4)
 
         # Server list
-        c4 = _frame(p); c4.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+        _bracket(c4 := _frame(p)); c4.pack(fill="both", expand=True, padx=20, pady=(0, 18))
         _lbl(c4, "Registered Servers  (live from Firebase)", color=ACCENT, font=FH)\
             .pack(anchor="w", padx=14, pady=(12, 6))
         self._srv_tree = ttk.Treeview(c4, columns=("Name", "Status"), show="headings", height=6)
@@ -614,7 +616,7 @@ class App(tk.Tk):
     def _tab_projects(self, p):
         p.columnconfigure(0, weight=1)
 
-        c1 = _frame(p); c1.pack(fill="x", padx=20, pady=(18, 8))
+        _bracket(c1 := _frame(p)); c1.pack(fill="x", padx=20, pady=(18, 8))
         _lbl(c1, "Create New Project", color=ACCENT, font=FH)\
             .pack(anchor="w", padx=14, pady=(12, 6))
         _lbl(c1,
@@ -627,7 +629,7 @@ class App(tk.Tk):
         _btn(c1, "✦  Create Project", self._do_create_proj, color=GREEN)\
             .pack(anchor="w", padx=14, pady=(0, 14))
 
-        c2 = _frame(p); c2.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+        _bracket(c2 := _frame(p)); c2.pack(fill="both", expand=True, padx=20, pady=(0, 18))
         _lbl(c2, "All Projects  (live from Firebase)", color=ACCENT, font=FH)\
             .pack(anchor="w", padx=14, pady=(12, 6))
         cols = ("ID", "Name", "Local Folder", "Sync Status")
@@ -725,7 +727,7 @@ class App(tk.Tk):
              font=FH, color=ACCENT).grid(row=0, column=0, columnspan=2,
                                            sticky="w", padx=20, pady=(16, 8))
 
-        ct = _frame(p); ct.grid(row=1, column=0, sticky="nsew", padx=(20, 6), pady=(0, 8))
+        _bracket(ct := _frame(p)); ct.grid(row=1, column=0, sticky="nsew", padx=(20, 6), pady=(0, 8))
         _lbl(ct, "Active Transfers  (Google Drive Cloud RAM)", color=ACCENT, font=FH)\
             .pack(anchor="w", padx=14, pady=(12, 6))
         cols_t = ("Project", "File UUID", "File Name", "Status", "Progress")
@@ -739,7 +741,7 @@ class App(tk.Tk):
                              padx=(14, 0), pady=(0, 14))
         vsb_t.pack(side="left", fill="y", pady=(0, 14))
 
-        ci = _frame(p); ci.grid(row=1, column=1, sticky="nsew", padx=(6, 20), pady=(0, 8))
+        _bracket(ci := _frame(p)); ci.grid(row=1, column=1, sticky="nsew", padx=(6, 20), pady=(0, 8))
         ci.rowconfigure(1, weight=1)
         _lbl(ci, "Inventory Index  (Flat UUID Map)", color=ACCENT, font=FH)\
             .grid(row=0, column=0, columnspan=3, sticky="w", padx=14, pady=(12, 6))
@@ -763,7 +765,7 @@ class App(tk.Tk):
         vsb_i.grid(row=1, column=2, sticky="ns", pady=(0, 14), padx=(0, 8))
         ci.columnconfigure(0, weight=1)
 
-        cj = _frame(p)
+        _bracket(cj := _frame(p))
         cj.grid(row=2, column=0, columnspan=2, sticky="nsew", padx=20, pady=(0, 18))
         cj.rowconfigure(1, weight=1)
         _lbl(cj, "Journal Index  (Change History)", color=ACCENT, font=FH)\
@@ -933,7 +935,7 @@ class App(tk.Tk):
         p.rowconfigure(1, weight=1); p.columnconfigure(0, weight=1)
 
         tb = tk.Frame(p, bg=BG2); tb.grid(row=0, column=0, sticky="ew")
-        _lbl(tb, "  Live Debug Console  (Phase 2)", color=ACCENT, font=FH)\
+        _lbl(tb, "  Live Debug Console", color=ACCENT, font=FH)\
             .pack(side="left", padx=8, pady=8)
 
         self._log_filter = tk.StringVar(value="ALL")
@@ -1085,7 +1087,7 @@ class App(tk.Tk):
             self._running = True
             self._btn_start.config(state="disabled")
             self._btn_stop.config(state="normal")
-            log.info(f"[GUI:Start] server '{name}' started  [Phase 2]")
+            log.info(f"[GUI:Start] server '{name}' started  [v22]")
             self._dash_refresh(); self._refresh_srv_list()
             self._add_activity(f"Server started: {name}")
         except Exception as e:
