@@ -3,6 +3,7 @@ import os
 import psutil
 
 import debug_logger as log
+from scl_handlers import _pid_lock
 
 
 def execute(args, device_name):
@@ -24,6 +25,14 @@ def execute(args, device_name):
             log.warning("[SCL:StartServer] could not parse current_run.pid — removing it", exc_info=True)
             os.remove("current_run.pid")
 
+    # 1b. Close the check-then-write race: without this, two near-
+    # simultaneous start commands can both pass the "not running" check
+    # above and both launch a process. Same protection start_server_room.py
+    # already has; was missing here.
+    if not _pid_lock.acquire():
+        log.warning("[SCL:StartServer] another start is already in progress — refusing")
+        return {"status": "failed", "msg": "Another start operation is already in progress."}
+
     # 2. Launch main.py with the auto-start flag
     try:
         print("Launching main.py with --auto-start...")
@@ -39,3 +48,5 @@ def execute(args, device_name):
     except Exception as e:
         log.error(f"[SCL:StartServer] failed to start server: {e}", exc_info=True)
         return {"status": "failed", "msg": f"Failed to start server: {str(e)}"}
+    finally:
+        _pid_lock.release()

@@ -16,27 +16,7 @@ only ever talks to Firebase).
 from firebase_admin import db
 
 import debug_logger as log
-from system_actions import ACTIONS, PRIORITY, level_of, path_of, sender_type
-
-
-def _resolve_transaction(current, action, priority, args):
-    """Transaction function: only let this write proceed if nothing is
-    pending, or the pending command has a LOWER priority than ours.
-    Runs atomically -- Firebase retries this automatically on conflict,
-    so there's no read-then-write race even with multiple writers."""
-    if current and current.get("status") == "pending":
-        existing_priority = current.get("priority", 0)
-        if existing_priority >= priority:
-            # Someone equal-or-higher priority already claimed this slot
-            # this instant -- don't clobber it. Returning None aborts
-            # the transaction (no write happens).
-            return None
-    return {
-        "action": action,
-        "args": args or {},
-        "status": "pending",
-        "priority": priority,
-    }
+from system_actions import ACTIONS, path_of
 
 
 def send_command(action: str, targets, my_device_name: str, args=None, issued_by=None):
@@ -47,21 +27,34 @@ def send_command(action: str, targets, my_device_name: str, args=None, issued_by
     targets         -- list of device names to send to (can be [self],
                         [other_device], or the full registered list for
                         "select all")
-    my_device_name  -- this GUI instance's own device name, used to
-                        classify the send as self/direct/select_all
+    my_device_name  -- kept in the signature for call-site compatibility
+                        (no longer used for priority classification --
+                        see note below)
     args            -- optional dict passed through to the handler
     issued_by       -- optional identity string for the audit trail
                         (defense-in-depth alongside Firebase Security
                         Rules -- see MODULARIZATION notes)
 
-    Returns a dict of {device_name: bool} indicating whether the write
-    was accepted for each target (False = lost the priority race).
+    Delivery model: unconditional overwrite, no priority arbitration.
+    There used to be a self/direct/select_all priority race here (a
+    Firebase transaction that rejected a new command if an existing
+    "pending" command had equal-or-higher priority). That caused a real
+    bug: if a command was sent while nothing was running to consume it
+    (e.g. Layer 2 not up yet), it sat "pending" forever and silently
+    blocked every later resend to that same node -- exactly the
+    "was not sent... a higher-priority command already had that node"
+    dialog. Removed by product decision: whoever is given a command
+    should simply operate on it. Every send here just calls .set(),
+    so the most recently issued command for a device is always the one
+    that gets acted on next, and nothing can get permanently stuck.
+
+    Returns a dict of {device_name: bool} -- True unless the write
+    itself raised (e.g. lost Firebase connectivity), never False for
+    priority reasons anymore.
     """
     if action not in ACTIONS:
         raise KeyError(f"Unknown action '{action}' -- check system_actions.ACTIONS")
 
-    stype = sender_type(targets, my_device_name)
-    priority = PRIORITY[stype]
     leaf = path_of(action)
     payload_args = dict(args or {})
     if issued_by:
@@ -72,15 +65,13 @@ def send_command(action: str, targets, my_device_name: str, args=None, issued_by
         path = f"/System_Commands/{device}/{leaf}"
         ref = db.reference(path)
         try:
-            outcome = ref.transaction(
-                lambda cur: _resolve_transaction(cur, action, priority, payload_args)
-            )
-            accepted = outcome is not None
-            results[device] = accepted
-            if accepted:
-                log.info(f"[CommandCenter] sent '{action}' to '{device}' (priority={stype})")
-            else:
-                log.warning(f"[CommandCenter] '{action}' to '{device}' lost priority race — not sent")
+            ref.set({
+                "action": action,
+                "args": payload_args,
+                "status": "pending",
+            })
+            results[device] = True
+            log.info(f"[CommandCenter] sent '{action}' to '{device}'")
         except Exception as e:
             log.error(f"[CommandCenter] failed sending '{action}' to '{device}': {e}", exc_info=True)
             results[device] = False
@@ -107,3 +98,30 @@ def online_devices():
     except Exception as e:
         log.error(f"[CommandCenter] failed to read online devices: {e}", exc_info=True)
         return set()
+
+
+def telemetry_snapshot():
+    """Read-only fetch of the ENTIRE /System_Telemetry tree in one call:
+    {device_name: {telemetry_dict}}.
+
+    This is the Command Centre's device source of truth -- deliberately
+    NOT registered_devices()/online_devices() above, because those only
+    ever get written by sync_engine/infra_stream.py, i.e. only once
+    Layer 3 (the core sync engine) has actually started. A device
+    running only Layer 1 (initiator.py) would be invisible to the
+    Command Centre forever under that model, even though initiator.py
+    writes its own telemetry heartbeat the instant it boots. Sourcing
+    from /System_Telemetry instead means a server appears here the
+    moment its initiator starts, independent of whether Layer 2 (GUI)
+    or Layer 3 (core sync) have come up yet.
+
+    Each telemetry dict is expected to carry (see initiator.py):
+      layer1_initiator_active, layer2_gui_running,
+      layer3_core_sync_running, last_ping_timestamp, plus the existing
+      cpu/ram/disk fields.
+    """
+    try:
+        return db.reference("/System_Telemetry").get() or {}
+    except Exception as e:
+        log.error(f"[CommandCenter] failed to read telemetry snapshot: {e}", exc_info=True)
+        return {}

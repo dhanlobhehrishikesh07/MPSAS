@@ -111,10 +111,21 @@ class App(tk.Tk):
         self.configure(bg=BG)
         self.geometry("1200x820")
         self.minsize(960, 660)
+        # Start maximized, not borderless fullscreen -- title bar and the
+        # normal minimize/restore/close controls stay intact. 'zoomed' is
+        # the Windows maximize state; fall back gracefully elsewhere.
+        try:
+            self.state("zoomed")
+        except tk.TclError:
+            log.debug("[GUI:Init] 'zoomed' state not supported on this platform — using geometry default")
 
         self._srv_var    = tk.StringVar(value=core.get_device_name())
         self._running    = False
         self._autoscroll = True
+        # Which layer-3-dependent tabs are currently gated off because the
+        # core sync engine isn't running yet. Populated in _build_notebook().
+        self._gated_tab_indices = []
+        self._current_tab_index = 0
 
         core.set_gui_root(self)
         core.set_gui_callback(self._on_firebase_update)
@@ -156,12 +167,40 @@ class App(tk.Tk):
     # behavior changes since the stub was never reachable.
 
     def _on_firebase_update(self):
-        """Called via root.after() whenever Firebase stream delivers new data."""
+        """Called via root.after() whenever Firebase stream delivers new data.
+
+        PERF: this used to unconditionally rebuild all four data tabs
+        (Servers/Projects/Sync trees, in full, via clear+reinsert) on every
+        tick. _refresh_transfer_list() in particular scales with in-flight
+        transfer count -- i.e. it got MORE expensive the faster the core
+        engine was syncing, which is backwards from the goal. Now only the
+        tab the user is actually looking at gets its treeview rebuilt.
+        _dash_refresh() stays unconditional -- it's just label.config()
+        calls (including the persistent top status bar), not a tree
+        rebuild, so it's cheap regardless of which tab is visible.
+        """
         log.debug("[GUI:FirebaseUpdate] refresh triggered by Firebase stream callback")
         self._dash_refresh()
-        self._refresh_srv_list()
-        self._refresh_proj_list()
-        self._refresh_sync_tab()
+        self._refresh_visible_tab()
+
+    def _refresh_visible_tab(self):
+        """Rebuild only the treeview for whichever tab is currently selected."""
+        try:
+            idx = self.nb.index(self.nb.select())
+        except Exception:
+            return
+        if idx == self._tab_index_by_label.get(" Servers "):
+            self._refresh_srv_list()
+        elif idx == self._tab_index_by_label.get(" Projects "):
+            self._refresh_proj_list()
+        elif idx == self._tab_index_by_label.get(" Sync "):
+            self._refresh_sync_tab()
+        # Dashboard/Command Centre/Debug Log don't need anything here:
+        # Dashboard is covered by the unconditional _dash_refresh() above,
+        # Command Centre runs its own dedicated Firebase listeners
+        # (attached only while visible -- see _cc_attach_listeners), and
+        # Debug Log is driven by _poll_log()'s own queue, independent of
+        # this callback entirely.
 
     # ── Header ────────────────────────────────────────────────────────────────
 
@@ -213,17 +252,34 @@ class App(tk.Tk):
         self.nb.pack(fill="both", expand=True)
         _style_tree()
 
-        for label, builder in [
+        # These four indices map to tabs whose data only exists once the
+        # core sync engine (layer 3) is running -- Servers/Projects/Sync
+        # read core.LIVE_STATE / core.PROJECT_SYNC_STATE, which stay empty
+        # until thread_manager.start() calls start_infrastructure_stream().
+        # Dashboard is deliberately NOT gated: it also shows Firebase
+        # connectivity / key-file / dir info that's valid before the core
+        # engine ever starts. Command Centre and Debug Log are layer-1/2
+        # control-plane tabs and must never be gated or slowed down by
+        # layer-3 state -- see CHANGES notes on "system command layer
+        # must never lag / never depend on core throughput".
+        self._tab_gate_labels = {" Servers ", " Projects ", " Sync "}
+        self._tab_index_by_label = {}
+        self._gated_tab_indices = []
+
+        for idx, (label, builder) in enumerate([
             (" Dashboard ",       self._tab_dashboard),
             (" Servers ",         self._tab_servers),
             (" Projects ",        self._tab_projects),
             (" Sync ",            self._tab_sync),
             (" Command Centre ",  self._tab_command_centre),
             (" Debug Log ",       self._tab_log),
-        ]:
+        ]):
             f = tk.Frame(self.nb, bg=BG2)
             self.nb.add(f, text=label)
             builder(f)
+            self._tab_index_by_label[label] = idx
+            if label in self._tab_gate_labels:
+                self._gated_tab_indices.append(idx)
 
         self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
 
@@ -943,7 +999,42 @@ class App(tk.Tk):
             self._dash_refresh()
         else:
             self._lbl_srv.config(text="○  OFFLINE", fg=RED)
+        # Polled rather than only checked in _start()/_stop(), because the
+        # core engine's running state can also flip via a remote icl
+        # command (shutdown_server_instance/restart_server_instance),
+        # dispatched on its own thread -- the local button isn't the only
+        # source of truth. Command Centre / Debug Log are never touched
+        # here; they stay live regardless of core engine state.
+        self._update_tab_availability()
         self.after(2000, self._poll_status)
+
+    def _update_tab_availability(self):
+        """Enable/disable Servers, Projects, Sync depending on whether
+        core.LIVE_STATE / core.PROJECT_SYNC_STATE actually have data in
+        them -- which only happens once thread_manager.start() has run.
+        Dashboard, Command Centre, and Debug Log are never gated: they
+        either have meaning independent of the core engine, or (Command
+        Centre) must stay usable specifically so it can be the thing that
+        starts the core engine in the first place."""
+        try:
+            is_running = tm.thread_manager.is_running()
+        except Exception:
+            is_running = False
+
+        new_state = "normal" if is_running else "disabled"
+        for idx in self._gated_tab_indices:
+            try:
+                current_state = str(self.nb.tab(idx, "state"))
+                if current_state == new_state:
+                    continue
+                # If the tab about to be disabled is currently selected,
+                # move off it first so the user isn't left staring at a
+                # disabled tab with no visible content.
+                if new_state == "disabled" and self.nb.index(self.nb.select()) == idx:
+                    self.nb.select(self._tab_index_by_label[" Dashboard "])
+                self.nb.tab(idx, state=new_state)
+            except Exception as e:
+                log.debug(f"[GUI:TabGate] could not set tab {idx} state: {e}")
 
     def _start(self):
         name = self._srv_var.get().strip()
@@ -1009,28 +1100,44 @@ class App(tk.Tk):
     # same System_Commands protocol icl_loader.py / initiator.py already
     # listen on, so a button press behaves identically to a remote send.
 
+    # Heartbeat is written every HEARTBEAT_INTERVAL_SECONDS in initiator.py
+    # (currently 20s). A device is treated as stale -- i.e. its layer dots
+    # go red instead of trusting the last value they reported -- once its
+    # last_ping_timestamp is older than this, even if no new Firebase event
+    # ever arrives to tell us so (a killed/crashed initiator never gets the
+    # chance to write anything, so nothing will "push" us this information;
+    # we have to poll for it -- see _cc_poll_freshness()).
+    _CC_STALE_AFTER_SECONDS = 90
+
     def _tab_command_centre(self, p):
         p.columnconfigure(0, weight=1)
 
-        self._cc_vars = {}          # device_name -> tk.IntVar (checkbox)
-        self._cc_dots = {}          # device_name -> canvas item id (system dot)
-        self._cc_status_lbls = {}   # device_name -> tk.Label (last action)
-        self._cc_online_lbls = {}   # device_name -> tk.Label (online/last-seen)
+        self._cc_vars = {}             # device_name -> tk.IntVar (checkbox)
+        self._cc_layer_dots = {}       # device_name -> {"l1":(canvas,item), "l2":(...), "l3":(...)}
+        self._cc_time_lbls = {}        # device_name -> tk.Label (last heartbeat)
+        self._cc_status_lbls = {}      # device_name -> tk.Label (last action)
+        self._cc_telemetry_cache = {}  # device_name -> last known telemetry dict
         self._cc_listener_handles = []
-        self._cc_pulse_jobs = {}    # device_name -> after() id, so we can cancel cleanly
+        self._cc_pulse_jobs = {}       # device_name -> after() id, so we can cancel cleanly
+        self._cc_auto_refresh_var = tk.BooleanVar(value=True)
+        self._cc_freshness_job = None
 
         # ── Metrics row ──────────────────────────────────────────────
         m = _frame(p); m.pack(fill="x", padx=20, pady=(18, 8))
         mm = tk.Frame(m, bg=BG2); mm.pack(fill="x", padx=14, pady=12)
-        self._cc_lbl_system_active = _lbl(mm, "System active: — / —", color=GREEN, font=FH)
-        self._cc_lbl_system_active.pack(side="left", padx=(0, 24))
-        self._cc_lbl_instance_active = _lbl(mm, "Instance active: pending telemetry field", color=FG2, font=FH)
-        self._cc_lbl_instance_active.pack(side="left")
+        self._cc_lbl_l1 = _lbl(mm, "Layer 1 · Initiator: — / —", color=GREEN, font=FH)
+        self._cc_lbl_l1.pack(side="left", padx=(0, 20))
+        self._cc_lbl_l2 = _lbl(mm, "Layer 2 · GUI: — / —", color=ACCENT, font=FH)
+        self._cc_lbl_l2.pack(side="left", padx=(0, 20))
+        self._cc_lbl_l3 = _lbl(mm, "Layer 3 · Core Sync: — / —", color=TEAL, font=FH)
+        self._cc_lbl_l3.pack(side="left")
 
         # ── Selection row ────────────────────────────────────────────
         sel = tk.Frame(p, bg=BG); sel.pack(fill="x", padx=20, pady=(0, 8))
         _btn(sel, "Select all", self._cc_select_all).pack(side="left", padx=(0, 6))
         _btn(sel, "Deselect all", self._cc_deselect_all).pack(side="left")
+        self._cc_btn_auto = _btn(sel, "⟳ Auto-refresh: ON", self._cc_toggle_auto_refresh, color=TEAL)
+        self._cc_btn_auto.pack(side="right", padx=(6, 0))
         _btn(sel, "↻ Refresh list", self._cc_refresh_device_list, color=PURPLE).pack(side="right")
 
         # ── Command buttons row, grouped by risk ────────────────────
@@ -1042,9 +1149,15 @@ class App(tk.Tk):
                 .pack(side="left", padx=4, pady=4)
 
         # ── Live server list ─────────────────────────────────────────
+        # Source of truth is /System_Telemetry (see command_center.
+        # telemetry_snapshot()), NOT Registered_Server_Locations /
+        # Online_Servers_Activated -- those only ever get written once
+        # Layer 3 starts, which is exactly the bug that made a device
+        # invisible here while only its initiator (Layer 1) was running.
         list_wrap = _frame(p); list_wrap.pack(fill="both", expand=True, padx=20, pady=(0, 18))
         hdr = tk.Frame(list_wrap, bg=BG2); hdr.pack(fill="x", padx=14, pady=(10, 2))
-        for text, w in [("", 3), ("", 3), ("Server", 28), ("Status", 20), ("Last action", 20)]:
+        for text, w in [("", 3), ("L1", 4), ("L2", 4), ("L3", 4), ("Server", 26),
+                        ("Last heartbeat", 20), ("Last action", 16)]:
             _lbl(hdr, text, color=FG2, font=FS, width=w, anchor="w").pack(side="left")
 
         self._cc_list_canvas = tk.Canvas(list_wrap, bg=BG2, highlightthickness=0)
@@ -1060,6 +1173,7 @@ class App(tk.Tk):
         )
 
         self._cc_refresh_device_list()
+        self._cc_poll_freshness()
 
     def _cc_select_all(self):
         for v in self._cc_vars.values():
@@ -1070,21 +1184,27 @@ class App(tk.Tk):
             v.set(0)
 
     def _cc_refresh_device_list(self):
-        """Rebuild the checkbox rows from the current Registered_Server_Locations
-        list. Read-only, raw SDK read -- see command_center.registered_devices()."""
+        """Rebuild the checkbox rows from /System_Telemetry (see
+        command_center.telemetry_snapshot()) -- every device that has
+        ever booted its initiator shows up here immediately, regardless
+        of whether Layer 2 (GUI) or Layer 3 (core sync) are up on it."""
         log.debug("[GUI:CommandCentre] refreshing device list")
         for child in self._cc_list_inner.winfo_children():
             child.destroy()
         self._cc_vars.clear()
-        self._cc_dots.clear()
+        self._cc_layer_dots.clear()
+        self._cc_time_lbls.clear()
         self._cc_status_lbls.clear()
-        self._cc_online_lbls.clear()
+        self._cc_telemetry_cache.clear()
 
-        devices = command_center.registered_devices()
-        online = command_center.online_devices()
+        telemetry = command_center.telemetry_snapshot()
+        devices = sorted(telemetry.keys())
         my_name = core.get_device_name()
 
         for device in devices:
+            data = telemetry.get(device) or {}
+            self._cc_telemetry_cache[device] = data
+
             row = tk.Frame(self._cc_list_inner, bg=BG2)
             row.pack(fill="x", pady=1)
 
@@ -1093,42 +1213,134 @@ class App(tk.Tk):
             tk.Checkbutton(row, variable=var, bg=BG2, activebackground=BG2,
                            highlightthickness=0, bd=0, width=2).pack(side="left")
 
-            dot = tk.Canvas(row, width=14, height=14, bg=BG2, highlightthickness=0)
-            dot.pack(side="left", padx=(0, 2))
-            fill = GREEN if device in online else FG2
-            item = dot.create_oval(2, 2, 12, 12, fill=fill, outline="")
-            self._cc_dots[device] = (dot, item)
-
-            # Instance dot placeholder -- inert until telemetry carries
-            # instance_active. Present now so the layout doesn't shift
-            # later when it goes live.
-            idot = tk.Canvas(row, width=14, height=14, bg=BG2, highlightthickness=0)
-            idot.pack(side="left", padx=(0, 6))
-            idot.create_oval(2, 2, 12, 12, fill=BORDER, outline="")
+            dots = {}
+            for key in ("l1", "l2", "l3"):
+                cv = tk.Canvas(row, width=16, height=16, bg=BG2, highlightthickness=0)
+                cv.pack(side="left", padx=(0, 3))
+                item = cv.create_oval(3, 3, 13, 13, fill=BORDER, outline="")
+                dots[key] = (cv, item)
+            self._cc_layer_dots[device] = dots
 
             name_txt = device + ("  (this device)" if device == my_name else "")
             name_color = ACCENT if device == my_name else FG
-            _lbl(row, name_txt, color=name_color, font=FB, width=28, anchor="w").pack(side="left")
+            _lbl(row, name_txt, color=name_color, font=FB, width=26, anchor="w").pack(side="left", padx=(4, 0))
 
-            status_txt = "Online" if device in online else "Offline"
-            status_color = GREEN if device in online else FG2
-            slbl = _lbl(row, status_txt, color=status_color, font=FS, width=20, anchor="w")
-            slbl.pack(side="left")
-            self._cc_online_lbls[device] = slbl
+            tlbl = _lbl(row, "—", color=FG2, font=FS, width=20, anchor="w")
+            tlbl.pack(side="left")
+            self._cc_time_lbls[device] = tlbl
 
-            albl = _lbl(row, "—", color=FG2, font=FS, width=20, anchor="w")
+            albl = _lbl(row, "—", color=FG2, font=FS, width=16, anchor="w")
             albl.pack(side="left")
             self._cc_status_lbls[device] = albl
 
+            self._cc_apply_telemetry(device, data)
+
         total = len(devices)
-        active = len(online)
-        self._cc_lbl_system_active.config(text=f"System active: {active} / {total}")
+        l1 = sum(1 for d in devices if self._cc_telemetry_cache[d].get("layer1_initiator_active")
+                 and not self._cc_is_stale(self._cc_telemetry_cache[d].get("last_ping_timestamp")))
+        l2 = sum(1 for d in devices if self._cc_telemetry_cache[d].get("layer2_gui_running")
+                 and not self._cc_is_stale(self._cc_telemetry_cache[d].get("last_ping_timestamp")))
+        l3 = sum(1 for d in devices if self._cc_telemetry_cache[d].get("layer3_core_sync_running")
+                 and not self._cc_is_stale(self._cc_telemetry_cache[d].get("last_ping_timestamp")))
+        self._cc_lbl_l1.config(text=f"Layer 1 · Initiator: {l1} / {total}")
+        self._cc_lbl_l2.config(text=f"Layer 2 · GUI: {l2} / {total}")
+        self._cc_lbl_l3.config(text=f"Layer 3 · Core Sync: {l3} / {total}")
 
         # If the Command Centre tab is currently visible, (re)attach
         # listeners for the refreshed device list.
         if self._cc_tab_visible():
             self._cc_detach_listeners()
             self._cc_attach_listeners()
+
+    def _cc_is_stale(self, ts_str):
+        """True if a device's last heartbeat is old enough that its
+        reported layer state should no longer be trusted at face value
+        (e.g. the process was killed and never got to report Offline)."""
+        if not ts_str:
+            return True
+        try:
+            ts = datetime.datetime.strptime(ts_str, "%Y-%m-%d %H:%M:%S")
+            age = (datetime.datetime.now() - ts).total_seconds()
+            return age > self._CC_STALE_AFTER_SECONDS
+        except Exception:
+            return False
+
+    def _cc_apply_telemetry(self, device, data):
+        """Single place that turns a telemetry dict into the 3 dot
+        colors + timestamp label for one row. Used both when the list
+        is (re)built and every time a fresh heartbeat event arrives."""
+        if device not in self._cc_layer_dots:
+            return
+        dots = self._cc_layer_dots[device]
+        stale = self._cc_is_stale(data.get("last_ping_timestamp"))
+
+        l1_on = bool(data.get("layer1_initiator_active")) and not stale
+        l2_on = bool(data.get("layer2_gui_running")) and not stale
+        l3_on = bool(data.get("layer3_core_sync_running")) and not stale
+
+        try:
+            dots["l1"][0].itemconfig(dots["l1"][1], fill=(RED if stale else (GREEN if l1_on else BORDER)))
+            dots["l2"][0].itemconfig(dots["l2"][1], fill=(GREEN if l2_on else BORDER))
+            dots["l3"][0].itemconfig(dots["l3"][1], fill=(GREEN if l3_on else BORDER))
+        except Exception:
+            pass  # widget may have been destroyed by a concurrent refresh
+
+        if device in self._cc_time_lbls:
+            ts = data.get("last_ping_timestamp", "—")
+            try:
+                self._cc_time_lbls[device].config(text=ts, fg=(RED if stale else FG2))
+            except Exception:
+                pass
+
+    def _cc_pulse(self, device):
+        """Brief heartbeat blink on Layer 1's dot -- dim then restore to
+        whatever _cc_apply_telemetry says it should actually be, so the
+        pulse never leaves a dot in the wrong color if state changed
+        mid-animation."""
+        dots = self._cc_layer_dots.get(device)
+        if not dots:
+            return
+        cv, item = dots["l1"]
+        job = self._cc_pulse_jobs.get(device)
+        if job:
+            try:
+                self.after_cancel(job)
+            except Exception:
+                pass
+
+        def _dim():
+            try:
+                cv.itemconfig(item, fill=BORDER)
+            except Exception:
+                pass
+
+        def _restore():
+            self._cc_apply_telemetry(device, self._cc_telemetry_cache.get(device, {}))
+
+        self.after(120, _dim)
+        self._cc_pulse_jobs[device] = self.after(320, _restore)
+
+    def _cc_poll_freshness(self):
+        """Re-evaluates staleness on a timer, not just on Firebase
+        writes -- a killed/crashed initiator never gets to write
+        anything, so nothing would otherwise tell us its dots should
+        have gone red. Only does work while the tab is actually
+        visible, and is pure label/dot recoloring (no rebuild, no
+        Firebase read), so it stays free of any impact on sync
+        throughput."""
+        if self._cc_tab_visible():
+            for device, data in list(self._cc_telemetry_cache.items()):
+                self._cc_apply_telemetry(device, data)
+        self._cc_freshness_job = self.after(5000, self._cc_poll_freshness)
+
+    def _cc_toggle_auto_refresh(self):
+        new_val = not self._cc_auto_refresh_var.get()
+        self._cc_auto_refresh_var.set(new_val)
+        if new_val:
+            self._cc_btn_auto.config(text="⟳ Auto-refresh: ON", bg=TEAL, activebackground=TEAL)
+        else:
+            self._cc_btn_auto.config(text="⟳ Auto-refresh: OFF", bg=FG2, activebackground=FG2)
+        log.debug(f"[GUI:CommandCentre] auto-refresh set to {new_val}")
 
     def _cc_tab_visible(self):
         try:
@@ -1137,17 +1349,30 @@ class App(tk.Tk):
             return False
 
     def _on_tab_changed(self, event):
+        try:
+            self._current_tab_index = self.nb.index(self.nb.select())
+        except Exception:
+            pass
+
         if self._cc_tab_visible():
             log.debug("[GUI:CommandCentre] tab shown — attaching listeners")
             self._cc_attach_listeners()
         else:
             self._cc_detach_listeners()
 
+        # Give the just-selected tab fresh data immediately instead of
+        # waiting for the next throttled Firebase tick (up to 0.5s away).
+        self._refresh_visible_tab()
+
     def _cc_attach_listeners(self):
         """One Firebase listener per device per node -- telemetry (for
-        the blink) and current_task/gui_control (for the results column).
-        Attached only while this tab is visible, so an app left open on
-        another tab doesn't accumulate idle listeners indefinitely."""
+        the layer dots + heartbeat timestamp) and current_task/gui_control
+        (for the last-action column) -- PLUS one extra root-level
+        listener on /System_Telemetry purely to catch a device being
+        added/removed so the row list itself stays in sync without
+        anyone clicking 'Refresh list'. Attached only while this tab is
+        visible, so an app left open on another tab doesn't accumulate
+        idle listeners indefinitely."""
         if self._cc_listener_handles:
             return  # already attached
         for device in list(self._cc_vars.keys()):
@@ -1172,6 +1397,15 @@ class App(tk.Tk):
                 self._cc_listener_handles.append(h3)
             except Exception as e:
                 log.error(f"[GUI:CommandCentre] icl status listen failed for {device}: {e}", exc_info=True)
+
+        try:
+            h_root = db.reference("/System_Telemetry").listen(
+                lambda event: self.after(0, self._cc_on_telemetry_root_event, event)
+            )
+            self._cc_listener_handles.append(h_root)
+        except Exception as e:
+            log.error(f"[GUI:CommandCentre] telemetry root listen failed: {e}", exc_info=True)
+
         log.info(f"[GUI:CommandCentre] attached {len(self._cc_listener_handles)} listeners")
 
     def _cc_detach_listeners(self):
@@ -1183,41 +1417,44 @@ class App(tk.Tk):
         self._cc_listener_handles = []
 
     def _cc_on_telemetry_event(self, device, event):
-        """Pulses the system dot once per telemetry write. Honest about
-        cadence: this only fires as often as telemetry actually writes
-        (currently every 60s) -- it is a 'trusted as of last heartbeat'
-        indicator, not a live-second-by-second signal."""
-        if device not in self._cc_dots:
+        """Fires on every heartbeat write for this device (initiator.py
+        always does a full .set() of the whole telemetry dict, so
+        event.data is always the complete payload here, never a partial
+        field). Updates the cache, recolors all 3 layer dots + the
+        timestamp label, and gives Layer 1's dot a brief heartbeat
+        blink. Honest about cadence: this is 'trusted as of last
+        heartbeat' (HEARTBEAT_INTERVAL_SECONDS in initiator.py), not a
+        live-second-by-second signal -- staleness beyond that interval
+        is caught separately by _cc_poll_freshness()."""
+        if device not in self._cc_layer_dots:
             return
-        dot, item = self._cc_dots[device]
-        try:
-            dot.itemconfig(item, fill=GREEN)
-            if device in self._cc_online_lbls:
-                self._cc_online_lbls[device].config(text="Online", fg=GREEN)
-            # brief pulse: dim then restore, giving a visible "beat"
-            job = self._cc_pulse_jobs.get(device)
-            if job:
-                try:
-                    self.after_cancel(job)
-                except Exception:
-                    pass
+        data = event.data if isinstance(event.data, dict) else None
+        if not data:
+            return
+        self._cc_telemetry_cache[device] = data
+        self._cc_apply_telemetry(device, data)
+        self._cc_pulse(device)
 
-            def _dim():
-                try:
-                    dot.itemconfig(item, fill=BORDER)
-                except Exception:
-                    pass
-
-            def _restore():
-                try:
-                    dot.itemconfig(item, fill=GREEN)
-                except Exception:
-                    pass
-
-            self.after(120, _dim)
-            self._cc_pulse_jobs[device] = self.after(320, _restore)
-        except Exception as e:
-            log.error(f"[GUI:CommandCentre] telemetry pulse failed for {device}: {e}", exc_info=True)
+    def _cc_on_telemetry_root_event(self, event):
+        """Auto-refresh trigger: rebuilds the row list ONLY when the set
+        of known devices actually changes (a new device's first
+        heartbeat, or a device node being removed) -- not on every
+        routine heartbeat field write from a device we already track.
+        Firebase's root listener fires event.path == '/DeviceName' for
+        both cases (since telemetry_loop always does a full .set() on
+        that device's own path), so 'device already in our table and
+        event.data is not None' is the normal-heartbeat case to ignore;
+        anything else is a structural change worth refreshing for."""
+        if not self._cc_auto_refresh_var.get():
+            return
+        path = (event.path or "/").strip("/")
+        segments = [s for s in path.split("/") if s]
+        if len(segments) != 1:
+            return  # "" = whole-tree snapshot on attach; >1 = nested field, not structural
+        device = segments[0]
+        if event.data is None or device not in self._cc_vars:
+            log.info(f"[GUI:CommandCentre] device set changed ({device}) — auto-refreshing list")
+            self._cc_refresh_device_list()
 
     def _cc_on_status_event(self, device, event):
         if device not in self._cc_status_lbls:
@@ -1264,8 +1501,8 @@ class App(tk.Tk):
             if failed:
                 messagebox.showwarning(
                     "Command Centre",
-                    f"'{meta['label']}' was not sent to: {', '.join(failed)}\n"
-                    f"(a higher-priority command already had that node)"
+                    f"'{meta['label']}' could not be sent to: {', '.join(failed)}\n"
+                    f"(Firebase write failed — check connectivity / Debug Log)"
                 )
             self._add_activity(f"Command '{meta['label']}' sent to {len(selected)} server(s)")
             log.info(f"[GUI:CommandCentre] '{action}' -> {results}")
