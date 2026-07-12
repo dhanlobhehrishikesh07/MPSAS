@@ -1143,12 +1143,23 @@ class App(tk.Tk):
         self._cc_btn_auto.pack(side="right", padx=(6, 0))
         _btn(sel, "↻ Refresh list", self._cc_refresh_device_list, color=PURPLE).pack(side="right")
 
-        # ── Command buttons row, grouped by risk ────────────────────
+        # ── Command buttons, grouped into two rows so all 8 stay visible
+        # regardless of window width -- a single side="left" row (the
+        # old layout) doesn't wrap in Tkinter, so once labels got long
+        # enough the tail buttons were silently clipped outside the
+        # frame instead of showing up. Row 1 = the five single-layer
+        # toggles (on/off, in layer order); Row 2 = the three cascades.
         cmds = _frame(p); cmds.pack(fill="x", padx=20, pady=(0, 8))
-        crow = tk.Frame(cmds, bg=BG2); crow.pack(fill="x", padx=14, pady=12)
+
+        _lbl(cmds, "Layer controls", color=FG2, font=FS).pack(anchor="w", padx=14, pady=(10, 0))
+        row_layer = tk.Frame(cmds, bg=BG2); row_layer.pack(fill="x", padx=14, pady=(2, 8))
+        _lbl(cmds, "Cascades", color=FG2, font=FS).pack(anchor="w", padx=14)
+        row_cascade = tk.Frame(cmds, bg=BG2); row_cascade.pack(fill="x", padx=14, pady=(2, 10))
+
         for action, meta in ACTIONS.items():
             color = RED if meta["destructive"] else GREEN
-            _btn(crow, meta["label"], lambda a=action: self._cc_send(a), color=color)\
+            target_row = row_cascade if meta.get("group") == "cascade" else row_layer
+            _btn(target_row, meta["label"], lambda a=action: self._cc_send(a), color=color)\
                 .pack(side="left", padx=4, pady=4)
 
         # ── Live server list ─────────────────────────────────────────
