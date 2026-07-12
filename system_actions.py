@@ -45,45 +45,75 @@ yet to consume it) can never permanently block a resend.
 
 ACTIONS = {
     # ---- process-level (scl) ------------------------------------------
+    # Layer 1 (initiator.py) can NEVER be started remotely -- it's the
+    # first remote listener, so nothing would be alive to receive a
+    # "start layer 1" command. That's why there is no start_layer1 /
+    # "start initiator" action anywhere in this table. It CAN be told
+    # to stop remotely (shutdown_layer1, below) -- that's a one-way door;
+    # whoever needs it back has to physically/manually run initiator.py
+    # again.
     "start_server_room": {
         "level": "scl",
         "path": "current_task",
-        "label": "Start (room only)",
+        "label": "Layer 2 · Start (Server Instantiation)",
         "destructive": False,
     },
-    "start_server_room_instantiate": {
+    "shutdown_server": {
         "level": "scl",
         "path": "current_task",
-        "label": "Start + instantiate",
-        "destructive": False,
-    },
-    "force_shutdown": {
-        "level": "scl",
-        "path": "current_task",
-        "label": "Force shutdown",
+        "label": "Layer 2 · Stop",
         "destructive": True,
+    },
+    "shutdown_layer1": {
+        "level": "scl",
+        "path": "current_task",
+        "label": "Layer 1 · Stop Initiator (remote)",
+        "destructive": True,
+    },
+    "force_startup": {
+        "level": "scl",
+        "path": "current_task",
+        "label": "Force Startup (Layer 2 → Layer 3)",
+        "destructive": False,
     },
     "force_restart_server": {
         "level": "scl",
         "path": "current_task",
-        "label": "Force restart",
+        "label": "Force Restart",
+        "destructive": True,
+    },
+    "force_shutdown": {
+        "level": "scl",
+        "path": "current_task",
+        "label": "Force Shutdown (Layer 3 → Layer 2 → Layer 1)",
         "destructive": True,
     },
 
     # ---- instance-level (icl) ------------------------------------------
+    "start_server_instance": {
+        "level": "icl",
+        "path": "gui_control",
+        "label": "Layer 3 · Start Core Sync",
+        "destructive": False,
+    },
     "shutdown_server_instance": {
         "level": "icl",
         "path": "gui_control",
-        "label": "Stop instance",
-        "destructive": False,
-    },
-    "restart_server_instance": {
-        "level": "icl",
-        "path": "gui_control",
-        "label": "Restart instance",
+        "label": "Layer 3 · Stop Core Sync",
         "destructive": False,
     },
 }
+
+# NOTE on 'restart_server_instance' (icl_handlers/restart_server_instance.py):
+# the handler file is left in place (it's harmless, self-contained, and
+# still correct) but is no longer registered above / no longer exposed as
+# a Command Centre button. It predates the clean on/off split below and is
+# superseded by the combination of:
+#   - start_server_instance   (pure Layer 3 ON,  new)
+#   - shutdown_server_instance (pure Layer 3 OFF, unchanged)
+#   - force_restart_server     (full vice-versa cascade, rewritten)
+# Re-registering it is safe if a plain "toggle Layer 3" button is ever
+# wanted again -- nothing else in this file set depends on it being absent.
 
 def level_of(action: str) -> str:
     """Return 'scl' or 'icl' for a given action name. Raises KeyError

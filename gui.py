@@ -45,6 +45,9 @@ FG2    = "#8b949e"
 ACCENT = "#58a6ff"
 GREEN  = "#3fb950"
 RED    = "#f85149"
+GREY_UNKNOWN = "#6e7681"  # dot color for "never reported" -- distinct from
+                          # BORDER (widget chrome) and from RED
+                          # ("registered but currently inactive")
 YELLOW = "#d29922"
 PURPLE = "#bc8cff"
 ORANGE = "#ffa657"
@@ -1118,7 +1121,7 @@ class App(tk.Tk):
         self._cc_status_lbls = {}      # device_name -> tk.Label (last action)
         self._cc_telemetry_cache = {}  # device_name -> last known telemetry dict
         self._cc_listener_handles = []
-        self._cc_pulse_jobs = {}       # device_name -> after() id, so we can cancel cleanly
+        self._cc_pulse_jobs = {}       # device_name -> {"l1"/"l2"/"l3": after() id}, so we can cancel cleanly
         self._cc_auto_refresh_var = tk.BooleanVar(value=True)
         self._cc_freshness_job = None
 
@@ -1265,6 +1268,23 @@ class App(tk.Tk):
         except Exception:
             return False
 
+    def _cc_layer_color(self, value, stale):
+        """Tri-state color for one layer's dot:
+          - value is None (field was never reported at all, e.g. an
+            older telemetry payload or a device that hasn't sent a full
+            heartbeat yet) -> GREY_UNKNOWN. Truly unknown, not "off".
+          - heartbeat is stale (device IS registered/known, we just
+            haven't heard from it recently enough to trust the last
+            value) -> RED. "Registered but inactive."
+          - value is present and not stale -> GREEN if truthy, else RED
+            (explicitly reported as not running -- still "registered
+            but inactive", same color as the stale case by design)."""
+        if value is None:
+            return GREY_UNKNOWN
+        if stale:
+            return RED
+        return GREEN if value else RED
+
     def _cc_apply_telemetry(self, device, data):
         """Single place that turns a telemetry dict into the 3 dot
         colors + timestamp label for one row. Used both when the list
@@ -1274,14 +1294,14 @@ class App(tk.Tk):
         dots = self._cc_layer_dots[device]
         stale = self._cc_is_stale(data.get("last_ping_timestamp"))
 
-        l1_on = bool(data.get("layer1_initiator_active")) and not stale
-        l2_on = bool(data.get("layer2_gui_running")) and not stale
-        l3_on = bool(data.get("layer3_core_sync_running")) and not stale
+        l1_color = self._cc_layer_color(data.get("layer1_initiator_active"), stale)
+        l2_color = self._cc_layer_color(data.get("layer2_gui_running"), stale)
+        l3_color = self._cc_layer_color(data.get("layer3_core_sync_running"), stale)
 
         try:
-            dots["l1"][0].itemconfig(dots["l1"][1], fill=(RED if stale else (GREEN if l1_on else BORDER)))
-            dots["l2"][0].itemconfig(dots["l2"][1], fill=(GREEN if l2_on else BORDER))
-            dots["l3"][0].itemconfig(dots["l3"][1], fill=(GREEN if l3_on else BORDER))
+            dots["l1"][0].itemconfig(dots["l1"][1], fill=l1_color)
+            dots["l2"][0].itemconfig(dots["l2"][1], fill=l2_color)
+            dots["l3"][0].itemconfig(dots["l3"][1], fill=l3_color)
         except Exception:
             pass  # widget may have been destroyed by a concurrent refresh
 
@@ -1293,32 +1313,37 @@ class App(tk.Tk):
                 pass
 
     def _cc_pulse(self, device):
-        """Brief heartbeat blink on Layer 1's dot -- dim then restore to
-        whatever _cc_apply_telemetry says it should actually be, so the
-        pulse never leaves a dot in the wrong color if state changed
-        mid-animation."""
+        """Brief heartbeat blink on all three layer dots -- dim then
+        restore to whatever _cc_apply_telemetry says each should
+        actually be, so the pulse never leaves a dot in the wrong color
+        if state changed mid-animation. Green dots get a green
+        heartbeat, red (registered-but-inactive/stale) dots get a red
+        heartbeat, grey/unknown dots still blink for visual consistency
+        but there's nothing really "beating" about an unknown state."""
         dots = self._cc_layer_dots.get(device)
         if not dots:
             return
-        cv, item = dots["l1"]
-        job = self._cc_pulse_jobs.get(device)
-        if job:
-            try:
-                self.after_cancel(job)
-            except Exception:
-                pass
+        jobs = self._cc_pulse_jobs.setdefault(device, {})
+        for key in ("l1", "l2", "l3"):
+            cv, item = dots[key]
+            old_job = jobs.get(key)
+            if old_job:
+                try:
+                    self.after_cancel(old_job)
+                except Exception:
+                    pass
 
-        def _dim():
-            try:
-                cv.itemconfig(item, fill=BORDER)
-            except Exception:
-                pass
+            def _dim(cv=cv, item=item):
+                try:
+                    cv.itemconfig(item, fill=BORDER)
+                except Exception:
+                    pass
 
-        def _restore():
-            self._cc_apply_telemetry(device, self._cc_telemetry_cache.get(device, {}))
+            def _restore(key=key):
+                self._cc_apply_telemetry(device, self._cc_telemetry_cache.get(device, {}))
 
-        self.after(120, _dim)
-        self._cc_pulse_jobs[device] = self.after(320, _restore)
+            self.after(120, _dim)
+            jobs[key] = self.after(320, _restore)
 
     def _cc_poll_freshness(self):
         """Re-evaluates staleness on a timer, not just on Firebase

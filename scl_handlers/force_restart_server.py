@@ -1,47 +1,68 @@
-import subprocess
 import os
 import time
+
 import psutil
 
 import debug_logger as log
-from scl_handlers import _pid_lock
+from scl_handlers import _icl_bridge, shutdown_server, start_server
+
+
+def _layer2_is_up():
+    """Local check, mirrors initiator.py's _check_layer2_gui_running():
+    is main.py's GUI process actually alive right now, per
+    current_run.pid?"""
+    if not os.path.exists("current_run.pid"):
+        return False
+    try:
+        with open("current_run.pid", "r") as f:
+            pid = int(f.read().strip())
+        return psutil.pid_exists(pid)
+    except Exception:
+        return False
 
 
 def execute(args, device_name):
-    """Process-level restart, unconditional: kill whatever is currently
-    running (if anything), then relaunch fresh with --auto-start. This
-    is the destructive, 'apply exact opposite of current state at both
-    layers' action -- always ends in a running, instantiated process,
-    regardless of what state it started in."""
+    """The vice-versa cascade:
+
+    - Currently ON  -> tear down back-to-front (Layer 3 via a graceful
+      icl stop, then Layer 2 via process termination), THEN relaunch
+      front-to-back (Layer 2 + Layer 3 together, via the same
+      --auto-start path force_startup.py / start_server.py use).
+    - Currently OFF -> nothing to tear down; the vice-versa of that is
+      simply doing the relaunch half on its own.
+
+    Either path always ends with both layers up -- that's the one
+    guarantee force_restart makes regardless of starting state. Layer 1
+    (this very process, initiator.py) is never touched: it has to stay
+    alive throughout to actually perform the restart. (If a true restart
+    of the initiator OS process itself is ever wanted, that is a
+    separate, currently-unbuilt action -- flagged here rather than
+    silently folded into this one, since Layer 1 killing itself mid-cascade
+    would strand Layers 2/3 restart with nothing left to run it, and Layer 1
+    can never bring itself back up remotely per system_actions.py.)
+    """
     log.debug(f"[SCL:ForceRestartServer] execute() called for device={device_name} args={args}")
+    was_up = _layer2_is_up()
+    steps = []
 
-    if not _pid_lock.acquire():
-        log.warning("[SCL:ForceRestartServer] a start/restart is already in progress — refusing")
-        return {"status": "failed", "msg": "Another start/restart operation is already in progress."}
+    if was_up:
+        log.info("[SCL:ForceRestartServer] currently ON — graceful Layer 3 stop, then Layer 2 stop")
+        icl_down = _icl_bridge.send_icl_and_wait(device_name, "shutdown_server_instance", timeout=10)
+        steps.append(f"Layer 3 stop: {icl_down.get('status')}")
 
-    try:
-        if os.path.exists("current_run.pid"):
-            try:
-                with open("current_run.pid", "r") as f:
-                    pid = int(f.read().strip())
-                if psutil.pid_exists(pid):
-                    log.info(f"[SCL:ForceRestartServer] terminating existing pid={pid}")
-                    psutil.Process(pid).terminate()
-                    time.sleep(1.0)  # give the OS a moment to release the port/files
-            except Exception:
-                log.warning("[SCL:ForceRestartServer] error terminating existing process", exc_info=True)
-            finally:
-                if os.path.exists("current_run.pid"):
-                    os.remove("current_run.pid")
+        l2_down = shutdown_server.execute(args, device_name)
+        steps.append(f"Layer 2 stop: {l2_down.get('status')}")
+        time.sleep(1.0)  # give the OS a moment to release the port/files
+    else:
+        log.info("[SCL:ForceRestartServer] currently OFF — no teardown needed, starting fresh")
 
-        log.info("[SCL:ForceRestartServer] launching main.py --auto-start")
-        process = subprocess.Popen(["python", "main.py", "--auto-start"])
-        with open("current_run.pid", "w") as f:
-            f.write(str(process.pid))
-        log.info(f"[SCL:ForceRestartServer] relaunched successfully, pid={process.pid}")
-        return {"status": "success", "msg": "Process force-restarted and instantiated."}
-    except Exception as e:
-        log.error(f"[SCL:ForceRestartServer] failed: {e}", exc_info=True)
-        return {"status": "failed", "msg": f"Failed to force-restart: {str(e)}"}
-    finally:
-        _pid_lock.release()
+    log.info("[SCL:ForceRestartServer] launching main.py --auto-start (Layer 2 + Layer 3 together)")
+    result = start_server.execute(args, device_name)
+    steps.append(f"Relaunch: {result.get('status')}")
+
+    ok = result.get("status") == "success"
+    log.info(f"[SCL:ForceRestartServer] cascade complete: {steps}")
+    return {
+        "status": "success" if ok else "failed",
+        "msg": "Force restart complete — " + "; ".join(steps),
+    }
