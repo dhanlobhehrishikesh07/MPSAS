@@ -1,4 +1,5 @@
 import debug_logger as log
+import core
 
 
 def execute(args, thread_manager):
@@ -37,7 +38,27 @@ def execute(args, thread_manager):
         )
         if not name:
             return {"status": "failed", "msg": "No server_name available to start with."}
+        # BUGFIX (v23.4): the local Start button (gui/app.py._start()) does
+        # ensure_dirs() + register_server(name) + mark_online(name) +
+        # thread_manager.start(name), in that order. This remote path was
+        # only ever doing thread_manager.start() + mark_online() -- the
+        # core sync engine genuinely started, but Registered_Server_Locations/
+        # {name} never got written and the Server/ working directory never
+        # got created, so the device showed up "online" (L3 LED green) with
+        # no registration and nothing else in the app (Servers tab, project
+        # discovery, etc.) recognizing it as a real registered server. Now
+        # matches the local flow exactly.
+        core.ensure_dirs()
+        core.register_server(name)
         thread_manager.start(name)
+        # BUGFIX (v23.3): Online_Servers_Activated/{device} is the one
+        # Firebase flag initiator.py's telemetry loop reads to decide
+        # layer3_core_sync_running (Command Centre's L3 LED, Servers tab,
+        # Dashboard's online count). Only the local Start button used to
+        # write it (core.mark_online in gui/app.py._start()) -- this remote
+        # path started the real engine but never touched that flag, so the
+        # rest of the system kept reporting stale state indefinitely.
+        core.mark_online(name)
         log.info("[ICL:StartInstance] core engine started")
         return {"status": "success", "msg": "Core engine started."}
     except Exception as e:

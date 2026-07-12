@@ -21,6 +21,7 @@ REQUIRED_PACKAGES = [
     ("googleapiclient",          "google-api-python-client"),
     ("watchdog",                 "watchdog"), # ADDED: For event-driven OS watching
     ("psutil",                   "psutil"),
+    ("PySide6",                  "PySide6"),   # v23: Qt GUI (replaces Tkinter)
 ]
 
 def _is_installed(import_name: str) -> bool:

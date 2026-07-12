@@ -1,4 +1,5 @@
 import debug_logger as log
+import core
 
 
 def execute(args, thread_manager):
@@ -11,16 +12,26 @@ def execute(args, thread_manager):
     try:
         was_running = thread_manager.is_running()
         # Reuse whatever server_name the engine was last configured with,
-        # unless the caller explicitly overrides it -- this instance was
-        # already registered/marked online by whatever originally started
-        # it, so we don't need (and deliberately don't call) core.* here.
+        # unless the caller explicitly overrides it.
         name = (args.get("server_name") if args else None) or thread_manager.server_name
         if not name:
             return {"status": "failed", "msg": "No server_name available to restart with."}
         if was_running:
             log.info("[ICL:RestartInstance] engine running — stopping then starting")
             thread_manager.stop()
+        # BUGFIX (v23.4): same registration gap fixed in start_server_instance.py
+        # -- ensure_dirs()/register_server() must run before the engine (re)starts
+        # so Registered_Server_Locations/{name} and the Server/ working directory
+        # are always present, whether this is a first start or a restart.
+        core.ensure_dirs()
+        core.register_server(name)
         thread_manager.start(name)
+        # BUGFIX (v23.3, future-proofing): same gap as start_server_instance.py
+        # -- currently no Command Centre button calls this handler, but if one
+        # ever is wired up, it would hit the exact same stale-flag problem
+        # without this. Cheap to fix now while the pattern is already applied
+        # to its two siblings.
+        core.mark_online(name)
         log.info("[ICL:RestartInstance] engine (re)started")
         return {
             "status": "success",
