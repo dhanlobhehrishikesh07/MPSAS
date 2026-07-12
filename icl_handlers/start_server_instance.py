@@ -19,7 +19,22 @@ def execute(args, thread_manager):
         # Reuse whatever server_name the engine was last configured with,
         # unless the caller explicitly overrides it -- same pattern as
         # restart_server_instance.py.
-        name = (args.get("server_name") if args else None) or thread_manager.server_name
+        #
+        # BUGFIX (v21): thread_manager.server_name starts out as "" and only
+        # ever gets set once Layer 3 has been started at least once *locally*
+        # on this device (via the on-screen Start Server button). That made
+        # the remote "Layer 3 · Start" Command Centre button silently fail
+        # with "No server_name available to start with." on exactly the
+        # devices you'd actually want to use it on -- a device whose Layer 3
+        # has never been started before. Falling back to this device's own
+        # identity (injected by icl_loader.py as args["_device_name"]) fixes
+        # that: it's the same value the local Start button already defaults
+        # to, so remote-start now behaves identically to a first local start.
+        name = (
+            (args.get("server_name") if args else None)
+            or thread_manager.server_name
+            or (args.get("_device_name") if args else None)
+        )
         if not name:
             return {"status": "failed", "msg": "No server_name available to start with."}
         thread_manager.start(name)

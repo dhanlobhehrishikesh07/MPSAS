@@ -110,7 +110,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         log.section("GUI INIT  (Phase 2)")
-        self.title("One Click Server – Phase 2")
+        self.title("MPSAS — Multi-Portable Server System & Architecture")
         self.configure(bg=BG)
         self.geometry("1200x820")
         self.minsize(960, 660)
@@ -210,7 +210,7 @@ class App(tk.Tk):
     def _build_header(self):
         h = tk.Frame(self, bg=BG, pady=10)
         h.pack(fill="x", padx=20)
-        _lbl(h, "⬡  ONE CLICK SERVER  ·  Phase 2", color=ACCENT, font=FT).pack(side="left")
+        _lbl(h, "⬡  MPSAS  ·  Multi-Portable Server System & Architecture", color=ACCENT, font=FT).pack(side="left")
 
         r = tk.Frame(h, bg=BG); r.pack(side="right")
         _lbl(r, "Device:", color=FG2, font=FS).pack(side="left", padx=(0, 4))
@@ -1117,13 +1117,16 @@ class App(tk.Tk):
 
         self._cc_vars = {}             # device_name -> tk.IntVar (checkbox)
         self._cc_layer_dots = {}       # device_name -> {"l1":(canvas,item), "l2":(...), "l3":(...)}
+        self._cc_dot_true_color = {}   # device_name -> {"l1"/"l2"/"l3": current target color}, fed by _cc_apply_telemetry
         self._cc_time_lbls = {}        # device_name -> tk.Label (last heartbeat)
         self._cc_status_lbls = {}      # device_name -> tk.Label (last action)
         self._cc_telemetry_cache = {}  # device_name -> last known telemetry dict
         self._cc_listener_handles = []
-        self._cc_pulse_jobs = {}       # device_name -> {"l1"/"l2"/"l3": after() id}, so we can cancel cleanly
-        self._cc_auto_refresh_var = tk.BooleanVar(value=True)
         self._cc_freshness_job = None
+        self._cc_blink_job = None      # single ambient heartbeat-blink ticker for all dots (see _cc_blink_tick)
+        self._cc_blink_on = True       # current phase of the ambient blink (alternates every tick)
+        self._cc_log_entries = []      # rolling command-result log: dicts {ts, device, action, status, msg}
+        self._cc_refresh_inflight = False  # guards against overlapping background telemetry fetches
 
         # ── Metrics row ──────────────────────────────────────────────
         m = _frame(p); m.pack(fill="x", padx=20, pady=(18, 8))
@@ -1139,9 +1142,17 @@ class App(tk.Tk):
         sel = tk.Frame(p, bg=BG); sel.pack(fill="x", padx=20, pady=(0, 8))
         _btn(sel, "Select all", self._cc_select_all).pack(side="left", padx=(0, 6))
         _btn(sel, "Deselect all", self._cc_deselect_all).pack(side="left")
-        self._cc_btn_auto = _btn(sel, "⟳ Auto-refresh: ON", self._cc_toggle_auto_refresh, color=TEAL)
-        self._cc_btn_auto.pack(side="right", padx=(6, 0))
-        _btn(sel, "↻ Refresh list", self._cc_refresh_device_list, color=PURPLE).pack(side="right")
+        # NOTE (v21): the old "Auto-refresh: ON/OFF" toggle is gone. Live
+        # updates to the device list are policy, not a preference -- the
+        # Command Centre is a shared, centralized control surface, so it
+        # should never be showing stale data just because someone on one
+        # machine happened to click a toggle off. "Refresh list" stays, for
+        # the rare case of forcing an out-of-band re-sync, but it no longer
+        # blocks the UI while it runs (see _cc_refresh_device_list).
+        self._cc_btn_refresh = _btn(sel, "↻ Refresh list", self._cc_refresh_device_list, color=PURPLE)
+        self._cc_btn_refresh.pack(side="right")
+        self._cc_lbl_live = _lbl(sel, "● LIVE", color=GREEN, font=FS)
+        self._cc_lbl_live.pack(side="right", padx=(0, 12))
 
         # ── Command buttons, grouped into two rows so all 8 stay visible
         # regardless of window width -- a single side="left" row (the
@@ -1186,8 +1197,34 @@ class App(tk.Tk):
             lambda e: self._cc_list_canvas.configure(scrollregion=self._cc_list_canvas.bbox("all"))
         )
 
+        # ── Command log ──────────────────────────────────────────────
+        # This is the answer to "what actually happened when I sent that
+        # command" -- every status transition any device reports back
+        # (pending -> in_progress -> completed/failed) lands here with its
+        # result_msg, not just a colored dot. Centralized on purpose: this
+        # is the same feed a future notification channel (e.g. WhatsApp)
+        # would subscribe to, so it's kept as one place, not duplicated
+        # per-row.
+        log_wrap = _frame(p); log_wrap.pack(fill="both", expand=False, padx=20, pady=(0, 18))
+        _lbl(log_wrap, "Command Log — response / result for every command sent", color=FG2, font=FS)\
+            .pack(anchor="w", padx=14, pady=(10, 2))
+        log_inner = tk.Frame(log_wrap, bg=BG3); log_inner.pack(fill="x", padx=14, pady=(0, 10))
+        self._cc_log_text = tk.Text(
+            log_inner, height=7, bg=BG3, fg=FG, insertbackground=FG,
+            relief="flat", font=FL, wrap="none", state="disabled",
+        )
+        self._cc_log_text.pack(side="left", fill="both", expand=True)
+        log_vsb = ttk.Scrollbar(log_inner, orient="vertical", command=self._cc_log_text.yview)
+        log_vsb.pack(side="right", fill="y")
+        self._cc_log_text.configure(yscrollcommand=log_vsb.set)
+        self._cc_log_text.tag_configure("ok", foreground=GREEN)
+        self._cc_log_text.tag_configure("bad", foreground=RED)
+        self._cc_log_text.tag_configure("mid", foreground=YELLOW)
+        self._cc_log_text.tag_configure("dim", foreground=FG2)
+
         self._cc_refresh_device_list()
         self._cc_poll_freshness()
+        self._cc_blink_tick()  # kicks off the ambient heartbeat animation loop (self-sustaining via self.after)
 
     def _cc_select_all(self):
         for v in self._cc_vars.values():
@@ -1198,20 +1235,55 @@ class App(tk.Tk):
             v.set(0)
 
     def _cc_refresh_device_list(self):
-        """Rebuild the checkbox rows from /System_Telemetry (see
-        command_center.telemetry_snapshot()) -- every device that has
-        ever booted its initiator shows up here immediately, regardless
+        """Kick off a background fetch of /System_Telemetry and return
+        immediately -- the actual widget rebuild happens later, on the Tk
+        main thread, in _cc_apply_device_list().
+
+        BUGFIX (v21): this used to call command_center.telemetry_snapshot()
+        -- a synchronous network round-trip to Firebase -- directly on the
+        button-click handler, i.e. on the Tk main thread. Tkinter has
+        exactly one thread pumping its event loop, so for however long that
+        request took, the ENTIRE GUI froze (window wouldn't repaint, other
+        buttons wouldn't respond) -- exactly the "it hangs, then revives,
+        then shows the updated list" behavior. Moving the read to a daemon
+        thread and marshalling the result back with self.after(0, ...)
+        keeps the UI responsive the whole time."""
+        if self._cc_refresh_inflight:
+            log.debug("[GUI:CommandCentre] refresh already in flight — ignoring duplicate request")
+            return
+        self._cc_refresh_inflight = True
+        if hasattr(self, "_cc_btn_refresh"):
+            self._cc_btn_refresh.config(state="disabled", text="↻ Refreshing…")
+        log.debug("[GUI:CommandCentre] refreshing device list (background)")
+
+        def _worker():
+            try:
+                telemetry = command_center.telemetry_snapshot()
+            except Exception as e:
+                log.error(f"[GUI:CommandCentre] telemetry fetch failed: {e}", exc_info=True)
+                telemetry = {}
+            self.after(0, self._cc_apply_device_list, telemetry)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _cc_apply_device_list(self, telemetry):
+        """Runs on the Tk main thread. Rebuilds the checkbox rows from a
+        telemetry snapshot already fetched off-thread -- every device that
+        has ever booted its initiator shows up here immediately, regardless
         of whether Layer 2 (GUI) or Layer 3 (core sync) are up on it."""
-        log.debug("[GUI:CommandCentre] refreshing device list")
+        if hasattr(self, "_cc_btn_refresh"):
+            self._cc_btn_refresh.config(state="normal", text="↻ Refresh list")
+        self._cc_refresh_inflight = False
         for child in self._cc_list_inner.winfo_children():
             child.destroy()
         self._cc_vars.clear()
         self._cc_layer_dots.clear()
+        self._cc_dot_true_color.clear()
         self._cc_time_lbls.clear()
         self._cc_status_lbls.clear()
         self._cc_telemetry_cache.clear()
 
-        telemetry = command_center.telemetry_snapshot()
+        telemetry = telemetry or {}
         devices = sorted(telemetry.keys())
         my_name = core.get_device_name()
 
@@ -1309,6 +1381,15 @@ class App(tk.Tk):
         l2_color = self._cc_layer_color(data.get("layer2_gui_running"), stale)
         l3_color = self._cc_layer_color(data.get("layer3_core_sync_running"), stale)
 
+        # Record the "true" color for the ambient blink loop (_cc_blink_tick)
+        # to animate towards/away from -- this dict is the single source of
+        # truth for what color each dot SHOULD be; the blink loop only ever
+        # decides how bright to draw it right now.
+        self._cc_dot_true_color.setdefault(device, {})
+        self._cc_dot_true_color[device]["l1"] = l1_color
+        self._cc_dot_true_color[device]["l2"] = l2_color
+        self._cc_dot_true_color[device]["l3"] = l3_color
+
         try:
             dots["l1"][0].itemconfig(dots["l1"][1], fill=l1_color)
             dots["l2"][0].itemconfig(dots["l2"][1], fill=l2_color)
@@ -1323,38 +1404,57 @@ class App(tk.Tk):
             except Exception:
                 pass
 
-    def _cc_pulse(self, device):
-        """Brief heartbeat blink on all three layer dots -- dim then
-        restore to whatever _cc_apply_telemetry says each should
-        actually be, so the pulse never leaves a dot in the wrong color
-        if state changed mid-animation. Green dots get a green
-        heartbeat, red (registered-but-inactive/stale) dots get a red
-        heartbeat, grey/unknown dots still blink for visual consistency
-        but there's nothing really "beating" about an unknown state."""
-        dots = self._cc_layer_dots.get(device)
-        if not dots:
-            return
-        jobs = self._cc_pulse_jobs.setdefault(device, {})
-        for key in ("l1", "l2", "l3"):
-            cv, item = dots[key]
-            old_job = jobs.get(key)
-            if old_job:
-                try:
-                    self.after_cancel(old_job)
-                except Exception:
-                    pass
+    # BUGFIX (v21): the old _cc_pulse() only ever fired reactively, inside
+    # _cc_on_telemetry_event -- i.e. once per real heartbeat write from a
+    # device (HEARTBEAT_INTERVAL_SECONDS in initiator.py, tens of seconds
+    # apart). That's why the dots looked steady/static almost all the time
+    # with an easy-to-miss 200ms flicker every so often: the animation was
+    # accidentally wired to actual network traffic instead of being its
+    # own thing. A status light's blink is decorative -- it should read as
+    # "alive and being watched", not literally fire one blink per Firebase
+    # write. _cc_blink_tick() below is a single self-rescheduling loop,
+    # completely decoupled from Firebase: it only ever reads the *last
+    # known* color for each dot (self._cc_dot_true_color, refreshed by
+    # _cc_apply_telemetry whenever real data does arrive) and alternates
+    # between full brightness and a dimmed shade of that same color, at a
+    # fixed local cadence -- like a heartbeat monitor, not like a
+    # network-activity light.
+    _CC_BLINK_INTERVAL_MS = 650
+    _CC_BLINK_DIM_MIX = 0.28  # 0 = fully dim (BG2), 1 = full true color
 
-            def _dim(cv=cv, item=item):
-                try:
-                    cv.itemconfig(item, fill=BORDER)
-                except Exception:
-                    pass
+    def _cc_blend(self, hex_color, mix):
+        """Blend hex_color towards BG2 by `mix` (1.0 = hex_color as-is)."""
+        try:
+            r1, g1, b1 = int(hex_color[1:3], 16), int(hex_color[3:5], 16), int(hex_color[5:7], 16)
+            r2, g2, b2 = int(BG2[1:3], 16), int(BG2[3:5], 16), int(BG2[5:7], 16)
+            r = round(r1 * mix + r2 * (1 - mix))
+            g = round(g1 * mix + g2 * (1 - mix))
+            b = round(b1 * mix + b2 * (1 - mix))
+            return f"#{r:02x}{g:02x}{b:02x}"
+        except Exception:
+            return hex_color
 
-            def _restore(key=key):
-                self._cc_apply_telemetry(device, self._cc_telemetry_cache.get(device, {}))
-
-            self.after(120, _dim)
-            jobs[key] = self.after(320, _restore)
+    def _cc_blink_tick(self):
+        """One frame of the ambient heartbeat animation, then reschedules
+        itself. Only does work while the Command Centre tab is visible, so
+        it costs nothing (not even a no-op after() call worth mentioning)
+        while the user is on another tab -- and it's pure local widget
+        recoloring, zero Firebase reads, zero effect on Layer 3 throughput."""
+        self._cc_blink_on = not self._cc_blink_on
+        if self._cc_tab_visible():
+            mix = 1.0 if self._cc_blink_on else self._CC_BLINK_DIM_MIX
+            for device, dots in self._cc_layer_dots.items():
+                true_colors = self._cc_dot_true_color.get(device, {})
+                for key in ("l1", "l2", "l3"):
+                    color = true_colors.get(key)
+                    if not color:
+                        continue
+                    cv, item = dots[key]
+                    try:
+                        cv.itemconfig(item, fill=self._cc_blend(color, mix))
+                    except Exception:
+                        pass  # widget may have been destroyed by a concurrent refresh
+        self._cc_blink_job = self.after(self._CC_BLINK_INTERVAL_MS, self._cc_blink_tick)
 
     def _cc_poll_freshness(self):
         """Re-evaluates staleness on a timer, not just on Firebase
@@ -1368,15 +1468,6 @@ class App(tk.Tk):
             for device, data in list(self._cc_telemetry_cache.items()):
                 self._cc_apply_telemetry(device, data)
         self._cc_freshness_job = self.after(5000, self._cc_poll_freshness)
-
-    def _cc_toggle_auto_refresh(self):
-        new_val = not self._cc_auto_refresh_var.get()
-        self._cc_auto_refresh_var.set(new_val)
-        if new_val:
-            self._cc_btn_auto.config(text="⟳ Auto-refresh: ON", bg=TEAL, activebackground=TEAL)
-        else:
-            self._cc_btn_auto.config(text="⟳ Auto-refresh: OFF", bg=FG2, activebackground=FG2)
-        log.debug(f"[GUI:CommandCentre] auto-refresh set to {new_val}")
 
     def _cc_tab_visible(self):
         try:
@@ -1421,14 +1512,14 @@ class App(tk.Tk):
                 log.error(f"[GUI:CommandCentre] telemetry listen failed for {device}: {e}", exc_info=True)
             try:
                 h2 = db.reference(f"/System_Commands/{device}/current_task").listen(
-                    lambda event, d=device: self.after(0, self._cc_on_status_event, d, event)
+                    lambda event, d=device: self.after(0, self._cc_on_status_event, d, event, "scl")
                 )
                 self._cc_listener_handles.append(h2)
             except Exception as e:
                 log.error(f"[GUI:CommandCentre] scl status listen failed for {device}: {e}", exc_info=True)
             try:
                 h3 = db.reference(f"/System_Commands/{device}/gui_control").listen(
-                    lambda event, d=device: self.after(0, self._cc_on_status_event, d, event)
+                    lambda event, d=device: self.after(0, self._cc_on_status_event, d, event, "icl")
                 )
                 self._cc_listener_handles.append(h3)
             except Exception as e:
@@ -1469,7 +1560,6 @@ class App(tk.Tk):
             return
         self._cc_telemetry_cache[device] = data
         self._cc_apply_telemetry(device, data)
-        self._cc_pulse(device)
 
     def _cc_on_telemetry_root_event(self, event):
         """Auto-refresh trigger: rebuilds the row list ONLY when the set
@@ -1481,8 +1571,6 @@ class App(tk.Tk):
         that device's own path), so 'device already in our table and
         event.data is not None' is the normal-heartbeat case to ignore;
         anything else is a structural change worth refreshing for."""
-        if not self._cc_auto_refresh_var.get():
-            return
         path = (event.path or "/").strip("/")
         segments = [s for s in path.split("/") if s]
         if len(segments) != 1:
@@ -1492,18 +1580,60 @@ class App(tk.Tk):
             log.info(f"[GUI:CommandCentre] device set changed ({device}) — auto-refreshing list")
             self._cc_refresh_device_list()
 
-    def _cc_on_status_event(self, device, event):
+    def _cc_on_status_event(self, device, event, level="?"):
+        """Fires on every write to a device's current_task/gui_control node
+        -- i.e. every step of a command's life (pending -> in_progress ->
+        completed/failed). Previously this only ever colored a one-word
+        status label and threw away result_msg entirely, so the actual
+        answer from the remote side (what succeeded, what failed and why)
+        was invisible anywhere in the GUI. Now: the status label still
+        gives the at-a-glance color, and the full message goes into the
+        Command Log panel, which is the centralized place every command's
+        outcome is meant to land -- see _tab_command_centre docstring."""
         if device not in self._cc_status_lbls:
             return
         data = event.data if isinstance(event.data, dict) else None
         if not data:
             return
         status = data.get("status", "—")
+        action = data.get("action", "—")
+        msg = data.get("result_msg", "")
         color = {"pending": YELLOW, "in_progress": ACCENT, "completed": GREEN, "failed": RED}.get(status, FG2)
         try:
             self._cc_status_lbls[device].config(text=status, fg=color)
         except Exception as e:
             log.error(f"[GUI:CommandCentre] status label update failed for {device}: {e}", exc_info=True)
+
+        # Only log terminal states (completed/failed) plus in_progress, to
+        # avoid spamming one line per keystroke-equivalent "pending" write;
+        # pending is implied by the moment a command is sent (_cc_send
+        # already logs "Command '...' sent to N server(s)" in Activity).
+        if status in ("completed", "failed", "in_progress"):
+            self._cc_log_append(device, action, status, msg, level)
+
+    def _cc_log_append(self, device, action, status, msg, level="?"):
+        """Append one line to the Command Log text panel. Kept as plain
+        appended lines (not a rebuild) so it stays cheap regardless of how
+        many devices are reporting in, and capped so it can't grow
+        unbounded over a long-running session."""
+        ts = datetime.datetime.now().strftime("%H:%M:%S")
+        label = ACTIONS.get(action, {}).get("label", action)
+        tag = {"completed": "ok", "failed": "bad", "in_progress": "mid"}.get(status, "dim")
+        line = f"[{ts}] {device:<22} {level:<3} {label:<20} -> {status:<11} {msg}\n"
+        self._cc_log_entries.append({"ts": ts, "device": device, "action": action, "status": status, "msg": msg})
+        self._cc_log_entries = self._cc_log_entries[-500:]
+        try:
+            self._cc_log_text.config(state="normal")
+            self._cc_log_text.insert("end", line, tag)
+            # Cap visible lines too, and auto-scroll to the newest entry --
+            # this panel is meant to be glanced at live, not scrolled back
+            # through by default.
+            if int(self._cc_log_text.index("end-1c").split(".")[0]) > 500:
+                self._cc_log_text.delete("1.0", "2.0")
+            self._cc_log_text.see("end")
+            self._cc_log_text.config(state="disabled")
+        except Exception as e:
+            log.error(f"[GUI:CommandCentre] command log append failed: {e}", exc_info=True)
 
     def _cc_send(self, action):
         selected = [d for d, v in self._cc_vars.items() if v.get() == 1]
@@ -1542,6 +1672,12 @@ class App(tk.Tk):
                 )
             self._add_activity(f"Command '{meta['label']}' sent to {len(selected)} server(s)")
             log.info(f"[GUI:CommandCentre] '{action}' -> {results}")
+            for device, ok in results.items():
+                self._cc_log_append(
+                    device, action, "pending" if ok else "failed",
+                    "Command sent." if ok else "Firebase write failed.",
+                    level=meta["level"],
+                )
         except Exception as e:
             log.error(f"[GUI:CommandCentre] send_command failed: {e}", exc_info=True)
             messagebox.showerror("Command Centre", f"Failed to send command:\n{e}")

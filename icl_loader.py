@@ -47,7 +47,16 @@ def _process_instance_command(event, thread_manager):
     ref = db.reference(f"/System_Commands/{device_name}/gui_control")
 
     action = data.get("action")
-    args = data.get("args", {}) or {}
+    args = dict(data.get("args", {}) or {})
+    # BUGFIX (v21): handlers that need to know "which device am I" (e.g.
+    # start_server_instance falling back to a sane default the very first
+    # time Layer 3 is started on a device that has never run locally) used
+    # to have no way to get that without importing core/sync_engine, which
+    # icl_handlers/* are explicitly forbidden from doing. This listener
+    # already knows its own device_name (it's literally the path it's
+    # listening on), so it's injected into args here -- pure data, no new
+    # imports required on the handler side.
+    args.setdefault("_device_name", device_name)
 
     if action not in ACTIONS or ACTIONS[action]["level"] != "icl":
         log.warning(f"[ICL:Loader] unrecognized or wrong-level action '{action}' — ignoring")
