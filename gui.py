@@ -146,7 +146,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         log.section("GUI INIT  (v23)")
-        self.title("MPSAS v23 — Multi-Portable Server System & Architecture")
+        self.title("MPSAS v24 — Multi-Portable Server System & Architecture")
         self.configure(bg=BG)
         self.geometry("1200x820")
         self.minsize(960, 660)
@@ -264,7 +264,7 @@ class App(tk.Tk):
         h.pack(fill="x", padx=20)
         brand_col = tk.Frame(h, bg=BG); brand_col.pack(side="left")
         _lbl(brand_col, "⬡  MPSAS  ·  Multi-Portable Server System & Architecture", color=ACCENT, font=FT).pack(anchor="w")
-        _lbl(brand_col, "v23", color=FG2, font=FS).pack(anchor="w")
+        _lbl(brand_col, "v24", color=FG2, font=FS).pack(anchor="w")
 
         r = tk.Frame(h, bg=BG); r.pack(side="right")
         _lbl(r, "Device:", color=FG2, font=FS).pack(side="left", padx=(0, 4))
@@ -1051,6 +1051,21 @@ class App(tk.Tk):
 
     def _poll_status(self):
         self._lbl_time.config(text=datetime.datetime.now().strftime("%H:%M:%S"))
+        # v24: reconcile self._running (and the Start/Stop buttons) against
+        # the engine's actual state. Previously self._running was only ever
+        # set inside _start()/_stop()'s own click handlers, so a remote
+        # icl-triggered start/stop left the local buttons showing the old
+        # state indefinitely (only _update_tab_availability, below, reacted
+        # to it). This reuses the tick that already runs every 2s for
+        # _update_tab_availability -- no new thread, no new polling.
+        try:
+            engine_running = tm.thread_manager.is_running()
+        except Exception:
+            engine_running = False
+        if engine_running != self._running:
+            self._running = engine_running
+            self._btn_start.config(state="disabled" if engine_running else "normal")
+            self._btn_stop.config(state="normal" if engine_running else "disabled")
         if self._running:
             self._lbl_srv.config(text=f"● ONLINE  {self._srv_var.get()}", fg=GREEN)
             self._dash_refresh()
@@ -1103,14 +1118,15 @@ class App(tk.Tk):
             log.debug("[GUI:Start] already running — ignoring duplicate start")
             return
         try:
-            core.ensure_dirs()
-            core.register_server(name)
-            core.mark_online(name)
-            tm.thread_manager.start(name)
+            # v24: was ensure_dirs/register_server/mark_online/start inline
+            # here; now calls the one shared sequence on thread_manager so
+            # this button and a remote Command Centre "Layer 3 · Start" do
+            # byte-for-byte the same thing (see threads.py full_start()).
+            tm.thread_manager.full_start(name)
             self._running = True
             self._btn_start.config(state="disabled")
             self._btn_stop.config(state="normal")
-            log.info(f"[GUI:Start] server '{name}' started  [v23]")
+            log.info(f"[GUI:Start] server '{name}' started  [v24]")
             self._dash_refresh(); self._refresh_srv_list()
             self._add_activity(f"Server started: {name}")
         except Exception as e:
@@ -1121,8 +1137,9 @@ class App(tk.Tk):
         name = self._srv_var.get().strip()
         log.debug(f"[GUI:Stop] _stop() invoked, name={name!r}")
         try:
-            tm.thread_manager.stop()
-            core.mark_offline(name)
+            # v24: was stop()+mark_offline() inline here; now the shared
+            # full_stop() so this matches a remote shutdown byte-for-byte.
+            tm.thread_manager.full_stop()
             self._running = False
             self._btn_start.config(state="normal")
             self._btn_stop.config(state="disabled")
@@ -1231,6 +1248,13 @@ class App(tk.Tk):
         self._cc_last_cmd_status = {}  # device_name -> {"scl": last status seen, "icl": last status seen}
         self._cc_bridge_warned = False  # only log "bridge unavailable" once per outage, not every poll
         self._cc_freshness_job = None
+
+        # v24 -- checkbox-selection persistence + rebuild debounce (fixes
+        # "Layer 3 Start sent to the wrong device" bug). See
+        # _cc_apply_device_list() and _cc_apply_bridge_state() below.
+        self._cc_ever_seen_devices = set()   # device names ever shown, across all rebuilds this session
+        self._cc_pending_device_set = None   # devices_now seen on the most recent mismatch, awaiting confirmation
+        self._cc_pending_confirm_count = 0   # consecutive polls that agreed devices_now really changed
         self._cc_poll_job = None       # (v23) replaces _cc_listener_handles -- see _cc_bridge_poll_tick
         self._cc_blink_job = None      # single ambient heartbeat-blink ticker for all dots (see _cc_blink_tick)
         self._cc_blink_on = True       # current phase of the ambient blink (alternates every tick)
@@ -1396,6 +1420,13 @@ class App(tk.Tk):
         if hasattr(self, "_cc_btn_refresh"):
             self._cc_btn_refresh.config(state="normal", text="↻ Refresh list")
         self._cc_refresh_inflight = False
+
+        # v24: capture what's checked *before* wiping, so a rebuild (which
+        # used to reset every checkbox to unchecked -- the root cause of
+        # commands going to the wrong device) carries the selection
+        # forward instead of silently dropping it.
+        checked_before = {d for d, v in self._cc_vars.items() if v.get() == 1}
+
         for child in self._cc_list_inner.winfo_children():
             child.destroy()
         self._cc_vars.clear()
@@ -1418,7 +1449,15 @@ class App(tk.Tk):
             row = tk.Frame(self._cc_list_inner, bg=BG2)
             row.pack(fill="x", pady=1)
 
-            var = tk.IntVar(value=0)
+            # v24: restore this device's prior checked state if it had
+            # one; otherwise, if this is the very first time we've ever
+            # seen this device this session AND it's this machine, default
+            # it to checked -- self-targeting is the safe default instead
+            # of an unlabeled empty checklist.
+            first_seen = device not in self._cc_ever_seen_devices
+            self._cc_ever_seen_devices.add(device)
+            should_check = (device in checked_before) or (first_seen and device == my_name)
+            var = tk.IntVar(value=1 if should_check else 0)
             self._cc_vars[device] = var
             tk.Checkbutton(row, variable=var, bg=BG2, activebackground=BG2,
                            highlightthickness=0, bd=0, width=2).pack(side="left")
@@ -1688,12 +1727,37 @@ class App(tk.Tk):
         devices_now = set(state.keys())
         devices_known = set(self._cc_vars.keys())
         if devices_now != devices_known:
-            # Device added/removed since the list was last built -- full
-            # rebuild (this also reseeds every status baseline).
+            # v24: don't rebuild on the first sighting of a mismatch --
+            # killing/relaunching one device's process (e.g. a shutdown
+            # command) makes its telemetry blip in and out of Layer 1's
+            # snapshot for a tick or two, and every rebuild used to wipe
+            # every checkbox (see _cc_apply_device_list). Require the same
+            # new device set to show up on a second consecutive poll
+            # (~1.5s later, same tick this already runs on -- no new
+            # timer) before treating it as a real, confirmed change.
+            if devices_now == self._cc_pending_device_set:
+                self._cc_pending_confirm_count += 1
+            else:
+                self._cc_pending_device_set = devices_now
+                self._cc_pending_confirm_count = 1
+
+            if self._cc_pending_confirm_count < 2:
+                log.debug(f"[GUI:CommandCentre] device set mismatch seen once "
+                          f"({len(devices_known)} -> {len(devices_now)}) — awaiting confirmation")
+                return
+
             log.info(f"[GUI:CommandCentre] device set changed — auto-refreshing list "
                      f"({len(devices_known)} -> {len(devices_now)})")
             self._cc_apply_device_list(state)
+            self._cc_pending_device_set = None
+            self._cc_pending_confirm_count = 0
             return
+        else:
+            # Matches what we already have -- clear any stale pending
+            # mismatch so a future real change starts its confirmation
+            # count fresh instead of inheriting an old one.
+            self._cc_pending_device_set = None
+            self._cc_pending_confirm_count = 0
 
         for device, node in state.items():
             tel = node.get("telemetry") or {}

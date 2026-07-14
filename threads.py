@@ -68,6 +68,36 @@ class ServerThreadManager:
 
         log.info(f"Thread manager started for server: {server_name}")
 
+    def full_start(self, server_name: str):
+        """v24: the complete 'turn Layer 3 on' sequence — same four calls,
+        same order, the local GUI Start Server button always made:
+        ensure_dirs -> register_server -> mark_online -> start(). Exists
+        here (not in gui.py) so a remote icl command and the local button
+        both funnel through one implementation instead of two that can
+        silently drift apart -- this is the v23 Layer3-Start/telemetry-dot
+        gap fix. Only calls core.* facade functions the GUI already called
+        directly; does not touch sync_engine internals, and starts no new
+        thread of its own (runs on whichever thread the caller is already
+        on: Tk main thread locally, icl_loader's per-command thread
+        remotely)."""
+        log.debug(f"[ThreadManager:FullStart] full_start() called for server_name={server_name!r}")
+        core.ensure_dirs()
+        core.register_server(server_name)
+        core.mark_online(server_name)
+        self.start(server_name)
+
+    def full_stop(self):
+        """v24: mirror of full_start() -- stops the engine AND marks the
+        device offline (Online_Servers_Activated/{name}), same as the
+        local Stop button always did. Remote shutdown previously called
+        bare .stop(), leaving mark_offline() never called -- same class
+        of gap as the Start side."""
+        log.debug("[ThreadManager:FullStop] full_stop() called")
+        name = self.server_name
+        self.stop()
+        if name:
+            core.mark_offline(name)
+
     def stop(self):
         log.section("THREAD MANAGER STOP")
         self._stop.set()

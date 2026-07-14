@@ -11,17 +11,18 @@ def execute(args, thread_manager):
     try:
         was_running = thread_manager.is_running()
         # Reuse whatever server_name the engine was last configured with,
-        # unless the caller explicitly overrides it -- this instance was
-        # already registered/marked online by whatever originally started
-        # it, so we don't need (and deliberately don't call) core.* here.
+        # unless the caller explicitly overrides it. (v24: full_stop()/
+        # full_start() now handle mark_offline/mark_online internally via
+        # thread_manager -- this handler still never imports core.* or
+        # sync_engine directly itself, same boundary as before.)
         name = (args.get("server_name") if args else None) or thread_manager.server_name
         if not name:
             return {"status": "failed", "msg": "No server_name available to restart with."}
         if was_running:
             log.info("[ICL:RestartInstance] engine running — stopping then starting")
-            thread_manager.stop()
-        thread_manager.start(name)
-        log.info("[ICL:RestartInstance] engine (re)started")
+            thread_manager.full_stop()
+        thread_manager.full_start(name)
+        log.info("[ICL:RestartInstance] engine (re)started (full_stop/full_start — v24)")
         return {
             "status": "success",
             "msg": "Instance restarted." if was_running else "Instance started (was already stopped).",
