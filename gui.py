@@ -992,27 +992,59 @@ class App(tk.Tk):
         self._log_entries: list = []
 
     def _append_log_entry(self, level: str, msg: str):
-        self._log_entries.append((level, msg))
+        """Kept for backward compatibility (single-entry path). New code
+        should go through _append_log_entries() which batches the Tk
+        widget writes — see v25 Item 3."""
+        self._append_log_entries([{"level": level, "msg": msg}])
+
+    def _append_log_entries(self, entries: list):
+        """
+        v25 Item 3: batch the Text widget insert. Instead of one
+        Text.insert() per line, join everything that passes the current
+        filter into ONE insert() call per Tk tick (Tk's Text.insert
+        supports multiple text/tag pairs in a single call:
+        insert(index, text1, tags1, text2, tags2, ...)), and run the
+        line-count check / bulk trim once per batch instead of once
+        per line. The Activity-feed keyword scan still runs per-line
+        (it's a per-line logical decision, just not a per-line widget
+        write).
+        """
+        if not entries:
+            return
+
+        filt = self._log_filter.get()
+        insert_args = []  # flat: [text1, tags1, text2, tags2, ...]
+
+        for e in entries:
+            level, msg = e["level"], e["msg"]
+            self._log_entries.append((level, msg))
+
+            if filt == "ALL" or level == filt:
+                insert_args.append(msg + "\n")
+                insert_args.append(level)
+
+            if level in ("INFO", "WARNING", "ERROR"):
+                for kw in ("[Sync]", "[Watcher]", "[Journal]", "[Transfer]", "[Upload]", "[Download]",
+                           "[Apply]", "[Replay]", "[Janitor]"):
+                    if kw in msg:
+                        self._add_activity(msg.split("|")[-1].strip())
+                        break
+
+        # v25 Item 4: RAM buffer trim — UI responsiveness knob only, no
+        # relationship to server_debug.log completeness (that's guaranteed
+        # by the dispatcher thread in debug_logger.py regardless of this).
         if len(self._log_entries) > 5000:
             self._log_entries = self._log_entries[-4000:]
-        filt = self._log_filter.get()
-        if filt != "ALL" and level != filt:
-            return
-        self._log_txt.config(state="normal")
-        self._log_txt.insert("end", msg + "\n", level)
-        lines = int(self._log_txt.index("end-1c").split(".")[0])
-        if lines > 3200:
-            self._log_txt.delete("1.0", "800.0")
-        self._log_txt.config(state="disabled")
-        if self._autoscroll:
-            self._log_txt.see("end")
 
-        if level in ("INFO", "WARNING", "ERROR"):
-            for kw in ("[Sync]", "[Watcher]", "[Journal]", "[Transfer]", "[Upload]", "[Download]",
-                       "[Apply]", "[Replay]", "[Janitor]"):
-                if kw in msg:
-                    self._add_activity(msg.split("|")[-1].strip())
-                    break
+        if insert_args:
+            self._log_txt.config(state="normal")
+            self._log_txt.insert("end", *insert_args)
+            lines = int(self._log_txt.index("end-1c").split(".")[0])
+            if lines > 3200:
+                self._log_txt.delete("1.0", "800.0")
+            self._log_txt.config(state="disabled")
+            if self._autoscroll:
+                self._log_txt.see("end")
 
     def _refilter_log(self):
         self._log_txt.config(state="normal")
@@ -1040,13 +1072,23 @@ class App(tk.Tk):
         log.debug(f"[GUI:OpenLogDir] opening {log.LOG_DIR}")
         _explorer(log.LOG_DIR)
 
+    # v25 Item 2: hard cap on how many queue items one Tk tick will drain.
+    # Tuned with headroom above the steady ~11,000 files/hr log volume;
+    # if more than this remains, it's picked up on the NEXT tick instead
+    # of extending the current one — nothing is lost, it just catches up
+    # over a few ticks instead of stalling the UI for the whole backlog.
+    _LOG_POLL_MAX_PER_TICK = 300
+
     def _poll_log(self):
+        batch = []
         try:
-            while True:
+            for _ in range(self._LOG_POLL_MAX_PER_TICK):
                 e = log.log_queue.get_nowait()
-                self._append_log_entry(e["level"], e["msg"])
+                batch.append(e)
         except Exception:
             pass
+        if batch:
+            self._append_log_entries(batch)
         self.after(150, self._poll_log)
 
     def _poll_status(self):
@@ -1879,7 +1921,15 @@ class App(tk.Tk):
                 log.debug("[GUI:Close] user cancelled exit while server running")
                 return
             self._stop()
-        log.info("[GUI:Close] application closing"); self.destroy()
+        log.info("[GUI:Close] application closing")
+        # v25: flush-on-shutdown (design doc §5.1) — block briefly so the
+        # dispatcher thread drains any remaining backlog to disk before the
+        # process exits. A normal close must never drop the tail of a burst.
+        try:
+            log.stop_dispatcher(timeout=5.0)
+        except Exception:
+            pass
+        self.destroy()
 
 
 def _explorer(path: Path):
