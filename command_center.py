@@ -13,6 +13,9 @@ happens inside icl_handlers/, dispatched by icl_loader.py -- this file
 only ever talks to Firebase).
 """
 
+import time
+import uuid
+
 from firebase_admin import db
 
 import debug_logger as log
@@ -69,6 +72,8 @@ def send_command(action: str, targets, my_device_name: str, args=None, issued_by
                 "action": action,
                 "args": payload_args,
                 "status": "pending",
+                "cmd_id": str(uuid.uuid4()),
+                "issued_at": time.time(),
             })
             results[device] = True
             log.info(f"[CommandCenter] sent '{action}' to '{device}'")

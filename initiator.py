@@ -19,6 +19,7 @@ os.chdir(str(_APP_DIR))
 
 import debug_logger as log
 from system_actions import ACTIONS
+import cc_bridge
 
 log.section("INITIATOR BOOT")
 log.info(f"[Initiator:Boot] app dir: {_APP_DIR}")
@@ -114,8 +115,125 @@ def initialize_database_nodes(device_name):
         log.error("[Initiator:DBNodes] initialize_database_nodes() failed", exc_info=True)
         raise
 
+# ── Command Centre state mirror (Layer 1 side of the IPC bridge) ───
+# (v23) See MPSAS_Command_Centre_Fix_Guide.md §3.1-3.4 / CHANGES_v23.md.
+#
+# Command Centre needs to show live telemetry + last-action state for
+# EVERY registered device. That used to mean main.py (Layer 2/3) opened
+# 3 Firebase listeners per monitored device -- up to 3N+1 of them --
+# all running as threads inside the SAME process as the sync_engine
+# worker threads actually moving files. More live threads sharing one
+# process's GIL means more handoffs, which steals CPU slices from the
+# workers actually hashing/queuing/transferring files.
+#
+# Layer 1 already has its own Firebase connection and already runs as
+# its own OS process (a separate GIL, entirely apart from main.py's),
+# so it's the natural home for this instead. Two listeners total (not
+# one per device -- §3.4): one on /System_Telemetry, one on
+# /System_Commands, each firing on ANY change anywhere below it;
+# event.path tells us which device changed so only that one entry of
+# _cc_state gets touched. gui.py reads this snapshot over a cheap local
+# socket (cc_bridge.py) instead of opening any Firebase listeners of
+# its own.
+_cc_state_lock = threading.Lock()
+_cc_state = {}   # device -> {"telemetry": {...}, "current_task": {...}, "gui_control": {...}}
+
+
+def _cc_state_get_snapshot():
+    with _cc_state_lock:
+        return {d: dict(v) for d, v in _cc_state.items()}
+
+
+def _cc_ensure_device(device):
+    if device not in _cc_state:
+        _cc_state[device] = {"telemetry": {}, "current_task": {}, "gui_control": {}}
+    return _cc_state[device]
+
+
+def _cc_on_telemetry_event(event):
+    """Root listener on /System_Telemetry. event.path is '/' on the
+    initial full-tree snapshot (event.data = {device: {...}, ...}), or
+    '/{device}' for a normal heartbeat write -- telemetry_loop() below
+    always does a full .set() per device, never a partial field write,
+    so a 1- or 0-segment path is the only shape this ever needs to
+    handle in practice."""
+    path = (event.path or "/").strip("/")
+    segments = [s for s in path.split("/") if s]
+    with _cc_state_lock:
+        if not segments:
+            data = event.data if isinstance(event.data, dict) else {}
+            for device, tel in data.items():
+                if isinstance(tel, dict):
+                    _cc_ensure_device(device)["telemetry"] = tel
+        elif len(segments) == 1:
+            device = segments[0]
+            if event.data is None:
+                _cc_state.pop(device, None)
+            else:
+                _cc_ensure_device(device)["telemetry"] = event.data if isinstance(event.data, dict) else {}
+
+
+def _cc_on_commands_event(event):
+    """Root listener on /System_Commands. Both current_task (scl) and
+    gui_control (icl) live under the same per-device node, so this one
+    listener covers what used to be 2 separate per-device listeners in
+    gui.py (h2 + h3)."""
+    path = (event.path or "/").strip("/")
+    segments = [s for s in path.split("/") if s]
+    with _cc_state_lock:
+        if not segments:
+            data = event.data if isinstance(event.data, dict) else {}
+            for device, node in data.items():
+                if not isinstance(node, dict):
+                    continue
+                slot = _cc_ensure_device(device)
+                if isinstance(node.get("current_task"), dict):
+                    slot["current_task"] = node["current_task"]
+                if isinstance(node.get("gui_control"), dict):
+                    slot["gui_control"] = node["gui_control"]
+        elif len(segments) >= 2 and segments[1] in ("current_task", "gui_control"):
+            device, leaf = segments[0], segments[1]
+            slot = _cc_ensure_device(device)
+            if len(segments) == 2:
+                slot[leaf] = event.data if isinstance(event.data, dict) else {}
+            else:
+                # a single field inside current_task/gui_control changed
+                # (e.g. just "status") -- merge it in instead of
+                # clobbering the rest of that node.
+                if not isinstance(slot.get(leaf), dict):
+                    slot[leaf] = {}
+                slot[leaf][segments[2]] = event.data
+        # else: a device's bare /System_Commands/{device} node, or a
+        # leaf name we don't recognize -- not a shape anything writes.
+
+
+def _cc_attach_state_listeners():
+    """Attach the 2 root listeners above, and start the local IPC
+    bridge server gui.py polls. Call once, at boot."""
+    db.reference("/System_Telemetry").listen(_cc_on_telemetry_event)
+    db.reference("/System_Commands").listen(_cc_on_commands_event)
+    log.info("[Initiator:CommandCentre] Command Centre state mirror attached "
+             "(/System_Telemetry + /System_Commands root listeners)")
+    threading.Thread(
+        target=cc_bridge.run_state_server,
+        args=(_cc_state_get_snapshot, log),
+        daemon=True,
+    ).start()
+
+
 # ── 2. The Command Listener ────────────────────────────────────────
 # ── 2. The Command Listener ────────────────────────────────────────
+
+# Idempotency (v23): see icl_loader.py's identical mechanism for the
+# full explanation. Firebase's SSE stream re-evaluates the whole
+# current_task node on every reconnect (normal behavior), so a command
+# left at status="pending" used to look brand-new on the next
+# reconnect and get re-run. Tracking the last cmd_id actually processed
+# per device turns a replay into a safe no-op.
+_last_processed_scl_id = {}
+_CMD_MAX_AGE_SECONDS = 60
+
+
 def process_command(event):
     # When anything changes, fetch the whole "current_task" object directly
     device_name = get_device_name()
@@ -136,6 +254,21 @@ def process_command(event):
     if status != "pending":
         log.debug(f"[Initiator:Command] task status='{status}' (not 'pending') — skipping")
         return
+
+    cmd_id = full_data.get("cmd_id")
+    issued_at = full_data.get("issued_at", 0)
+
+    if cmd_id and _last_processed_scl_id.get(device_name) == cmd_id:
+        log.debug(f"[Initiator:Command] cmd_id={cmd_id} already processed for {device_name} - reconnect replay, ignoring")
+        return
+
+    if issued_at and (time.time() - issued_at) > _CMD_MAX_AGE_SECONDS:
+        age = time.time() - issued_at
+        log.warning(f"[Initiator:Command] ignoring stale pending command ({cmd_id}), age={age:.0f}s")
+        db.reference(firebase_path).update({"status": "failed", "result_msg": "Stale command, ignored on reconnect."})
+        return
+
+    _last_processed_scl_id[device_name] = cmd_id
 
     # Reject anything that isn't a known process-level (scl) action --
     # this is the cross-check against system_actions.py that keeps an
@@ -311,6 +444,11 @@ if __name__ == "__main__":
     # Start the telemetry loop in the background
     threading.Thread(target=telemetry_loop, args=(my_device,), daemon=True).start()
     log.debug("[Initiator:Main] telemetry thread launched")
+
+    # Command Centre state mirror + local IPC bridge server (v23) --
+    # see the big comment above _cc_state_lock for why this lives here
+    # instead of inside main.py's process.
+    _cc_attach_state_listeners()
 
     # ── Auto-launch main.py on this, initiator's own first boot ────────
     # Reuses the exact same scl_handlers.execute() function a remote

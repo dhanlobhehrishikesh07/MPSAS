@@ -22,6 +22,7 @@ Attached from gui.py with a single line:
 """
 
 import threading
+import time
 from importlib import import_module
 
 import debug_logger as log
@@ -30,6 +31,9 @@ from firebase_admin import db
 from system_actions import ACTIONS
 
 _active_handle = None
+
+_last_processed_id = {}
+_CMD_MAX_AGE_SECONDS = 60
 
 
 def _process_instance_command(event, thread_manager):
@@ -45,6 +49,21 @@ def _process_instance_command(event, thread_manager):
 
     device_name = _active_handle["device_name"]
     ref = db.reference(f"/System_Commands/{device_name}/gui_control")
+
+    cmd_id = data.get("cmd_id")
+    issued_at = data.get("issued_at", 0)
+
+    if cmd_id and _last_processed_id.get(device_name) == cmd_id:
+        log.debug(f"[ICL:Loader] cmd_id={cmd_id} already processed for {device_name} - reconnect replay, ignoring")
+        return
+
+    if issued_at and (time.time() - issued_at) > _CMD_MAX_AGE_SECONDS:
+        age = time.time() - issued_at
+        log.warning(f"[ICL:Loader] ignoring stale pending command ({cmd_id}), age={age:.0f}s")
+        ref.update({"status": "failed", "result_msg": "Stale command, ignored on reconnect."})
+        return
+
+    _last_processed_id[device_name] = cmd_id
 
     action = data.get("action")
     args = dict(data.get("args", {}) or {})
