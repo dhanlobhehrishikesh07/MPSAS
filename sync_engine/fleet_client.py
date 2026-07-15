@@ -303,18 +303,16 @@ def try_lease(project: str, requested: int) -> int:
 
 
 def _sv_timestamp():
-    """firebase_admin's server-timestamp write sentinel ({'.sv': 'timestamp'}),
-    resolved to real epoch ms by the server the instant the write commits.
-    Imported lazily (guide's existing convention, Rule 5 — lazy-import
-    third-party SDKs inside functions, not at module top level)."""
-    # NOTE: firebase_admin's Python `db` module has never exposed a
-    # `ServerValue` class (unlike the Node.js/Java Admin SDKs) — see
-    # https://github.com/firebase/firebase-admin-python/issues/284.
-    # The Realtime Database REST API (which this SDK wraps) still
-    # recognises the raw `{".sv": "timestamp"}` sentinel dict as a
-    # server-timestamp placeholder, so we write that literal instead of
-    # trying to import a class that doesn't exist.
-    return {".sv": "timestamp"}
+    """RTDB server-timestamp write sentinel, resolved to real epoch ms by
+    the Firebase server the instant the write commits.
+
+    IMPORTANT: firebase_admin's Python db module has no ServerValue class
+    (that's a Node/Java Admin SDK convenience wrapper only — see
+    firebase/firebase-admin-python#284). The actual wire-level mechanism,
+    which every Admin SDK sends under the hood, is this raw sentinel dict
+    per the RTDB REST protocol. This is not a version-dependent shim; it
+    works on every firebase_admin release because it IS the protocol."""
+    return {'.sv': 'timestamp'}
 
 
 def apply_token_refill(project: str, elapsed_seconds: float,

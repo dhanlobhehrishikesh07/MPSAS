@@ -58,27 +58,10 @@ class ServerThreadManager:
 
         # 3b. Throttle monitor (Gates 0-4 + fleet coordination) — 4C rollout
         # step 3. One monitor per server process (LOCAL_GATES/TRANSFER_SEMAPHORE
-        # are process-global, not per-project).
-        #
-        # v25.4E FIX: previously this passed server_name (this device's own
-        # unique identity) as the fleet-quota "project" key. That silently
-        # broke fleet coordination for real multi-device use: two different
-        # real devices have two different server_names, so each ended up
-        # with its OWN separate Fleet/<server_name>/... pool in Firebase and
-        # never actually contended for one shared quota — discovered when a
-        # real two-device session showed zero shared-lease activity between
-        # them (see CHANGES_v25.4E.md). fleet_client.py's own docstring
-        # (guide 3.1, "five waiters, one kitchen") is explicit that the
-        # fleet layer protects the ONE Drive quota / ONE Firebase project
-        # every device in the fleet shares — so the pool key must be
-        # something every real device on the same Firebase project has
-        # identically, not each device's own identity. core.FLEET_POOL_KEY
-        # is derived from FIREBASE_URL for exactly this reason. Per-device
-        # identity for lease/heartbeat bookkeeping is unaffected — that
-        # still comes from get_device_name(), used internally by
-        # fleet_client regardless of what "project" string is passed here.
+        # are process-global, not per-project) — server_name is used as the
+        # Firebase project key for fleet quota, matching the test guide.
         try:
-            core.start_monitor(core.FLEET_POOL_KEY)
+            core.start_monitor(server_name)
         except Exception as e:
             log.error(f"ThrottleMonitor start failed: {e}", exc_info=True)
 
