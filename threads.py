@@ -56,6 +56,15 @@ class ServerThreadManager:
         t_janitor.start()
         self._threads.append(t_janitor)
 
+        # 3b. Throttle monitor (Gates 0-4 + fleet coordination) — 4C rollout
+        # step 3. One monitor per server process (LOCAL_GATES/TRANSFER_SEMAPHORE
+        # are process-global, not per-project) — server_name is used as the
+        # Firebase project key for fleet quota, matching the test guide.
+        try:
+            core.start_monitor(server_name)
+        except Exception as e:
+            log.error(f"ThrottleMonitor start failed: {e}", exc_info=True)
+
         # 4. Project discovery thread
         # (handles projects created AFTER server start via Firebase stream)
         t_proj = threading.Thread(
@@ -102,6 +111,7 @@ class ServerThreadManager:
         log.section("THREAD MANAGER STOP")
         self._stop.set()
         self._watcher_stop.set()
+        core.stop_monitor()
         core.stop_all_streams()
         core.stop_project_watchers()
         for t in self._threads:
