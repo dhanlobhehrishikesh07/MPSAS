@@ -32,6 +32,17 @@ from .state import (
     LIVE_STATE, PROJECT_SYNC_STATE, PROJECT_SYNC_LOCK,
     set_gui_root, set_gui_callback,
     LOCAL_GATES, initialize_local_gates,
+    resize_transfer_semaphore, report_chunk_result,
+    record_file_completed, get_recent_completions,
+)
+# MultiGate Section 4A (Integration & Safety Net) — additive only.
+# throttle_monitor's start_monitor()/stop_monitor() are NOT called
+# anywhere by default in this release — see throttle_monitor.py's module
+# docstring "inert by default" section.
+from .throttle_monitor import (
+    start_monitor, stop_monitor, get_gate4_limit,
+    check_throughput_floor, check_mbps_floor,
+    MONITOR_TICK_INTERVAL, BASELINE_FILES_PER_HOUR,
 )
 # MultiGate Section 2 (Per-Device Gates & Calibration) — additive only.
 # run_startup_calibration is not called anywhere by default; see state.py's
@@ -88,6 +99,11 @@ __all__ = [
     "LIVE_STATE", "PROJECT_SYNC_STATE", "PROJECT_SYNC_LOCK",
     "set_gui_root", "set_gui_callback",
     "LOCAL_GATES", "initialize_local_gates", "run_startup_calibration",
+    "resize_transfer_semaphore", "report_chunk_result",
+    "record_file_completed", "get_recent_completions",
+    "start_monitor", "stop_monitor", "get_gate4_limit",
+    "check_throughput_floor", "check_mbps_floor",
+    "MONITOR_TICK_INTERVAL", "BASELINE_FILES_PER_HOUR",
     "init_firebase", "firebase_status", "get_device_name",
     "_fb_ref", "_fb_set", "_fb_update", "_fb_push", "_fb_delete", "_fb_get",
     "_fb_transaction", "_fb_server_now_ms",

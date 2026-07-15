@@ -14,13 +14,17 @@ import uuid
 import shutil
 import hashlib
 import threading
+import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import debug_logger as log
 from .config import CHUNK_SIZE
 from .utils import _now_ts, _sha256
-from .state import LIVE_STATE, TRANSFER_SEMAPHORE, _unmark_sender_uploading
+from .state import (
+    LIVE_STATE, TRANSFER_SEMAPHORE, _unmark_sender_uploading,
+    report_chunk_result, record_file_completed,
+)
 from .firebase_client import _fb_ref, get_device_name
 from .drive_client import get_drive_service, drive_upload_chunk
 from .inventory import (
@@ -115,6 +119,11 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
             if not worker_service:
                 log.warning(f"[Upload:Chunk-{idx}] No Drive service available — skipping chunk.")
                 return idx, None
+            # [MultiGate Section 4A.2] one-directional reporting call into
+            # the bandwidth gate's window — see throttle_monitor.py module
+            # docstring, JUDGMENT CALL 2, for why uploads report into
+            # "bandwidth" specifically. No-op until a monitor is running.
+            t_chunk_start = time.monotonic()
             try:
                 with open(local_path, "rb") as f_chunk:
                     f_chunk.seek(idx * CHUNK_SIZE)
@@ -122,15 +131,20 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                 c_hash = hashlib.sha256(chunk_data).hexdigest()
                 log.debug(f"[Upload:Chunk-{idx}] Read {len(chunk_data)}B, hash={c_hash[:12]}..., uploading")
                 g_id   = drive_upload_chunk(worker_service, chunk_data, f"{file_uuid}_{idx}")
+                latency_ms = (time.monotonic() - t_chunk_start) * 1000.0
                 if g_id:
                     log.debug(f"[Upload:Chunk-{idx}] Uploaded OK -> gdrive_id={g_id}")
+                    report_chunk_result("bandwidth", True, latency_ms)
                     return idx, {"gdrive_id": g_id, "status": "READY",
                                  "hash": c_hash, "uploaded_at": _now_ts()}
                 else:
                     log.warning(f"[Upload] Chunk {idx} permanently failed for "
                                 f"{local_path.name} — skipping chunk.")
+                    report_chunk_result("bandwidth", False, latency_ms)
                     return idx, None
             except Exception as e:
+                latency_ms = (time.monotonic() - t_chunk_start) * 1000.0
+                report_chunk_result("bandwidth", False, latency_ms)
                 log.error(f"[Upload:Chunk-{idx}] Exception: {e}", exc_info=True)
                 return idx, None
 
@@ -185,6 +199,11 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                 inv.setdefault("files", {})[file_uuid] = file_meta
                 save_local_inventory(project, inv)
                 log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
+                # [MultiGate Section 4A.3] feed the rolling throughput-floor
+                # tracker — inert cost (in-memory deque append) until a
+                # monitor thread is actually reading it.
+                record_file_completed(chunk_count=total_chunks,
+                                       byte_count=file_meta.get("size_bytes", 0))
             except Exception as e:
                 log.error(f"[Upload] Atomic push failed: {e}", exc_info=True)
     finally:

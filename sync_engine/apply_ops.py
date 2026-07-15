@@ -35,6 +35,7 @@ from .state import (
     _mark_receiver_path, _unmark_receiver_path, _adjust_velocity,
     get_or_create_ready_event, clear_ready_event,
     get_last_applied_gsid, get_or_create_folder_ready_event,
+    report_chunk_result, record_file_completed,
 )
 from .firebase_client import get_device_name
 from .drive_client import get_drive_service, drive_download_chunk
@@ -386,25 +387,37 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                           f"dispatching batch for {local_path.name}")
 
                 def download_worker(idx, g_id, c_hash):
+                    # [MultiGate Section 4A.2] report per-chunk latency into
+                    # the "disk_io" gate's window — see throttle_monitor.py
+                    # module docstring, JUDGMENT CALL 2, for why downloads
+                    # (network fetch + local disk write) report here rather
+                    # than "bandwidth". No-op until a monitor is running.
+                    t_chunk_start = time.monotonic()
                     dl_service = get_drive_service()
                     if not dl_service:
                         log.warning(f"[Download:Chunk-{idx}] No Drive service available")
+                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
                         return None
                     chunk_bytes = drive_download_chunk(dl_service, g_id)
                     if chunk_bytes is None:  
                         log.warning(f"[Download:Chunk-{idx}] Empty/failed download for gdrive_id={g_id}")
+                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
                         return None
                     actual_c_hash = hashlib.sha256(chunk_bytes).hexdigest()
                     if actual_c_hash != c_hash:
                         log.warning(f"[Download:Corrupt] Chunk {idx} hash mismatch — will retry.")
+                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
                         return None
                     try:
                         with open(local_path, "r+b") as f:
                             f.seek(idx * CHUNK_SIZE)
                             f.write(chunk_bytes)
+                        latency_ms = (time.monotonic() - t_chunk_start) * 1000.0
+                        report_chunk_result("disk_io", True, latency_ms)
                         log.debug(f"[Download:Chunk-{idx}] Written OK ({len(chunk_bytes)}B)")
                         return idx
                     except Exception as e:
+                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
                         log.error(f"[Download:WriteError] Chunk {idx}: {e}", exc_info=True)
                         return None
 
@@ -429,6 +442,13 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                 log.info(f"[Download:Success] {local_path.name}")
                 mark_transfer_server_done(project, file_uuid, get_device_name())
                 _adjust_velocity(True)
+                # [MultiGate Section 4A.3] feed the rolling throughput-floor
+                # tracker — inert cost until a monitor thread reads it.
+                try:
+                    byte_count = local_path.stat().st_size
+                except OSError:
+                    byte_count = 0
+                record_file_completed(chunk_count=total_chunks, byte_count=byte_count)
                 with _corruption_retry_lock:
                     _corruption_retry_counts.pop(file_uuid, None)
             else:

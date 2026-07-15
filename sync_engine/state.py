@@ -50,6 +50,7 @@ Owns:
     for observability ONLY when it's populated; current_wait_delay /
     TRANSFER_SEMAPHORE sizing are unaffected either way.
 """
+import collections
 import threading
 import time
 from pathlib import Path
@@ -69,6 +70,62 @@ current_wait_delay = 0.5
 velocity_lock  = threading.Lock()
 _current_lanes = DYNAMIC_MAX_LANES
 _lane_lock     = threading.Lock()
+
+
+def resize_transfer_semaphore(new_limit: int) -> int:
+    """[MultiGate Section 4A] Resizes TRANSFER_SEMAPHORE's effective permit
+    count to new_limit. This is the "wire Gate 4's derived value into the
+    real thread pool" half of guide 4A.2 — see throttle_monitor.py's
+    module docstring (JUDGMENT CALL 1) for why this function lives here
+    (state.py, the module that has always owned TRANSFER_SEMAPHORE/
+    _current_lanes/_lane_lock) rather than in transfer.py as the guide's
+    prose literally says.
+
+    threading.Semaphore has no native resize/set operation, only
+    acquire()/release(), so growing and shrinking are handled differently:
+
+      * Growing (new_limit > current): release() the difference immediately
+        — safe, non-blocking, and makes the new permits available to the
+        very next acquire() (sync_ops.py's `with TRANSFER_SEMAPHORE:`).
+      * Shrinking (new_limit < current): acquire() the difference to
+        permanently "absorb" that many permits out of circulation. This
+        can legitimately block until enough in-flight transfers release
+        their permits, so it's done on a short-lived daemon thread instead
+        of the monitor thread's own tick — a shrink must never stall
+        throttle_monitor's next tick (fleet lease/cooldown checks) while
+        waiting for a slow transfer to finish.
+
+    Never resizes to 0 or fewer permits — a fully-starved semaphore would
+    permanently stall every future upload/download, which is a worse
+    failure than the throughput floor this same section adds (4A.3) is
+    meant to catch. Callers wanting "as slow as possible" should pass 1,
+    not 0.
+    """
+    global _current_lanes
+    new_limit = max(1, int(new_limit))
+    with _lane_lock:
+        delta = new_limit - _current_lanes
+        if delta > 0:
+            for _ in range(delta):
+                TRANSFER_SEMAPHORE.release()
+            log.debug(f"[State] resize_transfer_semaphore: {_current_lanes} -> "
+                      f"{new_limit} (+{delta}, released immediately)")
+        elif delta < 0:
+            shrink_by = -delta
+            def _shrink(n):
+                for _ in range(n):
+                    TRANSFER_SEMAPHORE.acquire()
+                log.debug(f"[State] resize_transfer_semaphore: absorbed {n} "
+                          f"permit(s) in background (shrink to {new_limit} complete)")
+            threading.Thread(target=_shrink, args=(shrink_by,),
+                              name="LaneShrink", daemon=True).start()
+            log.debug(f"[State] resize_transfer_semaphore: {_current_lanes} -> "
+                      f"{new_limit} (-{shrink_by}, absorbing in background — "
+                      f"may lag until in-flight transfers release)")
+        else:
+            log.debug(f"[State] resize_transfer_semaphore: no change ({new_limit})")
+        _current_lanes = new_limit
+    return _current_lanes
 
 # ═══════════════════════════════════════════════════════════════════════════
 # MultiGate Section 2 — Per-Device Gates & Calibration
@@ -124,6 +181,85 @@ def initialize_local_gates(force: bool = False) -> dict:
         log.info(f"[State][MultiGate] initialize_local_gates: LOCAL_GATES "
                  f"populated with {list(LOCAL_GATES.keys())}")
         return LOCAL_GATES
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MultiGate Section 4A — per-chunk gate reporting & completion tracking
+# ═══════════════════════════════════════════════════════════════════════════
+# Both functions below are conceptually throttle_monitor.py's (L4) — see
+# that module's docstring for the guide references — but live here because
+# their callers (sync_ops.py, apply_ops.py) are L3 and the project's
+# layering rule is strictly upward-only. state.py already owns LOCAL_GATES,
+# so it already had everything report_chunk_result needs; the completion
+# deques are new but follow the same "shared mutable state lives in
+# state.py, guarded by a lock defined in state.py" convention as
+# everything else in this file (LIVE_STATE, LOCAL_GATES, TRANSFER_SEMAPHORE).
+# throttle_monitor.py re-exports both names for API discoverability.
+from .config import GATE_NAMES as _GATE_NAMES
+
+
+def report_chunk_result(gate_name: str, ok: bool, latency_ms: float) -> None:
+    """One-directional reporting call FROM sync_ops.py/apply_ops.py INTO
+    the relevant local gate's window (guide 4A.2). Deliberately one-way —
+    this is not a cross-call between sync_ops and apply_ops (Golden Rule 3,
+    sync_engine_developer_guide.docx), it's a leaf write into gate.py's
+    own window (collections.deque).
+
+    No-op if LOCAL_GATES doesn't have this gate yet (calibration/monitor
+    not started) — matches gate.py's "nothing acts on evaluate() output
+    yet" default and keeps this call site safe to land in this release
+    without changing behavior until throttle_monitor.start_monitor() is
+    actually running.
+    """
+    if gate_name not in _GATE_NAMES:
+        log.warning(f"[State] report_chunk_result: '{gate_name}' is not one "
+                    f"of config.GATE_NAMES — check for a typo at the call "
+                    f"site before this report is silently dropped.")
+        return
+    gate = LOCAL_GATES.get(gate_name)
+    if gate is None:
+        return
+    gate.record_sample(ok, latency_ms)
+
+
+_completion_lock             = threading.Lock()
+_file_completions            = collections.deque()   # (monotonic_ts, chunk_count)
+_bytes_completions           = collections.deque()   # (monotonic_ts, byte_count) — large-payload MB/s
+_COMPLETION_HISTORY_SECONDS  = 3600   # prune anything older than any tick window needs
+
+
+def record_file_completed(chunk_count: int = 1, byte_count: int = 0) -> None:
+    """Inert hook, called once per successfully-completed file transfer
+    (guide 4A.3's rolling files/hour needs a source of truth for
+    "completed" — this is it). No-op cost when the monitor isn't running:
+    just appends to an in-memory deque, pruned lazily on read.
+    """
+    now = time.monotonic()
+    with _completion_lock:
+        _file_completions.append((now, max(1, int(chunk_count))))
+        if byte_count:
+            _bytes_completions.append((now, int(byte_count)))
+        cutoff = now - _COMPLETION_HISTORY_SECONDS
+        while _file_completions and _file_completions[0][0] < cutoff:
+            _file_completions.popleft()
+        while _bytes_completions and _bytes_completions[0][0] < cutoff:
+            _bytes_completions.popleft()
+
+
+def get_recent_completions(window_seconds: float):
+    """Returns (recent_chunk_counts: list[int], recent_byte_counts: list[int])
+    for completions recorded within the last window_seconds. Read-only
+    snapshot for throttle_monitor.py's rolling-stats computation — callers
+    outside state.py should not touch _file_completions/_bytes_completions
+    directly (same convention as LIVE_STATE/LOCAL_GATES: read via an
+    accessor, don't reach into the deque yourself).
+    """
+    now = time.monotonic()
+    cutoff = now - window_seconds
+    with _completion_lock:
+        recent_files = [c for ts, c in _file_completions if ts >= cutoff]
+        recent_bytes = [b for ts, b in _bytes_completions if ts >= cutoff]
+    return recent_files, recent_bytes
+
 
 LIVE_STATE = {
     "registered": [],
