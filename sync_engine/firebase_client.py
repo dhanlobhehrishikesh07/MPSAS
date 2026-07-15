@@ -263,12 +263,19 @@ def _fb_server_now_ms(probe_path: str = "_meta/server_time_probe"):
     back conservatively, do not assume a value).
     """
     try:
-        from firebase_admin import db as rtdb
+        import firebase_admin  # noqa: F401  (import-check only; see note below)
     except Exception as e:
         log.warning(f"[Firebase] _fb_server_now_ms: firebase_admin unavailable ({e})")
         return None
 
-    _fb_set(probe_path, {"ts": rtdb.ServerValue.TIMESTAMP})
+    # NOTE: firebase_admin's Python `db` module has never exposed a
+    # `ServerValue` class (unlike the Node.js/Java Admin SDKs) — see
+    # https://github.com/firebase/firebase-admin-python/issues/284.
+    # The Realtime Database REST API (which this SDK wraps) still
+    # recognises the raw `{".sv": "timestamp"}` sentinel dict as a
+    # server-timestamp placeholder, so we write that literal instead of
+    # a `rtdb.ServerValue.TIMESTAMP` attribute that doesn't exist.
+    _fb_set(probe_path, {"ts": {".sv": "timestamp"}})
     result = _fb_get(probe_path)
     if not isinstance(result, dict) or "ts" not in result or not isinstance(result["ts"], (int, float)):
         log.warning(f"[Firebase] _fb_server_now_ms: probe at {probe_path} did not "

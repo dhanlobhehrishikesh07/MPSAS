@@ -307,8 +307,14 @@ def _sv_timestamp():
     resolved to real epoch ms by the server the instant the write commits.
     Imported lazily (guide's existing convention, Rule 5 — lazy-import
     third-party SDKs inside functions, not at module top level)."""
-    from firebase_admin import db as rtdb
-    return rtdb.ServerValue.TIMESTAMP
+    # NOTE: firebase_admin's Python `db` module has never exposed a
+    # `ServerValue` class (unlike the Node.js/Java Admin SDKs) — see
+    # https://github.com/firebase/firebase-admin-python/issues/284.
+    # The Realtime Database REST API (which this SDK wraps) still
+    # recognises the raw `{".sv": "timestamp"}` sentinel dict as a
+    # server-timestamp placeholder, so we write that literal instead of
+    # trying to import a class that doesn't exist.
+    return {".sv": "timestamp"}
 
 
 def apply_token_refill(project: str, elapsed_seconds: float,
