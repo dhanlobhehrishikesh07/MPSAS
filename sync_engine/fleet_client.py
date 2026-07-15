@@ -501,9 +501,15 @@ def reclaim_stale_leases(project: str,
         if tokens > 0:
             reclaimed_devices.append(device)
             reclaimed_tokens += tokens
-            log.warning(f"[Fleet] Stale lease reclaimed: project={project} "
-                        f"device={device} tokens={tokens} "
-                        f"age={age_ms/1000:.0f}s (threshold={stale_after_seconds:.0f}s)")
+            # guide 4B.2 logging standard: "Stale lease reclaim (INFO)" —
+            # this is routine self-healing (a device dropped off cleanly or
+            # crashed and its tokens are being returned to the pool), not
+            # the system actively protecting itself against a live problem,
+            # so it belongs at INFO rather than WARNING. (Section 4B audit:
+            # this line was WARNING pre-4B; corrected to match the guide.)
+            log.info(f"[Fleet] Stale lease reclaimed: project={project} "
+                     f"device={device} tokens={tokens} "
+                     f"age={age_ms/1000:.0f}s (threshold={stale_after_seconds:.0f}s)")
 
     return reclaimed_devices, reclaimed_tokens
 
