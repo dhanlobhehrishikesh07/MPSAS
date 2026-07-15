@@ -41,6 +41,14 @@ Owns:
     threading.Event registry, same pattern as _transfer_ready_events.
     Lets a sharded file-CREATE worker wait for its parent CREATE_FOLDER
     to land (possibly on a different shard) instead of racing it.
+  • LOCAL_GATES — [MultiGate Section 2] the calibrated admission/bandwidth/
+    disk_io Gate objects (sync_engine.gate.Gate), built once by
+    calibration.run_startup_calibration() via initialize_local_gates()
+    below. Empty until something calls initialize_local_gates() — nothing
+    does by default in this release (Section 4's throttle_monitor.py owns
+    that call). _adjust_velocity() reports into LOCAL_GATES["admission"]
+    for observability ONLY when it's populated; current_wait_delay /
+    TRANSFER_SEMAPHORE sizing are unaffected either way.
 """
 import threading
 import time
@@ -49,6 +57,7 @@ from pathlib import Path
 import debug_logger as log
 from .config import DYNAMIC_MAX_LANES
 from .utils import _get_system_headroom
+from .gate import Gate
 
 TRANSFER_SEMAPHORE = threading.Semaphore(DYNAMIC_MAX_LANES)
 log.info(f"[State] TRANSFER_SEMAPHORE initialised with {DYNAMIC_MAX_LANES} permits")
@@ -60,6 +69,61 @@ current_wait_delay = 0.5
 velocity_lock  = threading.Lock()
 _current_lanes = DYNAMIC_MAX_LANES
 _lane_lock     = threading.Lock()
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MultiGate Section 2 — Per-Device Gates & Calibration
+# ═══════════════════════════════════════════════════════════════════════════
+# LOCAL_GATES holds the three calibrated local AIMD gates (admission,
+# bandwidth, disk_io) once initialize_local_gates() has been called. It is
+# deliberately empty by default: per guide 2.4, calibration is meant to run
+# "once per process start, before the monitor loop begins" — but the monitor
+# loop (throttle_monitor.py) doesn't exist until Section 4, and this file
+# must not perform real Drive network calls as a side effect of merely being
+# imported (nearly every module in the app transitively imports state.py).
+# Section 4's throttle_monitor.py is the intended caller of
+# initialize_local_gates(), at the point the real monitor loop starts.
+#
+# Until that call happens, LOCAL_GATES stays empty and _adjust_velocity()
+# below behaves exactly as it did before this section (verified via the
+# zero-behavior-change check in CHANGES_v25.2.md).
+LOCAL_GATES: dict = {}
+_local_gates_lock = threading.Lock()
+
+
+def initialize_local_gates(force: bool = False) -> dict:
+    """Runs the Section 2 startup calibration pass (calibration.py) and
+    populates LOCAL_GATES with real, device-calibrated Gate objects.
+
+    Idempotent by default (force=False): calling this more than once is a
+    no-op after the first successful call, since guide 2.4 says calibration
+    runs once per process start, and repeated real Drive round-trips on
+    every call site would be wasteful/surprising. Pass force=True to
+    recalibrate deliberately (e.g. after confirming Drive access came back
+    up following the "Bandwidth baseline unavailable" fallback warning).
+
+    Does NOT touch TRANSFER_SEMAPHORE or current_wait_delay — populating
+    LOCAL_GATES has no effect on live transfer concurrency by itself. That
+    wiring (Gate 4's derived value sizing the executor) is Section 4's job.
+    """
+    # Local import: keeps calibration.py's (and therefore drive_client.py's
+    # lazily-imported Google API libraries') import cost out of state.py's
+    # module-load path entirely, so `import sync_engine` stays cheap even
+    # when nobody ever calls this function.
+    from . import calibration
+
+    with _local_gates_lock:
+        if LOCAL_GATES and not force:
+            log.debug("[State][MultiGate] initialize_local_gates: already "
+                      "initialized, skipping (pass force=True to recalibrate)")
+            return LOCAL_GATES
+        log.info("[State][MultiGate] initialize_local_gates: running Section 2 "
+                 "startup calibration ...")
+        result = calibration.run_startup_calibration()
+        LOCAL_GATES.clear()
+        LOCAL_GATES.update(result["gates"])
+        log.info(f"[State][MultiGate] initialize_local_gates: LOCAL_GATES "
+                 f"populated with {list(LOCAL_GATES.keys())}")
+        return LOCAL_GATES
 
 LIVE_STATE = {
     "registered": [],
@@ -237,7 +301,9 @@ def _fire_gui_update():
 
 def _adjust_velocity(work_done: bool):
     global current_wait_delay
+    t0 = time.monotonic()
     headroom = _get_system_headroom()
+    sample_latency_ms = (time.monotonic() - t0) * 1000.0
     with velocity_lock:
         before = current_wait_delay
         if work_done and headroom > 0.4:
@@ -250,6 +316,27 @@ def _adjust_velocity(work_done: bool):
         else:
             log.debug(f"[State][Velocity] _adjust_velocity(work_done={work_done}, "
                       f"headroom={headroom:.2f}): delay unchanged at {current_wait_delay:.2f}s")
+
+    # ── MultiGate Section 2 (guide 2.1) ─────────────────────────────────────
+    # "Gate 0 (Admission) formalizes and extends _adjust_velocity's headroom
+    # check into a full AIMD gate." Observability-only extension: if
+    # LOCAL_GATES has been populated (initialize_local_gates() was called —
+    # not the default in this release), record this same headroom check as
+    # a sample into the admission gate's window so its evaluate() output is
+    # meaningful once Section 4 starts calling it. This branch NEVER changes
+    # current_wait_delay or TRANSFER_SEMAPHORE — it only feeds the gate's
+    # window for later use.
+    #
+    # "ok"/"latency_ms" interpretation for a CPU/RAM sensor gate isn't
+    # defined by the guide (record_sample's contract was written generically
+    # for all three local gates — guide 2.2). This uses the same <0.2
+    # threshold _adjust_velocity already treats as "bad" for ok, and the
+    # wall-clock cost of the headroom sample itself for latency_ms, as the
+    # closest analogous signal available here. Flagged for Section 4 review
+    # alongside the other interpretive choices in calibration.py.
+    admission_gate = LOCAL_GATES.get("admission")
+    if admission_gate is not None:
+        admission_gate.record_sample(ok=(headroom >= 0.2), latency_ms=sample_latency_ms)
 
 
 # ─── Live Firebase stream handles ─────────────────────────────────────────

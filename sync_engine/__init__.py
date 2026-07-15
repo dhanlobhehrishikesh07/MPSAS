@@ -19,15 +19,24 @@ one level up — keeps working unchanged.
 from .config import (
     APP_DIR, SERVER_DIR, FIREBASE_KEY, FIREBASE_URL, CLIENT_SECRETS,
     TOKEN_FILE, DRIVE_FOLDER_ID, CHUNK_SIZE, TRANSFER_TIMEOUT,
-    CPU_CORES, LOGICAL_CORES, DYNAMIC_MAX_LANES,
+    CPU_CORES, LOGICAL_CORES, DYNAMIC_MAX_LANES, GATE_NAMES,
 )
 from .utils import _now, _now_ts, _sha256, _get_system_headroom
+# MultiGate Section 1 (Design Principles & Gate Contract) — additive only.
+# Gate/GateSpec/GATE_TABLE are not consumed anywhere yet; DYNAMIC_MAX_LANES
+# above remains the live concurrency source until Section 4.
+from .gate import Gate, GateSpec, GATE_TABLE
 
 # ── L1 ───────────────────────────────────────────────────────────────────
 from .state import (
     LIVE_STATE, PROJECT_SYNC_STATE, PROJECT_SYNC_LOCK,
     set_gui_root, set_gui_callback,
+    LOCAL_GATES, initialize_local_gates,
 )
+# MultiGate Section 2 (Per-Device Gates & Calibration) — additive only.
+# run_startup_calibration is not called anywhere by default; see state.py's
+# initialize_local_gates() docstring.
+from .calibration import run_startup_calibration
 from .firebase_client import (
     init_firebase, firebase_status, get_device_name,
     _fb_ref, _fb_set, _fb_update, _fb_push, _fb_delete, _fb_get,
@@ -64,10 +73,12 @@ from .janitor import run_janitor
 __all__ = [
     "APP_DIR", "SERVER_DIR", "FIREBASE_KEY", "FIREBASE_URL", "CLIENT_SECRETS",
     "TOKEN_FILE", "DRIVE_FOLDER_ID", "CHUNK_SIZE", "TRANSFER_TIMEOUT",
-    "CPU_CORES", "LOGICAL_CORES", "DYNAMIC_MAX_LANES",
+    "CPU_CORES", "LOGICAL_CORES", "DYNAMIC_MAX_LANES", "GATE_NAMES",
+    "Gate", "GateSpec", "GATE_TABLE",
     "_now", "_now_ts", "_sha256", "_get_system_headroom",
     "LIVE_STATE", "PROJECT_SYNC_STATE", "PROJECT_SYNC_LOCK",
     "set_gui_root", "set_gui_callback",
+    "LOCAL_GATES", "initialize_local_gates", "run_startup_calibration",
     "init_firebase", "firebase_status", "get_device_name",
     "_fb_ref", "_fb_set", "_fb_update", "_fb_push", "_fb_delete", "_fb_get",
     "get_drive_service", "drive_upload_chunk", "drive_download_chunk", "drive_delete_file",

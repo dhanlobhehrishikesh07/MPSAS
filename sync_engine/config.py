@@ -42,6 +42,40 @@ LOGICAL_CORES = psutil.cpu_count() or 4
 
 DYNAMIC_MAX_LANES  = max(4, min(16, CPU_CORES * 2))
 
+# ── Section 1 — Dynamic Multi-Gate Throttling: vocabulary & hard rules ─────
+# Per MPSAS_Dynamic_MultiGate_Developer_Guide.docx, Section 1. This block
+# introduces ONLY the shared vocabulary/constants that Sections 2-4 will
+# build on. It changes NO runtime behavior: DYNAMIC_MAX_LANES above remains
+# the live value read by state.py's TRANSFER_SEMAPHORE until Section 4
+# wires throttle_monitor.get_gate4_limit() in as its replacement. Nothing
+# in this file (or the new sync_engine/gate.py module) is imported by any
+# other module yet.
+#
+# GATE_NAMES is the canonical, ordered vocabulary for the five-gate chain
+# (guide 1.4/1.5). Order matters: it is the evaluation order, cheapest/
+# most-authoritative checks first, concurrency always last and derived.
+#   0 admission    — CPU %, RAM % (soft AIMD, every monitor tick)
+#   1 bandwidth    — achieved MB/s, measured not rated (soft AIMD, every tick)
+#   2 disk_io      — achieved read/write MB/s + queue depth (soft AIMD, every tick)
+#   3 api_quota    — Drive/Firebase response headers, 429/503 (authoritative/hard, per API call)
+#   4 concurrency  — derived = min(gate0, gate1, gate2, gate3, fleet_lease) (every tick)
+GATE_NAMES = ("admission", "bandwidth", "disk_io", "api_quota", "concurrency")
+
+# Non-negotiable success criteria (guide, "success criteria" table). Recorded
+# here as the reference baseline for every later section's testing (guide
+# 4.4) — Section 1 does not enforce them in code; enforcing the throughput
+# floor specifically is Section 4.3's job.
+#   - Small-file burst throughput: sustain or beat 9,000-11,000 files/hour
+#     on the same hardware.
+#   - Success rate (no retry/warning): must not drop from current measured rate.
+#   - Accuracy (chunk hash verify pass): must not drop from current measured rate.
+#   - Huge single-payload throughput: must not drop from current measured MB/s.
+#   - Mixed device specs: no starving low-spec devices, no capping high-spec
+#     devices below their hardware capability.
+# CAUTION (guide 4.7): decrease is always the safe/fast direction, increase
+# is the cautious/slow direction — any future change inverting that
+# asymmetry is moving away from this design, not improving it.
+
 # ── ISSUE 1 FIX — Surgery 3 (optional, throughput) ──────────────────────────
 # Number of parallel Transfer-queue merge workers (stream_bridge.py). Sized
 # from CPU_CORES/DYNAMIC_MAX_LANES rather than a bare hardcoded constant, so
@@ -71,3 +105,5 @@ log.info(f"[Config] CPU_CORES(physical)={CPU_CORES}  LOGICAL_CORES={LOGICAL_CORE
          f"DYNAMIC_MAX_LANES={DYNAMIC_MAX_LANES}")
 log.info(f"[Config] RETRY_WAIT_SECONDS={RETRY_WAIT_SECONDS}  "
          f"TRANSFER_QUEUE_WORKERS={TRANSFER_QUEUE_WORKERS}  (Issue 1 fix)")
+log.info(f"[Config] GATE_NAMES={GATE_NAMES}  (MultiGate Section 1 — vocabulary only, "
+         f"DYNAMIC_MAX_LANES still authoritative until Section 4)")
