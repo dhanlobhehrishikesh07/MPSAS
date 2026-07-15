@@ -146,7 +146,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         log.section("GUI INIT  (v23)")
-        self.title("MPSAS v25.2 — Multi-Portable Server System & Architecture")
+        self.title("MPSAS v25.3 — Multi-Portable Server System & Architecture")
         self.configure(bg=BG)
         self.geometry("1200x820")
         self.minsize(960, 660)

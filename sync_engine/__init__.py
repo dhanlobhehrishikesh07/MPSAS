@@ -40,6 +40,15 @@ from .calibration import run_startup_calibration
 from .firebase_client import (
     init_firebase, firebase_status, get_device_name,
     _fb_ref, _fb_set, _fb_update, _fb_push, _fb_delete, _fb_get,
+    _fb_transaction, _fb_server_now_ms,
+)
+# MultiGate Section 3 (Fleet Coordination Layer) — additive only. Nothing
+# calls any of these automatically; Section 4's throttle_monitor.py is the
+# intended caller once it exists. See sync_engine/fleet_client.py.
+from .fleet_client import (
+    init_fleet_quota, try_lease, apply_token_refill,
+    write_global_cooldown, is_global_cooldown_active,
+    compute_resume_delay, write_heartbeat, reclaim_stale_leases,
 )
 from .drive_client import (
     get_drive_service, drive_upload_chunk, drive_download_chunk, drive_delete_file,
@@ -81,6 +90,10 @@ __all__ = [
     "LOCAL_GATES", "initialize_local_gates", "run_startup_calibration",
     "init_firebase", "firebase_status", "get_device_name",
     "_fb_ref", "_fb_set", "_fb_update", "_fb_push", "_fb_delete", "_fb_get",
+    "_fb_transaction", "_fb_server_now_ms",
+    "init_fleet_quota", "try_lease", "apply_token_refill",
+    "write_global_cooldown", "is_global_cooldown_active",
+    "compute_resume_delay", "write_heartbeat", "reclaim_stale_leases",
     "get_drive_service", "drive_upload_chunk", "drive_download_chunk", "drive_delete_file",
     "inventory_path", "local_inventory_path", "get_local_inventory",
     "save_local_inventory", "add_to_inventory", "remove_from_inventory",

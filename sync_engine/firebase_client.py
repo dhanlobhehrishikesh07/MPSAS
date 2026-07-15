@@ -231,6 +231,56 @@ def _fb_get(path: str):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+# MultiGate Section 3 — Fleet Coordination Layer support
+# ══════════════════════════════════════════════════════════════════════════════
+# Per Table 0 of MPSAS_Dynamic_MultiGate_Developer_Guide.docx, Section 3
+# "extends _fb_transaction" — in practice this means adding the one new
+# Firebase primitive the Fleet Coordination Layer needs that _fb_transaction
+# alone doesn't give it: a server-authoritative "what time is it right now"
+# reading. `_fb_transaction` already covers the atomic pool-decrement need
+# (fleet_client.try_lease uses it directly, unmodified). This is the other
+# half — guide 3.4's "server timestamps only for shared Firebase flags"
+# caution needs a way to *read* server time, not just *write* one.
+#
+# JUDGMENT CALL: the guide never specifies how to obtain a server-authoritative
+# "now" for comparison purposes (as opposed to writing a
+# ServerValue.TIMESTAMP, which only ever resolves to "the moment this write
+# lands" — useful for stamping an event, not for answering "has the future
+# point I stamped earlier passed yet?"). The standard technique for Realtime
+# Database is a round trip: write ServerValue.TIMESTAMP to a small scratch
+# path, then read it straight back — both legs resolved server-side, so the
+# result is immune to local clock skew (guide 3.4/4.7's exact caution).
+# This is a network round trip (one SET + one GET), so it is NOT meant to be
+# called on every monitor tick — fleet_client.py caches the resulting
+# skew-vs-local-clock offset and refreshes it periodically instead of
+# calling this every time it needs "now". See fleet_client.py's
+# _refresh_clock_skew() for that caching pattern.
+def _fb_server_now_ms(probe_path: str = "_meta/server_time_probe"):
+    """Best-effort server-authoritative current time, in epoch milliseconds.
+
+    Returns None if Firebase is unreachable/not initialised — callers must
+    treat that the same as every other _fb_* helper's failure mode (fall
+    back conservatively, do not assume a value).
+    """
+    try:
+        from firebase_admin import db as rtdb
+    except Exception as e:
+        log.warning(f"[Firebase] _fb_server_now_ms: firebase_admin unavailable ({e})")
+        return None
+
+    _fb_set(probe_path, {"ts": rtdb.ServerValue.TIMESTAMP})
+    result = _fb_get(probe_path)
+    if not isinstance(result, dict) or "ts" not in result or not isinstance(result["ts"], (int, float)):
+        log.warning(f"[Firebase] _fb_server_now_ms: probe at {probe_path} did not "
+                    f"return a resolved server timestamp ({result!r}) — Firebase "
+                    f"may be unreachable or the write didn't land yet")
+        return None
+    ts = int(result["ts"])
+    log.debug(f"[Firebase] _fb_server_now_ms: resolved server time = {ts}ms (via {probe_path})")
+    return ts
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 # Device identity
 # ══════════════════════════════════════════════════════════════════════════════
 

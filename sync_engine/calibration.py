@@ -28,13 +28,10 @@ caution box): every measurement below is either an idle-window average
 measurement (disk) — never a single momentary spike.
 
 CAUTION — don't calibrate under fleet load (guide, Section 2 caution box):
-_fleet_cooldown_active() below is a STUB that always returns False — the
-real check (Fleet/<project>/global_cooldown_until) doesn't exist until
-Section 3. run_startup_calibration() calls it and tags its result
-"taken_under_load" if a future Section 3 implementation reports True, but
-until then this device has no way to actually know it's calibrating during
-another server's burst. Flagged explicitly so whoever builds Section 3
-replaces the stub body, not the call site.
+_fleet_cooldown_active() now calls fleet_client.is_global_cooldown_active()
+(Section 3, MPSAS v25.3) instead of an unconditional-False stub — see the
+docstring on _fleet_cooldown_active() below for the one thing that's still
+a judgment call about it (which `project` to check).
 """
 import os
 import random
@@ -75,11 +72,30 @@ AVG_WORKER_MB_FOOTPRINT_ESTIMATE = 50  # MB — TODO(Section 4): replace with a
 DISK_RESERVE_MULTIPLIER = 2
 
 
-def _fleet_cooldown_active() -> bool:
-    """STUB — Section 3 (Fleet Coordination Layer) replaces this with a real
-    read of Fleet/<project>/global_cooldown_until. Always returns False
-    until then; see module docstring CAUTION above."""
-    return False
+def _fleet_cooldown_active(project: str = None) -> bool:
+    """guide 2.4/Section 2 caution box, now backed by Section 3's real
+    Fleet Coordination Layer (fleet_client.is_global_cooldown_active).
+
+    JUDGMENT CALL — `project` scoping: calibration measures this DEVICE's
+    resources (CPU/RAM/disk/bandwidth), not any one MPSAS project's, but
+    fleet_client's cooldown flag is scoped per-project (guide 3.2, "so
+    unrelated projects never throttle each other" — see fleet_client.py's
+    own JUDGMENT CALL note on this same ambiguity). A device calibrating at
+    startup, before any project context is available, has no single
+    project to check. Rather than guess, this stays conservative: if
+    `project` isn't supplied, this returns False — IDENTICAL to the old
+    stub's behavior, so nothing about this release's zero-behavior-change
+    guarantee changes. Once Section 4's throttle_monitor.py (an L4 module,
+    which — unlike this L1 module — is allowed to know which project(s) a
+    device is actively syncing) has that context, it can call
+    run_startup_calibration(project=...) to get a real check. Until then,
+    this is functionally the same stub it replaces, but the wiring is real
+    and ready for that one argument to start flowing in.
+    """
+    if not project:
+        return False
+    from . import fleet_client
+    return fleet_client.is_global_cooldown_active(project)
 
 
 def _sample_cpu_ram_baseline(window_seconds: float = CPU_RAM_IDLE_WINDOW_SECONDS):
@@ -266,7 +282,8 @@ def compute_disk_ceiling(write_mbps: float, free_disk_mb: float,
     return max(0.0, write_mbps)
 
 
-def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4) -> dict:
+def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
+                             project: str = None) -> dict:
     """guide 2.4: the full startup calibration pass. Runs once (intended to
     be called once per process start, before any monitor loop begins —
     guide 2.4) and returns a dict with the three local Gate objects plus
@@ -278,19 +295,26 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4) 
     DISK_TEST_MB * 4 (200MB) is a placeholder or caller-supplied value —
     Section 4 testing should pass the real workload's actual largest
     expected file size once that's known.
+
+    `project`: optional, forwarded to _fleet_cooldown_active() (Section 3).
+    Omit it (the default) to get the exact same behavior as before Section
+    3 existed — see _fleet_cooldown_active()'s docstring for why this stays
+    opt-in rather than this function guessing a project on the caller's
+    behalf.
     """
     import shutil
 
     t_start = time.monotonic()
     log.section("MultiGate startup calibration (Section 2)")
 
-    taken_under_load = _fleet_cooldown_active()
+    taken_under_load = _fleet_cooldown_active(project)
     if taken_under_load:
-        log.warning("[Calibration] Fleet-wide cooldown flag is active — "
-                    "calibrating anyway (Section 3 not implemented, cannot "
-                    "wait it out) but tagging this result taken_under_load="
-                    "True. Per guide 2.4/Section 2 caution box, treat these "
-                    "numbers with suspicion once Section 3 ships.")
+        log.warning(f"[Calibration] Fleet-wide cooldown flag is active for "
+                    f"project={project!r} — calibrating anyway (this device "
+                    f"has no way to 'wait it out' mid-startup) but tagging "
+                    f"this result taken_under_load=True. Per guide 2.4/"
+                    f"Section 2 caution box, treat these numbers with "
+                    f"suspicion.")
 
     cpu_pct, mem_pct, ram_available_mb = _sample_cpu_ram_baseline()
     upload_mbps, download_mbps = _sample_bandwidth_baseline()
