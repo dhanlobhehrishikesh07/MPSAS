@@ -19,7 +19,7 @@ one level up — keeps working unchanged.
 from .config import (
     APP_DIR, SERVER_DIR, FIREBASE_KEY, FIREBASE_URL, CLIENT_SECRETS,
     TOKEN_FILE, DRIVE_FOLDER_ID, CHUNK_SIZE, TRANSFER_TIMEOUT,
-    CPU_CORES, LOGICAL_CORES, DYNAMIC_MAX_LANES, GATE_NAMES,
+    CPU_CORES, LOGICAL_CORES, DYNAMIC_MAX_LANES, GATE_NAMES, FLEET_POOL_KEY,
 )
 from .utils import _now, _now_ts, _sha256, _get_system_headroom
 # MultiGate Section 1 (Design Principles & Gate Contract) — additive only.
@@ -94,6 +94,7 @@ __all__ = [
     "APP_DIR", "SERVER_DIR", "FIREBASE_KEY", "FIREBASE_URL", "CLIENT_SECRETS",
     "TOKEN_FILE", "DRIVE_FOLDER_ID", "CHUNK_SIZE", "TRANSFER_TIMEOUT",
     "CPU_CORES", "LOGICAL_CORES", "DYNAMIC_MAX_LANES", "GATE_NAMES",
+    "FLEET_POOL_KEY",
     "Gate", "GateSpec", "GATE_TABLE",
     "_now", "_now_ts", "_sha256", "_get_system_headroom",
     "LIVE_STATE", "PROJECT_SYNC_STATE", "PROJECT_SYNC_LOCK",
