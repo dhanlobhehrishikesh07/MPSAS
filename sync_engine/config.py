@@ -19,6 +19,29 @@ SERVER_DIR = APP_DIR / "Server"
 
 FIREBASE_KEY      = APP_DIR / "serviceAccountKey.json"
 FIREBASE_URL      = "https://oneclickserver-new-default-rtdb.firebaseio.com/"
+
+# ── Fleet-quota pool key (Section 4 wiring fix) ────────────────────────────
+# fleet_client.py's own docstring (guide 3.1, "five waiters, one kitchen")
+# is explicit: the fleet coordination layer exists to protect the ONE Drive
+# quota / ONE Firebase project every device in the fleet shares — it is
+# NOT scoped per-device and NOT scoped per-sync-project (a device can run
+# many sync projects at once; see threads.py _start_project_threads()).
+# The only thing that's actually guaranteed identical across every real
+# device that should share one quota pool is the Firebase project they're
+# all pointed at — i.e. this file's own FIREBASE_URL constant. Deriving the
+# pool key from it means every device built against the same Firebase
+# project automatically shares one fleet pool with zero extra config, and
+# a build pointed at a different Firebase project naturally gets its own
+# independent pool (correct — different deployments shouldn't share quota).
+#
+# Firebase Realtime Database keys may not contain '.', '#', '$', '[', ']',
+# or '/', so this strips down to just the project subdomain.
+def _derive_fleet_pool_key(firebase_url: str) -> str:
+    host = firebase_url.split("//", 1)[-1].split("/", 1)[0]   # "<slug>-default-rtdb.firebaseio.com"
+    slug = host.split(".", 1)[0].removesuffix("-default-rtdb")
+    return slug or "default_fleet_pool"
+
+FLEET_POOL_KEY    = _derive_fleet_pool_key(FIREBASE_URL)
 CLIENT_SECRETS    = APP_DIR / "client_secrets.json"
 TOKEN_FILE        = APP_DIR / "token.json"
 DRIVE_FOLDER_ID   = "1cE2SuhMg0e-BmTy6F6eB-G3a-dt9E1Zr"  # Google Drive "creation bucket"

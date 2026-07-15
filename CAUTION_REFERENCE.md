@@ -23,31 +23,35 @@ itself one of the rules below.
 
 ## OUTSTANDING GATE — do not skip this section
 
-**Update (v25.4D):** `start_monitor()` is now wired into `threads.py`'s
-normal startup path (see `CHANGES_v25.4D.md`) — it is no longer
-"must be called explicitly." This makes the OUTSTANDING status below
-*more* urgent to close out, not less: the monitor now runs on every
-real server start, so the real-hardware protocol should be run and
-this section updated to CLEARED as soon as it genuinely has been —
-don't leave this section stale now that the code path is live by default.
+As of this release (v25.4E), `start_monitor()` **is** wired into the
+app's normal startup path (`threads.py`, v25.4D) and `throttle_monitor.py`
+now derives its fleet-quota pool key from `FLEET_POOL_KEY`
+(`sync_engine/config.py`, v25.4E fix — see `CHANGES_v25.4E.md`) instead of
+each device's own `server_name`, so real multi-device fleet coordination
+is now actually wireable, not silently no-op'd per device. `throttle_monitor.py`
+has still **not** been run against real reference/low-spec/high-spec
+hardware with that fix in place, and `BASELINE_MBPS_LARGE` is still
+`None`. That means, per the guide's own rollout gates:
 
-As of this release, `sync_engine/throttle_monitor.py` has **not** been
-run against real reference/low-spec/high-spec hardware
-(`run_against_real_hardware()` is still a manual step — see
-`CHANGES_v25.4B.md`), and `BASELINE_MBPS_LARGE` is still `None`. That
-means, per the guide's own rollout gates:
-
-- Step 3 (dev-hardware wiring) — clear to proceed.
+- Step 3 (dev-hardware wiring) — ✅ done, including the fleet-pool-key fix.
 - Steps 4–5 (single-device / fleet tests **on real hardware**) — **not
   yet satisfied**. The 8/8 pass recorded in
-  `logs/section4b_test_results.jsonl` is a simulation pass, not a
-  real-hardware pass.
+  `logs/section4b_test_results.jsonl` is a testbench pass (real disk/CPU/
+  process timing, fake Firebase backend, one machine) — see
+  `MPSAS_testbench_v1`'s own README — not the real-hardware pass this
+  gate requires. A prior real two-device session (real Firebase project
+  `oneclickserver-new`, devices `LAPTOP-KQPCUKIE_MPSAS_v25_4B_send` /
+  `DESKTOP-Q7KSOES_MPSAS_v25_4B_rec`) exercised Gates 0-3 for real but
+  predates this fix, so it never exercised a shared fleet pool between
+  the two devices — it doesn't count toward the fleet-lease half of this
+  gate (tests 6-8). A fresh real multi-device run, with this fix in
+  place, is what's needed to actually close that out.
 - Step 6 (enable throughput-floor enforcement by default) — **blocked**
-  until step 4/5 close out for real. Do not change
-  `start_monitor()` from "must be called explicitly" to "called
-  automatically at server startup" until that sign-off exists.
+  until step 4/5 close out for real, on real hardware, with this fix in
+  place.
 
 Whoever runs the real-hardware pass should append results to
-`logs/section4b_test_results.jsonl` and then update this file to move
+`logs/section4b_test_results.jsonl` (with a `"hardware"` tag identifying
+it as a real run, not a bench run) and then update this file to move
 rule #11's status from OUTSTANDING to CLEARED, with a date and the
-hardware used.
+hardware/device count actually used.
