@@ -81,6 +81,118 @@ def _percentile(values, pct: float) -> float:
     return ordered[int(idx)]
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# Section 5B (v25.5B) — Units Correctness & Lane Derivation
+# ══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Section5_RootCause_Developer_Guide.docx, Section 5B.
+#
+# 5B.1 root cause: throttle_monitor.py's _run_tick() used to build
+# local_limits = [admission.evaluate(), bandwidth.evaluate(), disk_io.evaluate()]
+# and take min(local_limits) as if all three were the same kind of number.
+# admission.evaluate() is a COUNT ("how many workers can run"); bandwidth
+# and disk_io.evaluate() are RATES (Mbps and MB/s respectively). The old
+# min() of a count and two rates only ever "worked" by numeric coincidence
+# — change the link speed and the coincidence stops holding, because
+# nothing was actually computing a lane count from bandwidth or disk_io.
+#
+# 5B.2 root-cause fix: convert every RATE to a lane COUNT at the source,
+# through one reusable, hardware/network-independent formula:
+#
+#     lanes = bytes_per_sec * target_seconds_per_chunk / bytes_per_chunk
+#
+# i.e. "if this resource sustains B bytes/sec, and each lane's chunk must
+# finish within target_seconds to stay comfortably inside this gate's own
+# latency_threshold_ms (config.target_seconds_per_chunk), how many
+# concurrent lanes can this resource sustain?" This re-derives the right
+# lane count from whatever B/target_seconds/bytes_per_chunk are at the
+# moment it runs — on any device, forever — rather than being tuned to
+# today's specific network.
+#
+# admission is deliberately EXCLUDED from this conversion (5B.5/5F caution
+# #108): its raw evaluate() output is already a lane count, not a rate.
+# Routing it through rate_to_lanes() would silently reinterpret a count as
+# a rate and corrupt the very min() this function exists to fix. Callers
+# must gate on the resource name and skip conversion for admission — see
+# throttle_monitor.py's _run_tick().
+_BYTES_PER_MIB = 1024 * 1024
+
+# Unit tags rate_to_lanes() accepts. Kept as an explicit whitelist (rather
+# than accepting an arbitrary string) so a typo'd unit fails loudly with a
+# ValueError instead of silently producing a wrong lane count.
+RATE_UNIT_MBPS        = "mbps"          # megabits/sec (bandwidth gate — Mb/s)
+RATE_UNIT_MB_PER_SEC  = "mb_per_sec"    # megabytes/sec (disk_io gate — MB/s)
+_VALID_RATE_UNITS = (RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC)
+
+
+def rate_to_lanes(rate_value: float, unit: str, target_seconds: float,
+                   bytes_per_chunk: int) -> float:
+    """5B.2 — THE root-cause fix. Converts a gate's raw rate reading
+    (Mbps for bandwidth, MB/s for disk_io) into a lane COUNT that is safe
+    to mix with admission's raw count in a single min() call.
+
+    `rate_value` — the gate's current reading, e.g. Gate.evaluate()'s
+        return value. Must be the same units as `unit` describes.
+    `unit` — RATE_UNIT_MBPS ("mbps", megabits/sec — matches how
+        calibration.py's bandwidth samples are computed: blob_mb*8/elapsed)
+        or RATE_UNIT_MB_PER_SEC ("mb_per_sec", megabytes/sec — matches
+        calibration.py's disk samples: test_mb/elapsed). Both calibration
+        computations treat "MB" as 1024*1024 bytes (os.urandom(mb*1024*1024))
+        — this function uses the SAME byte definition so a lane count
+        derived here is internally consistent with the numbers that fed it,
+        not off by the binary/decimal-MB factor.
+    `target_seconds` — from config.target_seconds_per_chunk(gate's own
+        latency_threshold_ms). Never hand-picked independently — see that
+        function's docstring for why.
+    `bytes_per_chunk` — the actual chunk size production code uses
+        (config.CHUNK_SIZE). Passing anything else would derive a lane
+        count for a transfer profile the app doesn't actually use.
+
+    Returns a non-negative float lane count. Never raises for bad
+    `rate_value`/`target_seconds` (those come from live sensors and a
+    monitor tick must never crash on a transient bad reading) — instead
+    logs and returns 0.0, which min()'s correctly to "no lanes available
+    from this resource right now" rather than silently blocking forever
+    on an exception. Only a genuinely-wrong `unit` string (a programming
+    error, not a runtime condition) raises ValueError.
+    """
+    if unit not in _VALID_RATE_UNITS:
+        raise ValueError(f"rate_to_lanes: unknown unit {unit!r} — must be "
+                          f"one of {_VALID_RATE_UNITS}. This is a caller "
+                          f"bug (a typo'd unit string), not a runtime "
+                          f"condition — fix the call site rather than "
+                          f"adding a silent fallback here.")
+
+    if rate_value is None or rate_value < 0:
+        log.warning(f"[Gate] rate_to_lanes: non-negative rate_value expected, "
+                    f"got {rate_value!r} (unit={unit}) — returning 0.0 lanes")
+        return 0.0
+    if target_seconds is None or target_seconds <= 0:
+        log.warning(f"[Gate] rate_to_lanes: non-positive target_seconds="
+                    f"{target_seconds!r} — returning 0.0 lanes (a gate with "
+                    f"latency_threshold_ms<=0 cannot derive a meaningful "
+                    f"target; see config.target_seconds_per_chunk)")
+        return 0.0
+    if not bytes_per_chunk or bytes_per_chunk <= 0:
+        log.warning(f"[Gate] rate_to_lanes: non-positive bytes_per_chunk="
+                    f"{bytes_per_chunk!r} — returning 0.0 lanes")
+        return 0.0
+
+    if unit == RATE_UNIT_MBPS:
+        # Megabits/sec -> bytes/sec: divide by 8 bits/byte, and the
+        # "mega" here is binary (1024*1024) to match calibration.py's own
+        # blob_mb*8/elapsed computation, not the decimal 1e6 SI mega.
+        bytes_per_sec = (rate_value * _BYTES_PER_MIB) / 8.0
+    else:  # RATE_UNIT_MB_PER_SEC
+        bytes_per_sec = rate_value * _BYTES_PER_MIB
+
+    lanes = (bytes_per_sec * target_seconds) / bytes_per_chunk
+    log.debug(f"[Gate] rate_to_lanes: rate={rate_value:.3f}{unit} -> "
+              f"bytes_per_sec={bytes_per_sec:.1f} target_seconds="
+              f"{target_seconds:.3f} bytes_per_chunk={bytes_per_chunk} "
+              f"-> lanes={lanes:.3f}")
+    return max(0.0, lanes)
+
+
 class GateSpec(NamedTuple):
     """Static metadata for one gate in the chain (guide, Section 1 table).
     This describes *what a gate is*, not its live numbers — see Gate below

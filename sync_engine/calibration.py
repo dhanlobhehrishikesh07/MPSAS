@@ -32,6 +32,46 @@ _fleet_cooldown_active() now calls fleet_client.is_global_cooldown_active()
 (Section 3, MPSAS v25.3) instead of an unconditional-False stub — see the
 docstring on _fleet_cooldown_active() below for the one thing that's still
 a judgment call about it (which `project` to check).
+
+── Section 5A (v25.5A) — Calibration Correctness ───────────────────────────
+Companion: MPSAS_Section5_RootCause_Developer_Guide.docx, Section 5A. Root
+cause: bandwidth_floor was set equal to bandwidth_ceiling, and disk_floor
+was set equal to disk_ceiling — both gates started at floor=ceiling, so
+Gate.evaluate()'s decrease line, max(self.floor, self.current_limit *
+self.decrease_factor), had nowhere below the starting point to fall to. A
+gate built this way is architecturally incapable of ever decreasing.
+
+This is not a per-gate hand patch. Two structural changes fix the
+calibration *pattern* itself, so every gate it produces — today's three
+and any future one — gets a valid, non-collapsed [floor, ceiling] range:
+
+  1. Capture variance, not just one statistic. Bandwidth already ran 3
+     trials and took the median for the ceiling; it now also keeps the
+     minimum observed trial. Disk previously ran a SINGLE trial (no
+     median, no variance at all) — brought up to the same multi-trial
+     pattern bandwidth uses.
+  2. Derive the floor from that measured variance AND from the gate's own
+     decrease_factor via the new derive_floor() below, instead of ever
+     setting floor = ceiling again. admission_floor already came from a
+     genuinely different formula and is untouched — the audit confirmed
+     it was the one gate that actually had room to move.
+
+Also fixes the undersized calibration probe (audit item 4): the bandwidth
+blob now tracks CHUNK_SIZE (sync_engine.config) — the size production
+code actually transfers — instead of a fixed, much-smaller 2MB probe, and
+the trial count is now confidence-based (stops once the coefficient of
+variation across samples is low enough, up to a bounded maximum) rather
+than a fixed 3.
+
+Scope discipline (5A.4): this section changes FLOORS ONLY. Every
+safety_ceiling formula (compute_admission_ceiling / compute_bandwidth_
+ceiling / compute_disk_ceiling below) is byte-for-byte unchanged from
+v25.4E — the AIMD climb toward the ceiling, and therefore peak achievable
+throughput, is unaffected by this release. Nothing downstream
+(throttle_monitor.py, transfer.py) changes yet — that is 5B (units
+correctness / lane derivation), which depends on these corrected floors
+existing first. See CHANGES_v25.5A.md for the full root-cause/fix/files
+table and the interconnection notes for 5B-5F.
 """
 import os
 import random
@@ -41,15 +81,117 @@ import time
 import uuid
 
 import debug_logger as log
-from .config import SERVER_DIR, LOGICAL_CORES
+from .config import SERVER_DIR, LOGICAL_CORES, CHUNK_SIZE
 from .gate import Gate
 from .utils import _get_system_headroom
 
 # ── Calibration protocol constants (guide 2.4) ──────────────────────────────
 CPU_RAM_IDLE_WINDOW_SECONDS = 2        # "2-second idle window"
-BANDWIDTH_BLOB_MB           = 2        # "small known blob (e.g. 2MB)"
-BANDWIDTH_TRIALS            = 3        # "3 times, take the median"
 DISK_TEST_MB                = 50       # "throwaway 50MB temp file"
+
+# ── Section 5A additions — confidence-based trial protocol ─────────────────
+# Replaces the old fixed BANDWIDTH_TRIALS = 3. MIN_CALIBRATION_TRIALS keeps
+# the guide's original "3 times" as a floor on trial count (never measure
+# less than this); MAX_CALIBRATION_TRIALS bounds how far a noisy link/disk
+# can push the trial count up (5A.2 caution: "more confidence costs
+# startup time; do not raise it past a real device's boot budget"). Both
+# bandwidth and disk now share this same protocol via _confidence_met().
+MIN_CALIBRATION_TRIALS = 3
+MAX_CALIBRATION_TRIALS = 7
+# Coefficient of variation (stdev / mean) at or below this is "confident
+# enough" to stop early — a stable link/disk gets measured quickly, a
+# noisy one gets measured more before its median/min are trusted.
+CALIBRATION_CV_THRESHOLD = 0.15
+
+# guide 2.2/2.5's Gate.decrease_factor default (gate.py) — calibration.py
+# does not override decrease_factor when constructing the admission/
+# bandwidth/disk_io Gate objects below, so this MUST match Gate.__init__'s
+# own default. derive_floor() takes gate_decrease_factor as an explicit
+# argument specifically so a future gate constructed with a non-default
+# decrease_factor is never silently floored using the wrong number.
+DEFAULT_GATE_DECREASE_FACTOR = 0.5
+
+
+def _calibration_blob_mb() -> int:
+    """5A.3 root-cause fix (audit item 4): the bandwidth probe measured
+    6.52 Mbps (~0.8 MB/s) at startup against a fixed 2MB blob, while that
+    same run's real sustained large-chunk transfers achieved 2.45-4.59
+    MB/s — a 2MB probe does not exercise the same transfer profile as a
+    CHUNK_SIZE (10MB) transfer (different TCP ramp-up, different
+    per-request overhead ratio). Root-cause fix: calibrate at the size
+    production code actually uses. Deriving this from CHUNK_SIZE directly
+    (rather than a second hardcoded constant) means a future CHUNK_SIZE
+    change automatically keeps the probe honest — CAUTION (5F consolidated
+    reference): treat any CHUNK_SIZE change as a forced recalibration.
+    """
+    return max(1, CHUNK_SIZE // (1024 * 1024))
+
+
+def _confidence_met(samples, cv_threshold: float = CALIBRATION_CV_THRESHOLD) -> bool:
+    """5A.2/5A.3: true once `samples` is stable enough that another trial
+    is unlikely to move the median/min meaningfully. Coefficient of
+    variation (stdev/mean) is scale-independent, so the same threshold
+    works for Mbps and MB/s alike. Needs at least 2 samples to compute a
+    stdev at all — with fewer than that, confidence is never met and the
+    caller keeps trialing (up to MAX_CALIBRATION_TRIALS)."""
+    if len(samples) < 2:
+        return False
+    mean = statistics.mean(samples)
+    if mean <= 0:
+        return False
+    cv = statistics.stdev(samples) / mean
+    return cv <= cv_threshold
+
+
+def derive_floor(samples, ceiling: float,
+                  gate_decrease_factor: float = DEFAULT_GATE_DECREASE_FACTOR) -> float:
+    """5A.2 — THE root-cause fix. Replaces every `floor = ceiling` call
+    site in this module. Computes a gate's floor from a structural
+    invariant that must hold regardless of hardware, network, or which
+    gate it is:
+
+        floor <= ceiling * gate_decrease_factor
+
+    If that invariant does not hold, Gate.evaluate()'s decrease line
+    (max(self.floor, self.current_limit * self.decrease_factor)) has
+    nothing below the starting point to fall to — exactly today's bug,
+    generalized into a rule instead of a per-gate accident.
+
+    Two-step derivation, in order:
+      1. Start from real measured variance: the worst (minimum) trial
+         actually observed during calibration. This is "start
+         conservative" (guide 2.4) using genuine data, not a guess.
+      2. Clamp that down — never up — to the invariant ceiling
+         (ceiling * gate_decrease_factor) if the observed variance alone
+         isn't conservative enough to satisfy it on its own.
+
+    `samples` may be empty (e.g. every calibration trial for this
+    resource failed) — in that case there is no measured variance to
+    start from, so the invariant alone defines the floor; this is still
+    the same formula, not a fallback hand-picked fraction.
+
+    Works identically for bandwidth, disk_io, or any future gate that
+    calls it — nothing here is resource-specific. That genericity is the
+    point: a hypothetical Gate 5 added later, built on this same
+    calibration pattern, gets a valid floor automatically instead of
+    reproducing this bug.
+    """
+    invariant_ceiling = ceiling * gate_decrease_factor
+    if not samples:
+        log.debug(f"[Calibration] derive_floor: no samples — floor derived "
+                  f"purely from invariant ceiling*decrease_factor "
+                  f"({ceiling:.3f}*{gate_decrease_factor:.3f}="
+                  f"{invariant_ceiling:.3f})")
+        return max(0.0, invariant_ceiling)
+    observed_min = min(samples)
+    floor = min(observed_min, invariant_ceiling)
+    if floor < observed_min:
+        log.debug(f"[Calibration] derive_floor: observed_min "
+                  f"({observed_min:.3f}) exceeds the invariant ceiling "
+                  f"({invariant_ceiling:.3f}) — clamping floor down to the "
+                  f"invariant rather than trusting a variance sample that's "
+                  f"too high to leave DECREASE any room to work")
+    return max(0.0, floor)
 
 # ── Safety-ceiling formula inputs (guide 2.3) ───────────────────────────────
 # RAM headroom to leave untouched — "never compute against 100% free RAM".
@@ -119,20 +261,39 @@ def _sample_cpu_ram_baseline(window_seconds: float = CPU_RAM_IDLE_WINDOW_SECONDS
     return cpu_pct, mem_pct, ram_available_mb
 
 
-def _sample_bandwidth_baseline(trials: int = BANDWIDTH_TRIALS,
-                                blob_mb: int = BANDWIDTH_BLOB_MB):
-    """guide 2.4: upload+download a small known blob to Drive N times, take
-    the median (not average — one bad sample shouldn't skew the baseline).
-    Returns (upload_mbps, download_mbps) or (None, None) if Drive is
-    unavailable (no network / bad credentials at this moment — calibration
-    must not crash app startup over a transient Drive issue; the caller
-    falls back to a conservative default and logs a WARNING).
+def _sample_bandwidth_baseline(min_trials: int = MIN_CALIBRATION_TRIALS,
+                                max_trials: int = MAX_CALIBRATION_TRIALS,
+                                cv_threshold: float = CALIBRATION_CV_THRESHOLD,
+                                blob_mb: int = None):
+    """guide 2.4 + Section 5A (5A.2, 5A.3): upload+download a blob to Drive
+    repeatedly, take the median for the ceiling (not average — one bad
+    sample shouldn't skew the baseline) AND keep every sample so the
+    caller can derive a real floor from observed variance (5A.2) instead
+    of reusing the ceiling.
+
+    5A.3 root-cause fix: `blob_mb` now defaults to _calibration_blob_mb()
+    (tracks CHUNK_SIZE) instead of a fixed 2MB probe, so the probe
+    exercises the same transfer profile production code actually uses.
+
+    5A.2 root-cause fix: `trials` is no longer a fixed 3 — this runs at
+    least `min_trials`, then keeps going up to `max_trials` until both the
+    upload and download sample sets are confident (low coefficient of
+    variation, see _confidence_met()). A stable link stops early; a noisy
+    one gets measured more before its median/min are trusted.
+
+    Returns (up_median, up_samples, down_median, down_samples), or
+    (None, None, None, None) if Drive is unavailable (no network / bad
+    credentials at this moment — calibration must not crash app startup
+    over a transient Drive issue; the caller falls back to a conservative
+    default and logs a WARNING).
     """
     from .drive_client import (
         get_drive_service, drive_upload_chunk, drive_download_chunk,
         drive_delete_file,
     )
 
+    if blob_mb is None:
+        blob_mb = _calibration_blob_mb()
     blob = os.urandom(blob_mb * 1024 * 1024)
     upload_mbps_samples = []
     download_mbps_samples = []
@@ -143,9 +304,9 @@ def _sample_bandwidth_baseline(trials: int = BANDWIDTH_TRIALS,
         log.warning(f"[Calibration] Bandwidth baseline: could not obtain "
                     f"Drive service ({e}) — skipping, caller will use a "
                     f"conservative fallback")
-        return None, None
+        return None, None, None, None
 
-    for trial in range(1, trials + 1):
+    for trial in range(1, max_trials + 1):
         chunk_name = f"_mpsas_calibration_{uuid.uuid4().hex}.bin"
         gdrive_id = None
         try:
@@ -155,7 +316,7 @@ def _sample_bandwidth_baseline(trials: int = BANDWIDTH_TRIALS,
             if gdrive_id and up_elapsed > 0:
                 up_mbps = (blob_mb * 8) / up_elapsed  # MB -> Mb, / seconds
                 upload_mbps_samples.append(up_mbps)
-                log.debug(f"[Calibration] Bandwidth trial {trial}/{trials}: "
+                log.debug(f"[Calibration] Bandwidth trial {trial}/{max_trials}: "
                           f"upload {blob_mb}MB in {up_elapsed:.2f}s "
                           f"({up_mbps:.1f} Mbps)")
 
@@ -165,15 +326,15 @@ def _sample_bandwidth_baseline(trials: int = BANDWIDTH_TRIALS,
                 if data and down_elapsed > 0:
                     down_mbps = (blob_mb * 8) / down_elapsed
                     download_mbps_samples.append(down_mbps)
-                    log.debug(f"[Calibration] Bandwidth trial {trial}/{trials}: "
+                    log.debug(f"[Calibration] Bandwidth trial {trial}/{max_trials}: "
                               f"download {blob_mb}MB in {down_elapsed:.2f}s "
                               f"({down_mbps:.1f} Mbps)")
             else:
-                log.warning(f"[Calibration] Bandwidth trial {trial}/{trials}: "
+                log.warning(f"[Calibration] Bandwidth trial {trial}/{max_trials}: "
                             f"upload did not return a gdrive_id — skipping "
                             f"this trial")
         except Exception as e:
-            log.warning(f"[Calibration] Bandwidth trial {trial}/{trials} "
+            log.warning(f"[Calibration] Bandwidth trial {trial}/{max_trials} "
                         f"failed ({e}) — skipping this trial")
         finally:
             # Clean up the calibration blob so repeated process starts don't
@@ -186,52 +347,106 @@ def _sample_bandwidth_baseline(trials: int = BANDWIDTH_TRIALS,
                     log.warning(f"[Calibration] Could not clean up "
                                 f"calibration blob {gdrive_id}: {e}")
 
+        if (trial >= min_trials
+                and _confidence_met(upload_mbps_samples, cv_threshold)
+                and _confidence_met(download_mbps_samples, cv_threshold)):
+            log.debug(f"[Calibration] Bandwidth baseline: confidence reached "
+                      f"after {trial} trial(s) (cv<={cv_threshold}) — "
+                      f"stopping early")
+            break
+
     if not upload_mbps_samples or not download_mbps_samples:
         log.warning("[Calibration] Bandwidth baseline: no successful trials — "
                     "caller will use a conservative fallback")
-        return None, None
+        return None, None, None, None
 
     up_median = statistics.median(upload_mbps_samples)
     down_median = statistics.median(download_mbps_samples)
     log.debug(f"[Calibration] Bandwidth baseline (median of "
               f"{len(upload_mbps_samples)} up / {len(download_mbps_samples)} "
               f"down trials): upload={up_median:.1f}Mbps "
-              f"download={down_median:.1f}Mbps")
-    return up_median, down_median
+              f"(min={min(upload_mbps_samples):.1f}) "
+              f"download={down_median:.1f}Mbps "
+              f"(min={min(download_mbps_samples):.1f})")
+    return up_median, upload_mbps_samples, down_median, download_mbps_samples
 
 
-def _sample_disk_baseline(test_mb: int = DISK_TEST_MB):
-    """guide 2.4: write + read a throwaway `test_mb` temp file in
-    SERVER_DIR, measure achieved MB/s both directions.
-    Returns (write_mbps, read_mbps)."""
-    SERVER_DIR.mkdir(parents=True, exist_ok=True)
-    tmp_path = SERVER_DIR / f"_mpsas_calibration_{uuid.uuid4().hex}.tmp"
-    payload = os.urandom(test_mb * 1024 * 1024)
-    try:
-        t0 = time.monotonic()
-        with open(tmp_path, "wb") as f:
-            f.write(payload)
-            f.flush()
-            os.fsync(f.fileno())
-        write_elapsed = time.monotonic() - t0
-        write_mbps = test_mb / write_elapsed if write_elapsed > 0 else 0.0
+def _sample_disk_baseline(test_mb: int = DISK_TEST_MB,
+                           min_trials: int = MIN_CALIBRATION_TRIALS,
+                           max_trials: int = MAX_CALIBRATION_TRIALS,
+                           cv_threshold: float = CALIBRATION_CV_THRESHOLD):
+    """guide 2.4 + Section 5A (5A.1, 5A.2): write + read a throwaway
+    `test_mb` temp file in SERVER_DIR, measure achieved MB/s both
+    directions.
 
-        t1 = time.monotonic()
-        with open(tmp_path, "rb") as f:
-            _ = f.read()
-        read_elapsed = time.monotonic() - t1
-        read_mbps = test_mb / read_elapsed if read_elapsed > 0 else 0.0
+    5A.1 root-cause fix: this previously ran a SINGLE trial — "disk_ceiling
+    is worse [than bandwidth]: only ONE trial runs, so there is not even a
+    median to fall back on." Brought up to the exact same confidence-based,
+    multi-trial pattern _sample_bandwidth_baseline() already used, so
+    disk_io now has real measured variance to derive a floor from too
+    (5A.2), instead of disk_floor being set equal to disk_ceiling.
 
-        log.debug(f"[Calibration] Disk baseline: write {test_mb}MB in "
-                  f"{write_elapsed:.2f}s ({write_mbps:.1f}MB/s), read in "
-                  f"{read_elapsed:.2f}s ({read_mbps:.1f}MB/s)")
-        return write_mbps, read_mbps
-    finally:
+    Returns (write_median, write_samples, read_median). If every trial
+    fails outright, returns (0.0, [], 0.0) — fails safe toward a collapsed
+    ceiling (via compute_disk_ceiling's own max(0.0, ...)), never an
+    optimistic default, matching this module's existing fail-safe
+    convention for missing free-disk-space reads.
+    """
+    write_samples = []
+    read_samples = []
+
+    for trial in range(1, max_trials + 1):
+        SERVER_DIR.mkdir(parents=True, exist_ok=True)
+        tmp_path = SERVER_DIR / f"_mpsas_calibration_{uuid.uuid4().hex}.tmp"
+        payload = os.urandom(test_mb * 1024 * 1024)
         try:
-            tmp_path.unlink(missing_ok=True)
+            t0 = time.monotonic()
+            with open(tmp_path, "wb") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            write_elapsed = time.monotonic() - t0
+            if write_elapsed > 0:
+                write_samples.append(test_mb / write_elapsed)
+
+            t1 = time.monotonic()
+            with open(tmp_path, "rb") as f:
+                _ = f.read()
+            read_elapsed = time.monotonic() - t1
+            if read_elapsed > 0:
+                read_samples.append(test_mb / read_elapsed)
+
+            log.debug(f"[Calibration] Disk trial {trial}/{max_trials}: "
+                      f"write {write_samples[-1] if write_samples else 0.0:.1f}MB/s, "
+                      f"read {read_samples[-1] if read_samples else 0.0:.1f}MB/s")
         except Exception as e:
-            log.warning(f"[Calibration] Could not remove calibration temp "
-                        f"file {tmp_path}: {e}")
+            log.warning(f"[Calibration] Disk trial {trial}/{max_trials} "
+                        f"failed ({e}) — skipping this trial")
+        finally:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except Exception as e:
+                log.warning(f"[Calibration] Could not remove calibration "
+                            f"temp file {tmp_path}: {e}")
+
+        if trial >= min_trials and _confidence_met(write_samples, cv_threshold):
+            log.debug(f"[Calibration] Disk baseline: confidence reached "
+                      f"after {trial} trial(s) (cv<={cv_threshold}) — "
+                      f"stopping early")
+            break
+
+    if not write_samples:
+        log.warning("[Calibration] Disk baseline: no successful trials — "
+                    "write/read speeds default to 0.0 (fails safe toward a "
+                    "collapsed ceiling, not an optimistic one)")
+        return 0.0, [], 0.0
+
+    write_median = statistics.median(write_samples)
+    read_median = statistics.median(read_samples) if read_samples else 0.0
+    log.debug(f"[Calibration] Disk baseline (median of {len(write_samples)} "
+              f"trials): write={write_median:.1f}MB/s "
+              f"(min={min(write_samples):.1f}) read={read_median:.1f}MB/s")
+    return write_median, write_samples, read_median
 
 
 def compute_admission_ceiling(ram_available_mb: float,
@@ -317,8 +532,8 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
                     f"suspicion.")
 
     cpu_pct, mem_pct, ram_available_mb = _sample_cpu_ram_baseline()
-    upload_mbps, download_mbps = _sample_bandwidth_baseline()
-    write_mbps, read_mbps = _sample_disk_baseline()
+    upload_mbps, upload_samples, download_mbps, download_samples = _sample_bandwidth_baseline()
+    write_mbps, write_samples, read_mbps = _sample_disk_baseline()
 
     try:
         free_disk_mb = shutil.disk_usage(SERVER_DIR).free / (1024 * 1024)
@@ -331,11 +546,14 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
     # "Set each gate's floor = worst observed value during calibration
     # (start conservative)" (2.4), reconciled with "take the median... one
     # bad sample shouldn't skew the baseline" (2.4, bandwidth bullet): the
-    # median-smoothed measurement IS the conservative floor here — nothing
-    # optimistic is layered on top of it before current_limit=floor.
+    # median-smoothed measurement IS the conservative *ceiling* here.
+    # Section 5A: the floor is a DIFFERENT, deliberately lower number — see
+    # derive_floor() below — never the ceiling reused a second time.
     admission_ceiling = compute_admission_ceiling(ram_available_mb)
     # Admission floor: conservative starting point derived from current
-    # headroom, not a guess — never above the computed ceiling.
+    # headroom, not a guess — never above the computed ceiling. Unaffected
+    # by Section 5A (5A.2: "admission_floor already comes from a genuinely
+    # different formula ... and is unaffected").
     admission_floor = min(admission_ceiling, max(1.0, LOGICAL_CORES))
 
     if upload_mbps is None or download_mbps is None:
@@ -354,10 +572,24 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
         bandwidth_ceiling = 1.0
     else:
         bandwidth_ceiling = compute_bandwidth_ceiling(upload_mbps, download_mbps)
-        bandwidth_floor = bandwidth_ceiling
+        # Section 5A root-cause fix: derive from real measured variance +
+        # the invariant (floor <= ceiling*decrease_factor), never reuse
+        # the ceiling. Use the samples from whichever direction is the
+        # actual bottleneck (the smaller of the two medians) — the same
+        # direction compute_bandwidth_ceiling() itself picked, so the
+        # floor's variance basis matches the ceiling's basis.
+        bottleneck_samples = (upload_samples if upload_mbps <= download_mbps
+                               else download_samples)
+        bandwidth_floor = derive_floor(bottleneck_samples, bandwidth_ceiling,
+                                        DEFAULT_GATE_DECREASE_FACTOR)
 
     disk_ceiling = compute_disk_ceiling(write_mbps, free_disk_mb, largest_expected_file_mb)
-    disk_floor = disk_ceiling if disk_ceiling > 0 else 0.0
+    # Section 5A root-cause fix: derive_floor() naturally collapses to 0.0
+    # here too when disk_ceiling is 0.0 (the free-disk-space fail-safe
+    # above) — min(observed_min, 0.0*decrease_factor) is never > 0 — so no
+    # separate "if disk_ceiling > 0" special case is needed anymore.
+    disk_floor = derive_floor(write_samples, disk_ceiling,
+                               DEFAULT_GATE_DECREASE_FACTOR)
 
     gates = {
         "admission": Gate("admission", floor=admission_floor,
@@ -375,6 +607,16 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
         "write_mbps": write_mbps, "read_mbps": read_mbps,
         "free_disk_mb": free_disk_mb,
         "taken_under_load": taken_under_load,
+        # Section 5A additions — kept for diagnostics and for 5F's re-run
+        # comparison (5A.4: floors moving should not, on their own, change
+        # steady-state throughput on healthy hardware). Trial counts below
+        # reflect the confidence-based protocol (min/max_calibration_trials);
+        # a device that needed more trials than MIN_CALIBRATION_TRIALS had a
+        # noisier link/disk than a device that stopped early.
+        "bandwidth_upload_trials": len(upload_samples) if upload_samples else 0,
+        "bandwidth_download_trials": len(download_samples) if download_samples else 0,
+        "disk_write_trials": len(write_samples) if write_samples else 0,
+        "calibration_blob_mb": _calibration_blob_mb(),
     }
 
     elapsed = time.monotonic() - t_start

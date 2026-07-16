@@ -86,13 +86,45 @@ baseline and the huge-payload baseline into one number. This module keeps
 BASELINE_FILES_PER_HOUR and BASELINE_MBPS_LARGE as two separate constants
 and picks between them per _select_active_baseline() below; never averages
 or otherwise combines them.
+
+── Section 5B (v25.5B) — Units Correctness & Lane Derivation ──────────────
+Companion: MPSAS_Section5_RootCause_Developer_Guide.docx, Section 5B. Root
+cause: _run_tick() collected admission.evaluate() (a COUNT), bandwidth.
+evaluate() (Mbps — a RATE), and disk_io.evaluate() (MB/s — a different
+RATE) into one list and took min(local_limits) as if all three were the
+same kind of number. The resulting "6" looked plausible purely by
+coincidence — a real link at 0.8 MB/s and a units error produced a number
+in the same rough range a sane lane count would be. Change the link speed
+and the coincidence stops holding.
+
+Root-cause fix: every RATE is converted to a lane COUNT at the source via
+gate.rate_to_lanes() before it goes anywhere near a min(). admission is
+explicitly excluded from conversion — its raw value is already a count
+(5B.5/5F caution #108: "do not fix this later" by routing it through
+rate_to_lanes() too). The receiving variable is named
+local_limits_as_lane_counts, not local_limits, deliberately — 5F
+consolidated caution #105 asks that the name make a future edit that
+skips conversion "look wrong on sight."
+
+Lanes are recomputed from the CURRENT gate reading every tick (5F caution
+#106: never cache a lane count from calibration time) using
+config.target_seconds_per_chunk(gate.latency_threshold_ms) — derived from
+that same gate's own AIMD trip point, never a hand-picked seconds value
+(5F caution #107), so the lane formula and the AIMD DECREASE check can't
+drift apart and start oscillating against each other.
+
+This section changes ONLY how the three local gate readings are combined
+into local_derived. It does not touch calibration.py (5A, already shipped),
+does not add the large-payload pool or BASELINE_MBPS_LARGE (5C), does not
+add requeue or enforcement (5D), and does not touch fleet_client.py (5E).
 """
 import collections
 import threading
 import time
 
 import debug_logger as log
-from .config import DYNAMIC_MAX_LANES
+from .config import DYNAMIC_MAX_LANES, CHUNK_SIZE, target_seconds_per_chunk
+from .gate import rate_to_lanes, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC
 from .state import (
     LOCAL_GATES, initialize_local_gates, resize_transfer_semaphore,
     report_chunk_result, record_file_completed, get_recent_completions,
@@ -353,13 +385,35 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
         log.debug(f"[ThrottleMonitor] tick {tick_num}: fleet cooldown active "
                   f"for {project!r} — holding Gate 4 at {local_derived}")
     else:
-        local_limits = []
+        # Section 5B fix: convert every RATE (bandwidth Mbps, disk_io MB/s)
+        # to a lane COUNT before it ever sits in the same list as
+        # admission's raw count. Naming this local_limits_as_lane_counts
+        # (not local_limits) is deliberate — 5F caution #105: a future edit
+        # that skips conversion should look wrong on sight.
+        local_limits_as_lane_counts = []
         for name in ("admission", "bandwidth", "disk_io"):
             gate = LOCAL_GATES.get(name)
             if gate is None:
                 continue
-            local_limits.append(gate.evaluate())
-        local_derived = min(local_limits) if local_limits else get_gate4_limit()
+            raw_value = gate.evaluate()
+            if name == "admission":
+                # admission's raw value IS ALREADY a lane/worker count
+                # (guide 5B.5, 5F caution #108: "do not fix this later") —
+                # never route it through rate_to_lanes(), which would
+                # silently reinterpret a count as a rate and reproduce the
+                # exact bug this section closes.
+                local_limits_as_lane_counts.append(raw_value)
+                continue
+            unit = RATE_UNIT_MBPS if name == "bandwidth" else RATE_UNIT_MB_PER_SEC
+            # Recomputed from THIS tick's gate reading and THIS gate's own
+            # latency_threshold_ms every time (5F cautions #106/#107) —
+            # never cached from calibration time, never a hand-picked
+            # seconds value independent of the gate's own AIMD threshold.
+            target_seconds = target_seconds_per_chunk(gate.latency_threshold_ms)
+            lanes = rate_to_lanes(raw_value, unit, target_seconds, CHUNK_SIZE)
+            local_limits_as_lane_counts.append(lanes)
+        local_derived = (min(local_limits_as_lane_counts)
+                          if local_limits_as_lane_counts else get_gate4_limit())
 
     # ── 2. Fleet lease (guide 3.3) — always request against the freshly
     #      re-evaluated local derived limit, never a stale cached one. ──
