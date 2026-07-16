@@ -72,6 +72,50 @@ throughput, is unaffected by this release. Nothing downstream
 correctness / lane derivation), which depends on these corrected floors
 existing first. See CHANGES_v25.5A.md for the full root-cause/fix/files
 table and the interconnection notes for 5B-5F.
+
+── Section 5C‑ii (v25.5C‑ii) — Real Baseline & Rolling Corroboration ───────
+Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑ii. Root
+cause: throttle_monitor.BASELINE_MBPS_LARGE was `None` — not a wrong
+number, no number at all — so check_mbps_floor() returned "not triggered"
+unconditionally. That branch was coded and wired but structurally
+incapable of ever firing. The naive fix (hardcode the one figure a past
+test run happened to observe) would be worse than the None it replaces:
+it's specific to that run's network/hardware and would false-positive on
+a slower link or false-negative on a faster one the moment conditions
+differ. The gap was the absence of a per-device measurement, not the
+absence of a constant.
+
+Fix, in two parts, both reusing patterns this file already established
+rather than inventing new ones:
+
+  1. `_sample_large_payload_baseline()` — a fresh, per-device measurement
+     at every calibration pass, using the exact same confidence-based
+     multi-trial protocol (_confidence_met(), MIN/MAX_CALIBRATION_TRIALS,
+     CALIBRATION_CV_THRESHOLD) 5A already introduced for bandwidth/disk —
+     the only thing that differs is the probe size
+     (config.LARGE_PAYLOAD_CALIBRATION_MB, several chunks instead of one,
+     so the probe is shaped like a huge single payload rather than
+     ordinary small-file traffic — same "measure at the size production
+     code actually uses" logic 5A.3 applied to the small-file probe).
+  2. `derive_large_payload_baseline()` — reuses `derive_floor()` (5A.2)
+     rather than a new formula: picks the bottleneck direction (same
+     "smaller of the two measured directions" logic
+     compute_bandwidth_ceiling() already uses), takes its median as an
+     informal ceiling, and derives a conservative floor from that
+     direction's real observed variance.
+
+This module computes and returns the FRESH-CALIBRATION half of
+BASELINE_MBPS_LARGE only. The independent rolling-window corroboration
+(5C‑ii.2 bullet 3: "a rolling learned baseline computed from real
+successful large-transfer throughput over the trailing 30-60 minutes")
+is computed from LIVE production traffic, which this module — calibration
+time, before any transfers have happened — has no access to; that half,
+and the "use whichever is more conservative" combination (5C‑ii.2 bullet
+4), live in throttle_monitor.py (state.py carries this module's fresh
+reading across the layer boundary — see state.get_local_baseline_mbps_
+large()). Never wired into any semaphore or lane-count sizing here — that
+consumption is 5C‑i, which runs after this ships and needs a real number
+as input rather than a None placeholder.
 """
 import os
 import random
@@ -81,7 +125,7 @@ import time
 import uuid
 
 import debug_logger as log
-from .config import SERVER_DIR, LOGICAL_CORES, CHUNK_SIZE
+from .config import SERVER_DIR, LOGICAL_CORES, CHUNK_SIZE, LARGE_PAYLOAD_CALIBRATION_MB
 from .gate import Gate
 from .utils import _get_system_headroom
 
@@ -371,6 +415,143 @@ def _sample_bandwidth_baseline(min_trials: int = MIN_CALIBRATION_TRIALS,
     return up_median, upload_mbps_samples, down_median, download_mbps_samples
 
 
+def _sample_large_payload_baseline(min_trials: int = MIN_CALIBRATION_TRIALS,
+                                    max_trials: int = MAX_CALIBRATION_TRIALS,
+                                    cv_threshold: float = CALIBRATION_CV_THRESHOLD,
+                                    blob_mb: int = None):
+    """5C‑ii.2 — measure this device's real sustained large-payload
+    transfer throughput at calibration time. Structurally identical to
+    _sample_bandwidth_baseline() above (same Drive service, same
+    confidence-based multi-trial loop, same cleanup-in-finally discipline)
+    — reused rather than reinvented, per the 5C‑ii guide's explicit
+    instruction not to invent a second calibration convention.
+
+    The only real difference is the blob size: `blob_mb` defaults to
+    config.LARGE_PAYLOAD_CALIBRATION_MB (several CHUNK_SIZE chunks back to
+    back) instead of _calibration_blob_mb()'s single chunk, so this probe
+    is shaped like a huge single payload rather than an ordinary small
+    file — the same "measure at the size production code actually uses"
+    reasoning 5A.3 applied to the small-file probe, applied here to the
+    huge-payload one.
+
+    Units: MB/s, not Mbps. throttle_monitor._rolling_window_stats()'s
+    `mbps` — what a live BASELINE_MBPS_LARGE reading is compared against
+    every tick — is actually MB/s (sum(bytes)/1MB/seconds) despite the
+    variable name; matching that unit here, rather than reusing
+    _sample_bandwidth_baseline()'s Mbps convention, avoids introducing
+    exactly the kind of units mismatch 5B's root-cause fix exists to
+    prevent.
+
+    Returns (upload_mb_s_samples, download_mb_s_samples), each a list of
+    floats — or ([], []) if Drive is unavailable this run. An empty
+    result means "no fresh reading this run", not "device measured as
+    unusably slow" — see derive_large_payload_baseline()'s own None
+    handling below.
+    """
+    from .drive_client import (
+        get_drive_service, drive_upload_chunk, drive_download_chunk,
+        drive_delete_file,
+    )
+
+    if blob_mb is None:
+        blob_mb = LARGE_PAYLOAD_CALIBRATION_MB
+    upload_mb_s_samples = []
+    download_mb_s_samples = []
+
+    try:
+        service = get_drive_service()
+    except Exception as e:
+        log.warning(f"[Calibration] Large-payload baseline: could not obtain "
+                    f"Drive service ({e}) — skipping; caller treats this "
+                    f"run's fresh-calibration reading as unavailable")
+        return [], []
+
+    blob = os.urandom(blob_mb * 1024 * 1024)
+
+    for trial in range(1, max_trials + 1):
+        chunk_name = f"_mpsas_calibration_large_{uuid.uuid4().hex}.bin"
+        gdrive_id = None
+        try:
+            t0 = time.monotonic()
+            gdrive_id = drive_upload_chunk(service, blob, chunk_name)
+            up_elapsed = time.monotonic() - t0
+            if gdrive_id and up_elapsed > 0:
+                up_mb_s = blob_mb / up_elapsed
+                upload_mb_s_samples.append(up_mb_s)
+                log.debug(f"[Calibration] Large-payload trial {trial}/{max_trials}: "
+                          f"upload {blob_mb}MB in {up_elapsed:.2f}s ({up_mb_s:.2f} MB/s)")
+
+                t1 = time.monotonic()
+                data = drive_download_chunk(service, gdrive_id)
+                down_elapsed = time.monotonic() - t1
+                if data and down_elapsed > 0:
+                    down_mb_s = blob_mb / down_elapsed
+                    download_mb_s_samples.append(down_mb_s)
+                    log.debug(f"[Calibration] Large-payload trial {trial}/{max_trials}: "
+                              f"download {blob_mb}MB in {down_elapsed:.2f}s ({down_mb_s:.2f} MB/s)")
+            else:
+                log.warning(f"[Calibration] Large-payload trial {trial}/{max_trials}: "
+                            f"upload did not return a gdrive_id — skipping this trial")
+        except Exception as e:
+            log.warning(f"[Calibration] Large-payload trial {trial}/{max_trials} "
+                        f"failed ({e}) — skipping this trial")
+        finally:
+            # Same "don't litter the user's Drive folder" discipline as
+            # _sample_bandwidth_baseline().
+            if gdrive_id:
+                try:
+                    drive_delete_file(service, gdrive_id)
+                except Exception as e:
+                    log.warning(f"[Calibration] Could not clean up large-payload "
+                                f"calibration blob {gdrive_id}: {e}")
+
+        if (trial >= min_trials
+                and _confidence_met(upload_mb_s_samples, cv_threshold)
+                and _confidence_met(download_mb_s_samples, cv_threshold)):
+            log.debug(f"[Calibration] Large-payload baseline: confidence "
+                      f"reached after {trial} trial(s) (cv<={cv_threshold}) — "
+                      f"stopping early")
+            break
+
+    if not upload_mb_s_samples or not download_mb_s_samples:
+        log.warning("[Calibration] Large-payload baseline: no successful "
+                    "trials — caller treats this run's fresh-calibration "
+                    "reading as unavailable (falls back to the rolling "
+                    "baseline alone, if one exists)")
+
+    return upload_mb_s_samples, download_mb_s_samples
+
+
+def derive_large_payload_baseline(upload_samples, download_samples,
+                                   gate_decrease_factor: float = DEFAULT_GATE_DECREASE_FACTOR):
+    """5C‑ii.2 — turns raw _sample_large_payload_baseline() samples into
+    the single per-device fresh-calibration number. Reuses derive_floor()
+    (5A.2) rather than a new formula:
+
+      1. Pick the bottleneck direction — the same "smaller of the two
+         measured directions" logic compute_bandwidth_ceiling() already
+         uses (BASELINE_MBPS_LARGE should protect whichever direction
+         actually degrades first, not whichever direction happens to be
+         faster).
+      2. Take that direction's median as an informal ceiling, then derive
+         a conservative floor from its real observed variance — exactly
+         how bandwidth_floor/disk_floor are already derived in
+         run_startup_calibration() below.
+
+    Returns None if neither direction produced any samples (Drive was
+    unavailable this run, or every trial failed). Callers MUST treat None
+    as "no fresh reading this run", never as "0.0 MB/s" — collapsing to
+    zero would make check_mbps_floor trip on literally every tick.
+    """
+    if not upload_samples and not download_samples:
+        return None
+    up_median = statistics.median(upload_samples) if upload_samples else float("inf")
+    down_median = statistics.median(download_samples) if download_samples else float("inf")
+    bottleneck_samples = upload_samples if up_median <= down_median else download_samples
+    bottleneck_median = min(up_median, down_median)
+    return derive_floor(bottleneck_samples, bottleneck_median, gate_decrease_factor)
+
+
 def _sample_disk_baseline(test_mb: int = DISK_TEST_MB,
                            min_trials: int = MIN_CALIBRATION_TRIALS,
                            max_trials: int = MAX_CALIBRATION_TRIALS,
@@ -583,6 +764,19 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
         bandwidth_floor = derive_floor(bottleneck_samples, bandwidth_ceiling,
                                         DEFAULT_GATE_DECREASE_FACTOR)
 
+    # Section 5C‑ii: fresh per-device large-payload baseline. Runs every
+    # calibration pass — never carried over from a previous boot (5C‑ii.2)
+    # — and is independent of the three Gate objects above; nothing here
+    # is wired into any semaphore or lane-count sizing (that's 5C‑i).
+    large_upload_samples, large_download_samples = _sample_large_payload_baseline()
+    baseline_mbps_large = derive_large_payload_baseline(large_upload_samples,
+                                                          large_download_samples)
+    if baseline_mbps_large is None:
+        log.warning("[Calibration] Large-payload baseline: no fresh reading "
+                    "this run (Drive unavailable or every trial failed) — "
+                    "throttle_monitor's rolling learned baseline, if any, "
+                    "is the only signal available until the next calibration.")
+
     disk_ceiling = compute_disk_ceiling(write_mbps, free_disk_mb, largest_expected_file_mb)
     # Section 5A root-cause fix: derive_floor() naturally collapses to 0.0
     # here too when disk_ceiling is 0.0 (the free-disk-space fail-safe
@@ -617,6 +811,13 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
         "bandwidth_download_trials": len(download_samples) if download_samples else 0,
         "disk_write_trials": len(write_samples) if write_samples else 0,
         "calibration_blob_mb": _calibration_blob_mb(),
+        # Section 5C‑ii additions — diagnostics for the fresh large-payload
+        # reading, same "kept for diagnostics and 5F's re-run comparison"
+        # rationale as the trial-count fields above.
+        "large_payload_upload_trials": len(large_upload_samples),
+        "large_payload_download_trials": len(large_download_samples),
+        "large_payload_calibration_mb": LARGE_PAYLOAD_CALIBRATION_MB,
+        "baseline_mbps_large": baseline_mbps_large,
     }
 
     elapsed = time.monotonic() - t_start
@@ -625,6 +826,14 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
              f"admission: floor={admission_floor:.2f} ceiling={admission_ceiling:.2f} | "
              f"bandwidth: floor={bandwidth_floor:.2f}Mbps ceiling={bandwidth_ceiling:.2f}Mbps | "
              f"disk_io: floor={disk_floor:.2f}MB/s ceiling={disk_ceiling:.2f}MB/s | "
+             f"baseline_mbps_large="
+             f"{'n/a' if baseline_mbps_large is None else f'{baseline_mbps_large:.2f}MB/s'} | "
              f"raw={raw}")
 
-    return {"gates": gates, "raw": raw, "taken_under_load": taken_under_load}
+    # Section 5C‑ii: baseline_mbps_large surfaced as its own top-level key
+    # (not buried in `raw`, not folded into `gates`) because it isn't a
+    # Gate object — 5C‑i is what turns it into one (LARGE_PAYLOAD_SEMAPHORE's
+    # sizing input). state.initialize_local_gates() reads this key
+    # specifically to populate state.LOCAL_BASELINE_MBPS_LARGE.
+    return {"gates": gates, "raw": raw, "taken_under_load": taken_under_load,
+            "baseline_mbps_large": baseline_mbps_large}

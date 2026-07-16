@@ -18,6 +18,11 @@ Owns:
   • Adaptive velocity throttling.
   • TRANSFER_SEMAPHORE — shared between sync_ops (upload) and, indirectly,
     the overall transfer concurrency budget.
+  • LARGE_PAYLOAD_SEMAPHORE — [Section 5C‑i] the dedicated huge-payload
+    pool, independent of TRANSFER_SEMAPHORE. sync_ops.py acquires whichever
+    of the two pools config.is_huge_payload() routes a transfer to;
+    throttle_monitor.py resizes both every tick, proportionally capped
+    against Gate 0's admission ceiling so neither can starve the other.
   • _active_listeners — the list of live Firebase stream handles. Shared
     between infra_stream.py (infrastructure streams) and stream_bridge.py
     (per-project streams) because both append to the same list and
@@ -127,6 +132,99 @@ def resize_transfer_semaphore(new_limit: int) -> int:
         _current_lanes = new_limit
     return _current_lanes
 
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Section 5C‑i (v25.5C‑i) — Large-Payload Dedicated Pool
+# ═══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑i.
+# LARGE_PAYLOAD_SEMAPHORE is the second, independent concurrency pool
+# 5C‑i.2 bullet 3 introduces — huge single-payload transfers now acquire
+# THIS semaphore (via sync_ops.py's router, config.is_huge_payload())
+# instead of competing with small-file bursts for TRANSFER_SEMAPHORE's
+# permits, which is the actual bug 5C‑i.1 describes ("one Gate 4 number
+# being asked to be simultaneously correct for two workloads").
+#
+# Lives here rather than throttle_monitor.py for the exact same reason
+# TRANSFER_SEMAPHORE/_current_lanes/_lane_lock/resize_transfer_semaphore
+# already do (see resize_transfer_semaphore's own docstring, JUDGMENT
+# CALL 1, above): this is L1, the one layer both sync_ops.py (L3, the
+# caller that acquires it) and throttle_monitor.py (L4, the caller that
+# resizes it every tick) can both import without breaking the
+# strictly-upward-only layering rule.
+#
+# JUDGMENT CALL — initial permit count: TRANSFER_SEMAPHORE starts at
+# DYNAMIC_MAX_LANES (config.py's own hardware-derived "reasonable default
+# until Section 4 wires in a live value" number — a real, if static,
+# figure). LARGE_PAYLOAD_SEMAPHORE has no equivalent static figure to
+# start from — its live sizing (throttle_monitor._derive_large_payload_
+# pool_target()) depends on BASELINE_MBPS_LARGE, a number that flatly does
+# not exist before calibration has run at least once this process. Rather
+# than guess a starting figure with no basis, this pool starts at 1 permit
+# — the same "never start optimistic" philosophy gate.Gate.current_limit
+# already uses (starts at floor, guide 2.4) — and is resized to a real,
+# derived value on the monitor's first tick, exactly like TRANSFER_
+# SEMAPHORE already is. A large-payload transfer that happens to start
+# before the first tick runs is throttled to fully-serial (1 lane), never
+# blocked outright — "never resize a pool to 0 permits" (existing
+# resize_transfer_semaphore rule, extended here to the new pool for the
+# same reason: a fully-starved semaphore is a worse failure than a slow
+# first transfer).
+LARGE_PAYLOAD_SEMAPHORE = threading.Semaphore(1)
+log.info("[State] LARGE_PAYLOAD_SEMAPHORE initialised with 1 permit "
+         "(inert floor — Section 5C‑i's throttle_monitor tick resizes this "
+         "to a real, BASELINE_MBPS_LARGE-derived value)")
+
+_current_large_lanes = 1
+_large_lane_lock      = threading.Lock()
+
+
+def resize_large_payload_semaphore(new_limit: int) -> int:
+    """[Section 5C‑i] LARGE_PAYLOAD_SEMAPHORE's own resize function — same
+    grow-releases-immediately / shrink-absorbs-in-background shape as
+    resize_transfer_semaphore() above (see that function's docstring for
+    the full reasoning on why a threading.Semaphore needs this pattern at
+    all). Deliberately a SEPARATE function with its own lock
+    (_large_lane_lock) and own background-shrink thread, not a shared/
+    parameterized helper with resize_transfer_semaphore() — a shrink of
+    one pool blocking on in-flight large transfers must never contend for
+    the same lock a same-tick resize of the OTHER pool needs, which a
+    single shared lock would introduce as an unnecessary coupling between
+    two pools 5C‑i's whole point is to make independent.
+
+    Never resizes to 0 or fewer permits, same rule and same reason as
+    resize_transfer_semaphore().
+    """
+    global _current_large_lanes
+    new_limit = max(1, int(new_limit))
+    with _large_lane_lock:
+        delta = new_limit - _current_large_lanes
+        if delta > 0:
+            for _ in range(delta):
+                LARGE_PAYLOAD_SEMAPHORE.release()
+            log.debug(f"[State] resize_large_payload_semaphore: "
+                      f"{_current_large_lanes} -> {new_limit} "
+                      f"(+{delta}, released immediately)")
+        elif delta < 0:
+            shrink_by = -delta
+            def _shrink(n):
+                for _ in range(n):
+                    LARGE_PAYLOAD_SEMAPHORE.acquire()
+                log.debug(f"[State] resize_large_payload_semaphore: absorbed "
+                          f"{n} permit(s) in background (shrink to "
+                          f"{new_limit} complete)")
+            threading.Thread(target=_shrink, args=(shrink_by,),
+                              name="LargePayloadLaneShrink", daemon=True).start()
+            log.debug(f"[State] resize_large_payload_semaphore: "
+                      f"{_current_large_lanes} -> {new_limit} (-{shrink_by}, "
+                      f"absorbing in background — may lag until in-flight "
+                      f"large transfers release)")
+        else:
+            log.debug(f"[State] resize_large_payload_semaphore: no change "
+                      f"({new_limit})")
+        _current_large_lanes = new_limit
+    return _current_large_lanes
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # MultiGate Section 2 — Per-Device Gates & Calibration
 # ═══════════════════════════════════════════════════════════════════════════
@@ -145,6 +243,43 @@ def resize_transfer_semaphore(new_limit: int) -> int:
 # zero-behavior-change check in CHANGES_v25.2.md).
 LOCAL_GATES: dict = {}
 _local_gates_lock = threading.Lock()
+
+# ── Section 5C‑ii addition ──────────────────────────────────────────────────
+# The fresh, per-device large-payload baseline calibration.py's
+# run_startup_calibration() measures this run — alongside LOCAL_GATES,
+# populated by the same initialize_local_gates() call below, for the same
+# reason: state.py is the one place already trusted to turn calibration.py's
+# (L1) raw output into live shared state that an L4 module (throttle_monitor)
+# can read without importing calibration.py directly for something that
+# isn't itself a Gate object.
+#
+# JUDGMENT CALL: the 5C‑ii guide's own "files this sub-section needs" list
+# (upload only these to keep the chat small) names calibration.py, config.py,
+# and throttle_monitor.py (read-only) — not state.py. That list is written
+# for a hypothetical fresh, context-limited chat session; this session
+# already had the whole codebase loaded, and BASELINE_MBPS_LARGE cannot
+# reach throttle_monitor.py at all without crossing the L1→L4 layer boundary
+# somewhere, which only an L1-or-higher module already on both sides
+# (state.py, exactly like it already does for LOCAL_GATES) can do without
+# calibration.py importing something above it. Flagging this explicitly
+# rather than silently touching a file the guide didn't list.
+#
+# None until initialize_local_gates() has run at least once this process, or
+# if Drive was unavailable during that run's large-payload probe. Never
+# carried over from a previous boot (5C‑ii.2: recomputed fresh every
+# calibration pass) — force=True recalibration below overwrites this the
+# same way it overwrites LOCAL_GATES.
+LOCAL_BASELINE_MBPS_LARGE = None
+
+
+def get_local_baseline_mbps_large():
+    """Current fresh-calibration large-payload baseline (MB/s), or None if
+    calibration hasn't run yet this process, or Drive was unavailable during
+    the large-payload probe on the last run. throttle_monitor.py combines
+    this with its own rolling learned baseline and uses whichever of the
+    two is more conservative — see that module's
+    _current_baseline_mbps_large()."""
+    return LOCAL_BASELINE_MBPS_LARGE
 
 
 def initialize_local_gates(force: bool = False) -> dict:
@@ -178,8 +313,16 @@ def initialize_local_gates(force: bool = False) -> dict:
         result = calibration.run_startup_calibration()
         LOCAL_GATES.clear()
         LOCAL_GATES.update(result["gates"])
+        # Section 5C‑ii: carry this run's fresh large-payload baseline
+        # across to throttle_monitor.py the same way LOCAL_GATES already
+        # carries the three Gate objects — global rebind (not update-in-
+        # place; there's no container to mutate for a single scalar/None).
+        global LOCAL_BASELINE_MBPS_LARGE
+        LOCAL_BASELINE_MBPS_LARGE = result.get("baseline_mbps_large")
         log.info(f"[State][MultiGate] initialize_local_gates: LOCAL_GATES "
-                 f"populated with {list(LOCAL_GATES.keys())}")
+                 f"populated with {list(LOCAL_GATES.keys())}, "
+                 f"LOCAL_BASELINE_MBPS_LARGE="
+                 f"{'n/a' if LOCAL_BASELINE_MBPS_LARGE is None else f'{LOCAL_BASELINE_MBPS_LARGE:.2f}MB/s'}")
         return LOCAL_GATES
 
 # ═══════════════════════════════════════════════════════════════════════════

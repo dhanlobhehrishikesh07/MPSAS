@@ -102,6 +102,114 @@ def target_seconds_per_chunk(latency_threshold_ms: float,
         return 0.0
     return (latency_threshold_ms / 1000.0) * margin
 
+# ── Section 5C‑ii (v25.5C‑ii) — Real Baseline & Rolling Corroboration ──────
+# Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑ii. Two
+# new constants only — this sub-section is explicitly scoped to "make
+# BASELINE_MBPS_LARGE a real number"; it does not touch semaphore/pool
+# sizing (that consumption is 5C‑i, which runs after this ships).
+#
+# LARGE_PAYLOAD_CALIBRATION_MB sizes the calibration probe used to measure
+# the large-payload baseline (calibration.py's
+# _sample_large_payload_baseline()). Expressed as a multiple of CHUNK_SIZE
+# rather than a second hardcoded MB constant, for the same reason 5A.3
+# derived the bandwidth probe from CHUNK_SIZE instead of a fixed 2MB blob:
+# a probe that isn't shaped like the transfer it's meant to represent
+# measures the wrong thing. A single CHUNK_SIZE blob is shaped like
+# ordinary small-file traffic (that's what the existing bandwidth probe
+# above already measures); a huge single payload is several chunks
+# back-to-back, so this probe needs to be several chunks too — not a
+# second single-chunk probe with a different label. 5 chunks deliberately
+# sits above throttle_monitor.py's HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD
+# (4.0) so the probe is unambiguously shaped like what that classifier
+# would itself call a huge-payload transfer — informational cross-
+# reference only, not a runtime dependency (config.py/calibration.py are
+# L0/L1 and must not import throttle_monitor.py, an L4 module).
+LARGE_PAYLOAD_CALIBRATION_CHUNKS = 5
+LARGE_PAYLOAD_CALIBRATION_MB = LARGE_PAYLOAD_CALIBRATION_CHUNKS * (CHUNK_SIZE // (1024 * 1024))
+
+# 5C‑ii.2 bullet 3 (verbatim): "maintain a rolling learned baseline
+# computed from real successful large-transfer throughput over the
+# trailing 30-60 minutes." No guide-specified number inside that range —
+# 45 minutes is the range's midpoint. Unlike RAM_HEADROOM_RESERVE_PCT
+# above (which has a stated reason to lean toward its conservative edge),
+# nothing in the guide favors either edge of this range, so the midpoint
+# is the more defensible default absent evidence either way. Named here
+# rather than left as a magic number inside throttle_monitor.py so
+# Section 4 testing can retune it in one place.
+ROLLING_LARGE_BASELINE_WINDOW_SECONDS = 45 * 60
+
+# ── Section 5C‑i (v25.5C‑i) — Large-Payload Dedicated Pool & Proportional Capping ──
+# Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑i. Two
+# things live here, promoted from throttle_monitor.py (L4) down to this L0
+# module, specifically so sync_ops.py (L3) — which needs the SAME
+# classifier to route a transfer to the right semaphore, per 5C‑i.2 bullet
+# 1 ("reuse the existing classifier ... as the router") — can reach them
+# without an L3 module importing an L4 module (MODULARIZATION.md's
+# strictly-upward-only layering rule; same reason report_chunk_result/
+# record_file_completed live in state.py instead of throttle_monitor.py —
+# see that module's docstring, JUDGMENT CALL 2).
+#
+# HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD used to be a throttle_monitor.py-only
+# module constant (guide 4A.3), used there for exactly one purpose:
+# _select_active_baseline() picking which fleet-wide throughput floor
+# (files/hour vs MB/s) applies to the current tick's rolling-window
+# average. 5C‑i.2 bullet 1 asks for that SAME classifier to also decide,
+# per file, which of the two transfer semaphores (TRANSFER_SEMAPHORE vs
+# LARGE_PAYLOAD_SEMAPHORE) a transfer's chunks acquire — "not just which
+# baseline applies to it." Moving the constant (and adding the one-line
+# is_huge_payload() wrapper below) here is the smallest change that lets
+# both call sites share one classifier instead of throttle_monitor.py
+# keeping its copy and sync_ops.py growing a second, driftable one.
+#
+# Value is UNCHANGED from its original guide-4A.3 introduction (4.0) —
+# this is a relocation, not a retune. One chunk per file is the
+# small-burst norm (CHUNK_SIZE=10MB comfortably covers most small files),
+# so anything averaging noticeably more chunks/file across a window is
+# workload-shaped like the huge-single-payload test case.
+HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD = 4.0
+
+
+def is_huge_payload(chunk_count: float) -> bool:
+    """THE classifier (5C‑i.2 bullet 1: "reuse the existing classifier ...
+    as the router"). One implementation, two call sites:
+      - throttle_monitor._select_active_baseline() passes a TICK-LEVEL
+        average (avg_chunks_per_file across a rolling window of recently
+        completed files) to decide which fleet-wide throughput floor
+        applies.
+      - sync_ops._upload_file_chunks() passes a single file's own
+        total_chunks (that file's "average" chunks-per-file with n=1) to
+        decide which semaphore (TRANSFER_SEMAPHORE vs
+        LARGE_PAYLOAD_SEMAPHORE) its transfer acquires.
+    Both readings are the same *shape* of number (chunks-per-file, over
+    some window of one file or many) compared against the same threshold
+    — that is what makes sharing one function correct rather than a
+    coincidental reuse of a similarly-named constant.
+    """
+    return chunk_count >= HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD
+
+
+# LARGE_PAYLOAD_POOL_RESERVE_PCT — 5C‑i.2 bullet 4 (verbatim): "Reserve the
+# large-payload share as a proportion of that ceiling, never as a fixed
+# lane count or an uncapped second pool." No guide-specified number.
+# Chosen conservatively small (a quarter of Gate 0's admission ceiling)
+# for two reasons the guide itself supplies:
+#   1. 5C‑i.3's non-negotiable constraint: reserving pool capacity for
+#      large payloads "must not reduce the small-file pool's share below
+#      what sustains 9,000-11,000 files/hour" — the small-file pool is the
+#      one with a hard numeric success criterion attached to it, so it
+#      gets the majority share by default.
+#   2. Huge single-payload transfers are the LESS FREQUENT of the two
+#      workload shapes in the design guide's own worked scenarios (test #3
+#      "mixed workload" pairs a small-file burst against occasional large
+#      transfers, not the reverse) — a quarter of the ceiling is enough to
+#      stop a large transfer from being starved to zero lanes by a
+#      small-file burst (the bug this sub-section fixes) without handing
+#      it a share disproportionate to how often it actually runs.
+# Retunable in one place; 5C‑i.3 asks that test #1 (small-file baseline)
+# be re-verified on reference hardware immediately after any change here.
+LARGE_PAYLOAD_POOL_RESERVE_PCT = 0.25
+
+
 # ── ISSUE 1 FIX — Surgery 1 ─────────────────────────────────────────────────
 # Bounded wait for a Transfer entry's "ready" event (see state.py
 # get_or_create_ready_event). Not a guess about ordinary timing anymore —
@@ -183,3 +291,9 @@ log.info(f"[Config] RETRY_WAIT_SECONDS={RETRY_WAIT_SECONDS}  "
          f"TRANSFER_QUEUE_WORKERS={TRANSFER_QUEUE_WORKERS}  (Issue 1 fix)")
 log.info(f"[Config] GATE_NAMES={GATE_NAMES}  (MultiGate Section 1 — vocabulary only, "
          f"DYNAMIC_MAX_LANES still authoritative until Section 4)")
+log.info(f"[Config] LARGE_PAYLOAD_CALIBRATION_MB={LARGE_PAYLOAD_CALIBRATION_MB}  "
+         f"ROLLING_LARGE_BASELINE_WINDOW_SECONDS={ROLLING_LARGE_BASELINE_WINDOW_SECONDS}  "
+         f"(Section 5C‑ii)")
+log.info(f"[Config] HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD={HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD}  "
+         f"LARGE_PAYLOAD_POOL_RESERVE_PCT={LARGE_PAYLOAD_POOL_RESERVE_PCT}  "
+         f"(Section 5C‑i)")

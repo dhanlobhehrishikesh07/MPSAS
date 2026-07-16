@@ -75,11 +75,10 @@ behavior change by itself — only starting the monitor thread does.
    already owns LOCAL_GATES, so it's the natural home for the function
    that writes into it.
 3. BASELINE_MBPS_LARGE (guide 4A.3 CAUTION box: "track two separate
-   baselines") has no guide-specified number, same situation as
-   fleet_client.DEFAULT_QUOTA_TOKENS_MAX / calibration's
-   AVG_WORKER_MB_FOOTPRINT_ESTIMATE. Left as an explicit TODO(4B) constant
-   below rather than a silently-guessed number — 4B's huge-payload test
-   (guide 4.4 test #2) is what should produce the real measurement.
+   baselines") originally had no guide-specified number and shipped as an
+   explicit TODO(4B) constant (`= None`) rather than a silently-guessed
+   number. Section 5C‑ii (below) replaces that placeholder with a real,
+   per-device, live-combined reading — see that section's docstring block.
 
 CAUTION (guide 4A.3 box, verbatim intent) — do not blend the small-file
 baseline and the huge-payload baseline into one number. This module keeps
@@ -117,17 +116,128 @@ This section changes ONLY how the three local gate readings are combined
 into local_derived. It does not touch calibration.py (5A, already shipped),
 does not add the large-payload pool or BASELINE_MBPS_LARGE (5C), does not
 add requeue or enforcement (5D), and does not touch fleet_client.py (5E).
+
+── Section 5C‑ii (v25.5C‑ii) — Real Baseline & Rolling Corroboration ──────
+Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑ii. Root
+cause: BASELINE_MBPS_LARGE was `None`, so check_mbps_floor()'s huge-payload
+branch returned "not triggered" unconditionally — a safety net that was
+wired but structurally incapable of ever firing (see calibration.py's own
+5C‑ii docstring block for the full root-cause writeup; that module is
+where the actual measurement now happens).
+
+This module's part of the fix is narrow by design — the guide scopes
+this sub-section's throttle_monitor.py involvement to "read-only
+reference, to confirm check_throughput_floor's call site; no sizing
+logic changes here." That constraint is honored in full for concurrency/
+pool sizing: local_derived, gate4, resize_transfer_semaphore(), and every
+lane/semaphore computation in _run_tick() below are byte-for-byte
+unchanged by this section. The one thing that could NOT be left
+untouched is the BASELINE_MBPS_LARGE constant itself — leaving it as a
+permanent `None` would mean the deliverable ("the large-payload branch
+can now trigger") never actually lands, since this file is where that
+branch lives. That edit is the smallest one that closes the gap:
+
+  - BASELINE_MBPS_LARGE the hardcoded `None` constant is gone. In its
+    place, _current_baseline_mbps_large() computes a live value every
+    tick by combining two independent sources (5C‑ii.2 bullet 4 — "use
+    whichever ... is more conservative"):
+      1. The fresh per-device calibration reading
+         (state.get_local_baseline_mbps_large() — calibration.py
+         recomputes this every process start, never carries it over
+         from a previous boot).
+      2. A rolling learned baseline computed from this run's own real
+         large-transfer traffic over the trailing
+         config.ROLLING_LARGE_BASELINE_WINDOW_SECONDS (30-60 minutes;
+         5C‑ii.2 bullet 3) — reusing _rolling_window_stats() below with a
+         longer window than the 30s tick-level window it's normally
+         called with, rather than building a second rolling-average
+         mechanism next to state.py's existing completion deques.
+    "More conservative" follows this module's and calibration.py's
+    existing convention throughout: the LOWER of the two candidate
+    numbers, so a device whose calibration run happened to look faster
+    than what real traffic actually sustains (or vice versa) doesn't
+    make the safety net cry wolf in either direction.
+  - check_mbps_floor() takes the baseline as a parameter now
+    (`baseline_mbps_large`) instead of reading the old module-global
+    directly — same not-triggered/unchanged-counter behavior as before
+    whenever no baseline is available yet (device hasn't finished
+    calibration this run AND has no large-transfer history yet); just a
+    real source feeding it now instead of a permanent placeholder.
+
+Explicit non-goal, restated from calibration.py: this section does not
+wire BASELINE_MBPS_LARGE into LARGE_PAYLOAD_SEMAPHORE or any pool/lane
+sizing. That consumption is 5C‑i, which runs after this ships.
+
+── Section 5C‑i (v25.5C‑i) — Large-Payload Dedicated Pool & Proportional
+   Capping ──────────────────────────────────────────────────────────────
+Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑i. Root
+cause (5C‑i.1): small-file bursts and huge single-payload transfers share
+ONE concurrency pool (TRANSFER_SEMAPHORE), sized from one Gate 4 number —
+the design guide's own "weigh station treating trucks and motorcycles
+under different sub-policies on the same road" analogy describes exactly
+the split that never got built into code. This section builds it.
+
+  - HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD and the classifier that compares
+    against it (is_huge_payload()) moved DOWN to config.py (L0) this
+    section — see that module's own 5C‑i block for why: sync_ops.py (L3)
+    needs the identical classifier to route a transfer's pool acquisition,
+    and an L3 module cannot import this L4 module. _select_active_
+    baseline() below is updated to call config.is_huge_payload() instead
+    of comparing against a module-local copy of the same threshold — same
+    behavior, one fewer place the number could drift.
+
+  - state.LARGE_PAYLOAD_SEMAPHORE (new, state.py) is the dedicated
+    huge-payload pool sync_ops.py's router now acquires instead of
+    TRANSFER_SEMAPHORE whenever config.is_huge_payload(total_chunks) is
+    true for that file.
+
+  - _run_tick() below sizes BOTH pools every tick:
+      1. TRANSFER_SEMAPHORE's local_derived/gate4 computation (5B) is
+         completely UNCHANGED — 5C‑i.2 bullet 2: "No change to how the
+         small-file pool is derived." A proportional cap is applied to
+         the RESULT afterward (next bullet), which is a clamp step, not a
+         change to the derivation itself.
+      2. Both pools' final numbers are proportionally capped against Gate
+         0's admission ceiling (admission_gate.safety_ceiling — the
+         physical limit from calibration, not its live AIMD-evaluated
+         current_limit) so they can never together exceed it (5C‑i.2
+         bullet 4). LARGE_PAYLOAD_POOL_RESERVE_PCT (config.py) sets the
+         large pool's proportional share; the small pool's cap is
+         whatever's left (admission_ceiling - large_share_ceiling). This
+         is a hard structural guarantee — it holds regardless of what
+         fleet leases or baselines do on any given tick, by construction
+         (see _run_tick's own comments).
+      3. LARGE_PAYLOAD_SEMAPHORE's own target is derived by
+         _derive_large_payload_pool_target() — same gate-chain shape as
+         TRANSFER_SEMAPHORE's, with the bandwidth signal replaced by
+         BASELINE_MBPS_LARGE (5C‑ii's real, per-device number) and
+         disk_io's lane count REUSED from the same tick's small-pool
+         computation rather than recomputed (both pools' transfers hit
+         the same physical disk).
+
+This section does not touch calibration.py (5C‑ii, already shipped), does
+not add requeue/enforcement (5D), and does not touch fleet_client.py (5E)
+— it does not request a second, independent fleet lease for the
+large-payload pool; see _derive_large_payload_pool_target()'s own
+docstring for that judgment call.
 """
 import collections
 import threading
 import time
 
 import debug_logger as log
-from .config import DYNAMIC_MAX_LANES, CHUNK_SIZE, target_seconds_per_chunk
+from .config import (
+    DYNAMIC_MAX_LANES, CHUNK_SIZE, target_seconds_per_chunk,
+    ROLLING_LARGE_BASELINE_WINDOW_SECONDS,
+    HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD, is_huge_payload,
+    LARGE_PAYLOAD_POOL_RESERVE_PCT,
+)
 from .gate import rate_to_lanes, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC
 from .state import (
     LOCAL_GATES, initialize_local_gates, resize_transfer_semaphore,
+    resize_large_payload_semaphore,
     report_chunk_result, record_file_completed, get_recent_completions,
+    get_local_baseline_mbps_large,
 )
 from . import fleet_client
 
@@ -164,21 +274,19 @@ BASELINE_FILES_PER_HOUR = 9000        # conservative edge of the known-good rang
 SUSTAINED_BREACH_TICKS = 3            # must breach 3 consecutive ticks, not 1
 
 # CAUTION (guide 4A.3 box): the huge-payload workload needs its OWN MB/s
-# baseline, never blended with BASELINE_FILES_PER_HOUR. No guide-specified
-# number exists yet — TODO(4B): replace with the real measured sustained
-# MB/s from test #2 (guide 4.4) on reference hardware. Left unset (None)
-# rather than a guessed number so a large-payload run can't silently trip
-# (or silently fail to trip) the floor against a placeholder.
-BASELINE_MBPS_LARGE = None            # TODO(4B): set from test #2's measurement
+# baseline, never blended with BASELINE_FILES_PER_HOUR. Section 5C‑ii
+# replaces what used to be a permanent `BASELINE_MBPS_LARGE = None`
+# placeholder here with a live value computed every tick by
+# _current_baseline_mbps_large() below (fresh per-device calibration +
+# rolling learned baseline, whichever is more conservative) — see this
+# module's own 5C‑ii docstring block for the full writeup.
 
-# Chunk-to-file-count ratio above which a tick's workload is treated as
-# "huge-payload" rather than "small-file burst" for baseline selection
-# (guide 4A.3: "pick which one applies from the current workload's average
-# chunk-to-file ratio"). Not guide-specified numerically; one chunk per
-# file is the small-burst norm (CHUNK_SIZE=10MB comfortably covers most
-# small files), so anything averaging noticeably more chunks/file across
-# the window is workload-shaped like the huge-single-payload test case.
-HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD = 4.0
+# HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD (guide 4A.3: "pick which [baseline]
+# applies from the current workload's average chunk-to-file ratio") now
+# lives in config.py (Section 5C‑i) — imported above — so sync_ops.py's
+# pool router can share the identical classifier instead of this module
+# keeping a private copy. Still 4.0, unchanged; see config.py's 5C‑i block
+# for the full reasoning.
 
 # guide 4C.1 step 6: throughput-floor *enforcement* is the LAST rollout
 # step, enabled only once tuned. This module builds the check (below) and
@@ -198,19 +306,26 @@ def check_throughput_floor(rolling_fph, breach_counter):
     return triggered, breach_counter
 
 
-def check_mbps_floor(rolling_mbps, breach_counter):
+def check_mbps_floor(rolling_mbps, breach_counter, baseline_mbps_large=None):
     """Same shape as check_throughput_floor, for the huge-payload workload's
     MB/s baseline (guide 4A.3 CAUTION box — the two baselines are checked
-    separately, never blended). No-ops (returns not-triggered, unchanged
-    counter) while BASELINE_MBPS_LARGE is unset — see TODO above.
+    separately, never blended).
+
+    Section 5C‑ii: `baseline_mbps_large` is now supplied by the caller
+    (_current_baseline_mbps_large() below — fresh calibration + rolling
+    corroboration, whichever is more conservative) instead of this
+    function reading a permanently-None module constant. Still no-ops
+    (not-triggered, counter unchanged) whenever no baseline is available
+    yet — same fail-quiet behavior as before 5C‑ii, just a real source
+    feeding it now instead of a TODO.
     """
-    if BASELINE_MBPS_LARGE is None:
+    if baseline_mbps_large is None:
         return False, breach_counter
-    breach_counter = breach_counter + 1 if rolling_mbps < BASELINE_MBPS_LARGE else 0
+    breach_counter = breach_counter + 1 if rolling_mbps < baseline_mbps_large else 0
     triggered = breach_counter >= SUSTAINED_BREACH_TICKS
     if triggered:
         log.warning(f'[FleetMonitor] sustained MB/s breach: '
-                    f'{rolling_mbps:.1f} MB/s < {BASELINE_MBPS_LARGE} for {breach_counter} ticks')
+                    f'{rolling_mbps:.1f} MB/s < {baseline_mbps_large:.1f} for {breach_counter} ticks')
     return triggered, breach_counter
 
 
@@ -259,11 +374,124 @@ def _rolling_window_stats(window_seconds: float):
     return files_per_hour, avg_chunks, mbps
 
 
+def _current_baseline_mbps_large():
+    """Section 5C‑ii.2 bullet 4 (verbatim): "At any point check_throughput_
+    floor needs a comparison value, use whichever of the two — fresh
+    calibration or rolling baseline — is more conservative at that
+    moment."
+
+    Combines:
+      1. state.get_local_baseline_mbps_large() — this process's fresh
+         per-device calibration reading (calibration.py, recomputed every
+         calibration pass, never carried over from a previous boot).
+      2. A rolling learned baseline over the trailing
+         ROLLING_LARGE_BASELINE_WINDOW_SECONDS (30-60 min) of this
+         device's own real large-transfer traffic — reusing
+         _rolling_window_stats() with a longer window than the 30s
+         tick-level call in _monitor_loop below, rather than a second
+         rolling-average mechanism next to state.py's existing completion
+         deques.
+
+    "More conservative" = the LOWER of the two, matching this codebase's
+    consistent use of "conservative" to mean "assume less, protect
+    against overconfidence" throughout calibration.py.
+
+    _rolling_window_stats() returns 0.0 (not None) for a window with zero
+    completions — that's indistinguishable from a genuine 0 MB/s reading
+    using its return value alone, so a zero rolling reading is treated
+    here as "no rolling reading yet", not as a real sample that would
+    instantly out-conservative a perfectly good fresh calibration value.
+
+    Returns None if neither source has a reading yet — check_mbps_floor's
+    existing None handling is unchanged: None means "not enough
+    information", not "0 MB/s".
+    """
+    fresh = get_local_baseline_mbps_large()
+    _, _, rolling_raw = _rolling_window_stats(ROLLING_LARGE_BASELINE_WINDOW_SECONDS)
+    rolling = rolling_raw if rolling_raw > 0 else None
+    candidates = [v for v in (fresh, rolling) if v is not None]
+    return min(candidates) if candidates else None
+
+
 def _select_active_baseline(avg_chunks_per_file: float) -> str:
     """guide 4A.3: "pick which [baseline] applies from the current
     workload's average chunk-to-file ratio". Returns "files" or "mbps".
+
+    Section 5C‑i: now calls config.is_huge_payload() — the same
+    classifier sync_ops.py's pool router uses — instead of comparing
+    against a module-local copy of the threshold.
     """
-    return "mbps" if avg_chunks_per_file >= HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD else "files"
+    return "mbps" if is_huge_payload(avg_chunks_per_file) else "files"
+
+
+def _derive_large_payload_pool_target(disk_io_lanes, granted: float,
+                                       large_share_ceiling: int) -> int:
+    """Section 5C‑i.2 bullet 3 — LARGE_PAYLOAD_SEMAPHORE's target lane
+    count for this tick. Same gate-chain shape as TRANSFER_SEMAPHORE's
+    local_derived (5B: convert every RATE to a lane COUNT, then min()),
+    but:
+
+      - bandwidth's signal is BASELINE_MBPS_LARGE (this pool's own, real,
+        per-device large-transfer baseline — 5C‑ii's
+        _current_baseline_mbps_large(), fresh calibration + rolling
+        corroboration, whichever is more conservative) instead of the
+        live bandwidth gate's small-chunk reading. Converted through the
+        SAME rate_to_lanes() formula 5B introduced, using the bandwidth
+        gate's own latency_threshold_ms for target_seconds —
+        BASELINE_MBPS_LARGE describes network throughput, the same kind
+        of resource the bandwidth gate measures, just sampled with a
+        large-transfer probe instead of a single-chunk one (calibration.py
+        5C‑ii).
+      - disk_io's lane count is REUSED from the caller (this tick's
+        small-pool computation), not recomputed — large transfers write
+        to the same physical disk small-file transfers do, so a second,
+        independently-computed disk_io reading for the same tick would
+        just be a race against the first one for no benefit.
+      - the fleet-lease slice is a proportional share of the SAME lease
+        already granted this tick (`granted`), not a second try_lease()
+        call. JUDGMENT CALL: the guide does not specify whether the
+        large-payload pool should hold its own independent lease: it
+        draws from the one shared fleet quota, it doesn't get a second
+        one. A second per-tick Firebase round trip purely to re-derive a
+        number that would just be a fixed proportion of one already in
+        hand adds cost (and a second point where the tick could fail)
+        without adding information.
+
+    Falls back toward 1 lane whenever a required input isn't available
+    yet (no baseline_mbps_large this run, or the fleet lease this tick is
+    thin/zero) — "never start optimistic" on a pool with an incomplete
+    picture, same philosophy as gate.Gate.current_limit starting at floor
+    (guide 2.4). Always capped at large_share_ceiling regardless of what
+    the gate-chain minimum comes out to (5C‑i.2 bullet 4) — this is the
+    structural half of the proportional-cap guarantee; see _run_tick().
+    """
+    candidates = []
+
+    baseline_mbps_large = _current_baseline_mbps_large()
+    bandwidth_gate = LOCAL_GATES.get("bandwidth")
+    if baseline_mbps_large is not None and bandwidth_gate is not None:
+        target_seconds = target_seconds_per_chunk(bandwidth_gate.latency_threshold_ms)
+        candidates.append(rate_to_lanes(baseline_mbps_large, RATE_UNIT_MB_PER_SEC,
+                                         target_seconds, CHUNK_SIZE))
+
+    if disk_io_lanes is not None:
+        candidates.append(disk_io_lanes)
+
+    # Proportional slice of THIS tick's already-granted fleet lease
+    # (never a second try_lease() call — see docstring above). A
+    # zero/thin lease correctly drags this candidate toward 0, which the
+    # final max(1, ...) below then floors at the "never fully starve"
+    # minimum, same rule TRANSFER_SEMAPHORE's own gate4 follows.
+    candidates.append(granted * LARGE_PAYLOAD_POOL_RESERVE_PCT)
+
+    if not candidates:
+        # Nothing to derive from at all (shouldn't normally happen — the
+        # fleet-lease candidate above is always appended — kept as a
+        # defensive floor in case that ever changes).
+        return 1
+
+    derived = min(candidates)
+    return max(1, min(int(derived), large_share_ceiling))
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -348,7 +576,12 @@ def _monitor_loop(project: str, tick_interval: float):
             triggered, breach_counter_files = check_throughput_floor(fph, breach_counter_files)
             breach_counter_mbps = 0
         else:
-            triggered, breach_counter_mbps = check_mbps_floor(mbps, breach_counter_mbps)
+            # Section 5C‑ii: live value (fresh calibration + rolling
+            # corroboration, whichever is more conservative) instead of
+            # the old permanently-None module constant.
+            current_baseline_mbps_large = _current_baseline_mbps_large()
+            triggered, breach_counter_mbps = check_mbps_floor(
+                mbps, breach_counter_mbps, current_baseline_mbps_large)
             breach_counter_files = 0
 
         if triggered and ENABLE_THROUGHPUT_FLOOR_ENFORCEMENT:
@@ -367,11 +600,21 @@ def _monitor_loop(project: str, tick_interval: float):
 
 
 def _run_tick(project: str, tick_num: int, tick_interval: float):
-    """One monitor tick (guide 4A.1's three responsibilities):
+    """One monitor tick (guide 4A.1's three responsibilities, plus 5C‑i's
+    dedicated large-payload pool):
       1. evaluate() Gates 0-2, honoring any active fleet cooldown (3.4/3.5)
       2. fleet-lease check + Gate 4 derivation (3.3)
+      2b. [5C‑i] proportional cap of both pools against Gate 0's ceiling
       3. resize the real thread pool from Gate 4's derived value (4A.2)
+      3b. [5C‑i] resize LARGE_PAYLOAD_SEMAPHORE from its own derived value
     """
+    # disk_io's lane count for this tick, captured below so 5C‑i's
+    # large-payload pool sizing can reuse it instead of recomputing —
+    # both pools' transfers hit the same physical disk. Stays None on a
+    # cooldown tick (the loop below doesn't run), same "not available yet"
+    # meaning _derive_large_payload_pool_target() already handles.
+    disk_io_lanes = None
+
     # ── 1. Fleet cooldown gate (guide 3.4/3.5) ──────────────────────────
     cooldown_active = fleet_client.is_global_cooldown_active(project)
     if cooldown_active:
@@ -412,6 +655,10 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
             target_seconds = target_seconds_per_chunk(gate.latency_threshold_ms)
             lanes = rate_to_lanes(raw_value, unit, target_seconds, CHUNK_SIZE)
             local_limits_as_lane_counts.append(lanes)
+            if name == "disk_io":
+                # [5C‑i] captured for reuse by the large-payload pool below
+                # — see _derive_large_payload_pool_target()'s docstring.
+                disk_io_lanes = lanes
         local_derived = (min(local_limits_as_lane_counts)
                           if local_limits_as_lane_counts else get_gate4_limit())
 
@@ -426,10 +673,44 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
     # never bypassing the lease, even when it's empty because the pool is
     # legitimately exhausted right now.
     gate4 = max(0, gate4)
+
+    # ── 2b. Section 5C‑i: proportional cap against Gate 0's admission
+    #      ceiling. This is a clamp applied AFTER gate4's derivation above
+    #      — 5C‑i.2 bullet 2's "no change to how the small-file pool is
+    #      derived" refers to that derivation (5B's min() chain, untouched
+    #      above); this is the separate structural cap 5C‑i.2 bullet 4
+    #      requires so TRANSFER_SEMAPHORE and LARGE_PAYLOAD_SEMAPHORE can
+    #      never together exceed the ceiling. admission_gate.safety_
+    #      ceiling (the physical, calibrated limit — guide 2.3) is used
+    #      here, not admission.evaluate()'s live AIMD value, because the
+    #      reservation is meant to be a stable structural split, not one
+    #      that shifts every time the admission gate's own AIMD state
+    #      moves. ────────────────────────────────────────────────────────
+    admission_gate = LOCAL_GATES.get("admission")
+    admission_ceiling = (admission_gate.safety_ceiling if admission_gate is not None
+                          else DYNAMIC_MAX_LANES)
+    large_share_ceiling = max(1, int(admission_ceiling * LARGE_PAYLOAD_POOL_RESERVE_PCT))
+    small_share_ceiling = max(1, int(admission_ceiling) - large_share_ceiling)
+    # By construction, small_share_ceiling + large_share_ceiling never
+    # exceeds admission_ceiling — the non-negotiable half of 5C‑i.2 bullet
+    # 4 — regardless of what gate4/large_target independently derive to
+    # below.
+    if gate4 > 0:
+        gate4 = min(gate4, small_share_ceiling)
     _set_gate4_limit(gate4 if gate4 > 0 else 1)   # never resize the pool to 0 permits
 
     # ── 3. Resize the real thread pool from Gate 4's derived value ─────
     resize_transfer_semaphore(get_gate4_limit())
+
+    # ── 3b. Section 5C‑i: size LARGE_PAYLOAD_SEMAPHORE. Same gate-chain
+    #      shape as TRANSFER_SEMAPHORE's local_derived, with the bandwidth
+    #      signal replaced by BASELINE_MBPS_LARGE and disk_io's lane count
+    #      reused from step 1 above — see _derive_large_payload_pool_
+    #      target()'s own docstring for the full reasoning. ─────────────
+    large_target = _derive_large_payload_pool_target(
+        disk_io_lanes=disk_io_lanes, granted=granted,
+        large_share_ceiling=large_share_ceiling)
+    resize_large_payload_semaphore(large_target)
 
     # ── Periodic fleet upkeep (heartbeat, refill, stale-lease reclaim) ──
     if tick_num % FLEET_UPKEEP_EVERY_N_TICKS == 0:
@@ -449,4 +730,8 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
 
     log.debug(f"[ThrottleMonitor] tick {tick_num}: local_derived={local_derived:.3f} "
               f"requested={requested} granted={granted} -> gate4={get_gate4_limit()} "
-              f"cooldown_active={cooldown_active}")
+              f"cooldown_active={cooldown_active} | "
+              f"[5C‑i] admission_ceiling={admission_ceiling:.2f} "
+              f"small_share_ceiling={small_share_ceiling} "
+              f"large_share_ceiling={large_share_ceiling} "
+              f"large_target={large_target}")

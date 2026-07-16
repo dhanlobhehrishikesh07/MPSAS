@@ -19,10 +19,11 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import debug_logger as log
-from .config import CHUNK_SIZE
+from .config import CHUNK_SIZE, is_huge_payload
 from .utils import _now_ts, _sha256
 from .state import (
-    LIVE_STATE, TRANSFER_SEMAPHORE, _unmark_sender_uploading,
+    LIVE_STATE, TRANSFER_SEMAPHORE, LARGE_PAYLOAD_SEMAPHORE,
+    _unmark_sender_uploading,
     report_chunk_result, record_file_completed,
 )
 from .firebase_client import _fb_ref, get_device_name
@@ -105,6 +106,15 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
     This closes the double-fire redundant-upload window: any Created/
     Modified event that arrives for this path while the upload is still
     running is skipped by the watcher instead of starting a second upload.
+
+    [Section 5C‑i] Pool routing: total_chunks is this file's own
+    chunks-per-file "average" (n=1), passed through config.is_huge_payload()
+    — the SAME classifier throttle_monitor._select_active_baseline() uses
+    for the tick-level rolling average — to decide whether this transfer
+    acquires TRANSFER_SEMAPHORE (small-file pool) or LARGE_PAYLOAD_SEMAPHORE
+    (dedicated huge-payload pool, state.py). This is the "router" 5C‑i.2
+    bullet 1 describes: the split is structural (a different semaphore
+    object), not just a different baseline number applied after the fact.
     """
     if path_key is None:
         path_key = str(local_path).lower()
@@ -113,6 +123,13 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
 
     try:
         chunk_payload: dict = {}
+        # [5C‑i] Route to the correct pool once, up front — total_chunks
+        # doesn't change over the life of this upload, so the classifier
+        # only needs to run once, not per-chunk.
+        transfer_pool = (LARGE_PAYLOAD_SEMAPHORE if is_huge_payload(total_chunks)
+                          else TRANSFER_SEMAPHORE)
+        pool_name = "LARGE_PAYLOAD_SEMAPHORE" if transfer_pool is LARGE_PAYLOAD_SEMAPHORE \
+            else "TRANSFER_SEMAPHORE"
 
         def upload_worker(idx):
             worker_service = get_drive_service()
@@ -148,9 +165,10 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                 log.error(f"[Upload:Chunk-{idx}] Exception: {e}", exc_info=True)
                 return idx, None
 
-        with TRANSFER_SEMAPHORE:
-            log.debug(f"[Upload] Acquired transfer semaphore, dispatching {total_chunks} "
-                      f"chunk worker(s) for {local_path.name} (max_workers=5)")
+        with transfer_pool:
+            log.debug(f"[Upload] Acquired {pool_name} (total_chunks={total_chunks}), "
+                      f"dispatching {total_chunks} chunk worker(s) for "
+                      f"{local_path.name} (max_workers=5)")
             with ThreadPoolExecutor(max_workers=5) as executor:
                 futures = [executor.submit(upload_worker, i) for i in range(total_chunks)]
                 for future in as_completed(futures):
