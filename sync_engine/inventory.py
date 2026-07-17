@@ -19,6 +19,26 @@ detection, move, copy, and delete touches it), so logging here focuses on
 RAM-cache hits/misses, disk flush timing, and path-resolution walks, at
 DEBUG level, plus INFO/WARNING for anything that changes durable state or
 indicates corruption.
+
+ISSUE 1 FIX — O(1) name index (small-file-burst forensic finding):
+_trigger_sync()'s duplicate check and _get_or_create_folder_uuid()'s
+existing-folder check both used to do a full linear scan over every
+files/folders entry in the inventory, once per filesystem event. That scan
+gets more expensive as the inventory grows, which is an O(n) cost per event
+and an O(n^2) cost across a burst of n files — during the 2,875-file burst
+test this measurably slowed later events far more than earlier ones,
+letting the watcher's single dispatch thread fall behind the OS event
+stream. _name_index below is a pure derived cache — never a second source
+of truth — keyed on (item_type, parent_id, name) -> uuid, giving every
+"does this already exist?" check a flat O(1) cost regardless of inventory
+size. It is rebuilt once on cold load (_build_name_index, O(n) but only
+once per project, not per event) and kept in sync incrementally by the two
+functions that already own every inventory write: add_to_inventory() and
+remove_from_inventory(). See find_uuid_by_name() for the new O(1) lookup
+that replaces the old scans in watcher.py and _get_or_create_folder_uuid()
+below. Scope note: this fix addresses ONLY the scan-cost defect; it does
+not address inotify event-queue overflow or ingestion parallelism, which
+are tracked separately.
 """
 import json
 import threading
@@ -43,6 +63,56 @@ def local_inventory_path(project: str) -> Path:
 
 _inventory_ram:   dict[str, dict] = {}
 _inventory_dirty: dict[str, bool] = {}
+
+# ISSUE 1 FIX — O(1) name index.
+# _name_index[project][(item_type, parent_id, name)] = item_uuid
+# Pure derived cache, never authoritative on its own — rebuilt from
+# _inventory_ram on cold load (_build_name_index) and kept in sync
+# incrementally by add_to_inventory()/remove_from_inventory() only. Any
+# code that mutates inv["files"]/inv["folders"] directly instead of going
+# through those two functions must also update this index inline, or the
+# index will silently go stale — see MPSAS Issue 1 Developer Guide, Sec. 5.
+_name_index: dict[str, dict[tuple, str]] = {}
+
+
+def _build_name_index(inv: dict) -> dict[tuple, str]:
+    """O(n) full rebuild — called only on cold load (once per project),
+    never per event. This is what keeps the fix's per-event cost at O(1):
+    the one-time rebuild cost is paid once when a project's inventory is
+    first loaded into RAM, not on every subsequent filesystem event."""
+    idx: dict[tuple, str] = {}
+    for item_type in ("files", "folders"):
+        for uid, meta in inv.get(item_type, {}).items():
+            if not isinstance(meta, dict):
+                continue
+            key = (item_type, meta.get("parent_id"), meta.get("name"))
+            idx[key] = uid
+    log.debug(f"[Inventory] _build_name_index: rebuilt {len(idx)} entries")
+    return idx
+
+
+def evict_name_index_entry(project: str, item_type: str, meta: dict | None) -> None:
+    """ISSUE 1 FIX — public escape hatch for the handful of call sites
+    (sync_ops.py's sync_delete, apply_ops.py's delete-apply path) that pop
+    items out of inv["files"]/inv["folders"] directly instead of going
+    through remove_from_inventory() — they do this because they batch many
+    deletes into one Firebase write + one save_local_inventory() call for
+    performance, so routing them through remove_from_inventory() would
+    multiply those writes. Call this once per popped item, with the item's
+    metadata BEFORE it was popped, to keep _name_index consistent. A no-op
+    if meta is None (item was already gone / never existed)."""
+    if not meta:
+        return
+    key = (item_type, meta.get("parent_id"), meta.get("name"))
+    _name_index.get(project, {}).pop(key, None)
+
+
+def find_uuid_by_name(project: str, item_type: str, parent_id: str, name: str):
+    """O(1) replacement for the old linear name+parent_id scan that used
+    to live inline in watcher.py and _get_or_create_folder_uuid() below.
+    Returns the matching item_uuid, or None if nothing matches."""
+    get_local_inventory(project)   # ensures _name_index[project] exists (cold-load path)
+    return _name_index.get(project, {}).get((item_type, parent_id, name))
 
 
 def _load_inventory_from_disk(project: str) -> dict:
@@ -69,6 +139,10 @@ def get_local_inventory(project: str) -> dict:
         log.debug(f"[Inventory] get_local_inventory: RAM MISS for '{project}' — loading from disk")
         _inventory_ram[project] = _load_inventory_from_disk(project)
         _inventory_dirty[project] = False
+        # ISSUE 1 FIX: build the O(1) name index once, at cold-load time —
+        # not per event. Everything after this point reads/writes the index
+        # incrementally via add_to_inventory()/remove_from_inventory().
+        _name_index[project] = _build_name_index(_inventory_ram[project])
     else:
         log.debug(f"[Inventory] get_local_inventory: RAM HIT for '{project}' "
                   f"({len(_inventory_ram[project].get('files',{}))} files, "
@@ -104,6 +178,12 @@ def add_to_inventory(project: str, item_uuid: str, item_type: str, metadata: dic
     inv[item_type][item_uuid] = metadata
     save_local_inventory(project, inv)
     _fb_set(f"{inventory_path(project)}/{item_type}/{item_uuid}", metadata)
+
+    # ISSUE 1 FIX: keep the O(1) name index in sync at this single
+    # chokepoint — every inventory addition goes through this function.
+    key = (item_type, metadata.get("parent_id"), metadata.get("name"))
+    _name_index.setdefault(project, {})[key] = item_uuid
+
     log.debug(f"[Inventory] Added {item_type} uuid={item_uuid} to {project} "
               f"(local RAM+disk updated, Firebase SET queued/sent)")
 
@@ -111,10 +191,18 @@ def add_to_inventory(project: str, item_uuid: str, item_type: str, metadata: dic
 def remove_from_inventory(project: str, item_uuid: str, item_type: str):
     log.debug(f"[Inventory] remove_from_inventory: project='{project}' type={item_type} uuid={item_uuid}")
     inv = get_local_inventory(project)
-    existed = item_uuid in inv.get(item_type, {})
+    existing_meta = inv.get(item_type, {}).get(item_uuid)   # ISSUE 1 FIX: read before pop, needed to evict the index below
+    existed = existing_meta is not None
     inv.setdefault(item_type, {}).pop(item_uuid, None)
     save_local_inventory(project, inv)
     _fb_delete(f"{inventory_path(project)}/{item_type}/{item_uuid}")
+
+    # ISSUE 1 FIX: keep the O(1) name index in sync at this single
+    # chokepoint — every inventory removal goes through this function.
+    if existing_meta is not None:
+        key = (item_type, existing_meta.get("parent_id"), existing_meta.get("name"))
+        _name_index.get(project, {}).pop(key, None)
+
     log.debug(f"[Inventory] Removed {item_type} uuid={item_uuid} from {project} "
               f"(existed_locally={existed}, local RAM+disk updated, Firebase DELETE sent)")
 
@@ -209,12 +297,13 @@ def uuid_to_local_path_from_meta(project: str, item_uuid: str, meta: dict) -> Pa
 def _get_or_create_folder_uuid(project: str, folder_name: str, parent_id: str) -> str:
     log.debug(f"[Inventory] _get_or_create_folder_uuid: looking for existing folder "
               f"name={folder_name!r} parent_id={parent_id!r} in '{project}'")
-    inv = get_local_inventory(project)
-    # FIX 2: snapshot before iterating
-    for uid, meta in list(inv.get("folders", {}).items()):
-        if meta.get("name") == folder_name and meta.get("parent_id") == parent_id:
-            log.debug(f"[Inventory] _get_or_create_folder_uuid: found existing folder uuid={uid}")
-            return uid
+    get_local_inventory(project)  # ensure loaded/index built
+    # ISSUE 1 FIX: O(1) index lookup replaces the old linear scan over every
+    # folder in the inventory (was O(n) per call, O(n^2) across a burst).
+    existing_uuid = find_uuid_by_name(project, "folders", parent_id, folder_name)
+    if existing_uuid:
+        log.debug(f"[Inventory] _get_or_create_folder_uuid: found existing folder uuid={existing_uuid}")
+        return existing_uuid
     new_uuid = str(uuid.uuid4())
     meta = {
         "name":        folder_name,

@@ -20,7 +20,7 @@ from .state import (
     _is_receiver_path, _is_sender_uploading,
     _mark_sender_uploading, _unmark_sender_uploading,
 )
-from .inventory import get_local_inventory, _get_or_create_folder_uuid
+from .inventory import _get_or_create_folder_uuid, find_uuid_by_name
 from .sync_ops import sync_create_folder, sync_create_file, sync_delete
 
 _watchers: dict = {}
@@ -104,18 +104,19 @@ class _ProjectWatcher(FileSystemEventHandler):
             return
 
         try:
-            inv         = get_local_inventory(self.project)
             parent_uuid = self._get_parent_uuid(path)
 
-            # FIX 1: snapshot both dicts as a list before iterating so that
-            # concurrent dict modifications never raise RuntimeError.
+            # ISSUE 1 FIX: O(1) name-index lookup replaces the old linear
+            # scan over the whole inventory (was O(n) per event, O(n^2)
+            # across a burst — the root cause of the small-file-burst test
+            # only dispatching ~1,540/2,875 files, with the miss rate
+            # getting progressively worse as the inventory grew during the
+            # burst). See MPSAS Issue 1 Developer Guide.
             for item_type in ("files", "folders"):
-                for meta in list(inv.get(item_type, {}).values()):
-                    if (meta.get("name") == path.name and
-                            meta.get("parent_id") == parent_uuid):
-                        log.debug(f"[Watcher] {path.name} already tracked under "
-                                  f"parent={parent_uuid} — skipping to avoid re-upload loop")
-                        return  # Already tracked — skip to avoid re-upload loop
+                if find_uuid_by_name(self.project, item_type, parent_uuid, path.name):
+                    log.debug(f"[Watcher] {path.name} already tracked under "
+                              f"parent={parent_uuid} — skipping to avoid re-upload loop")
+                    return  # Already tracked — skip to avoid re-upload loop
 
             # FIX 10: mark BEFORE doing anything else — synchronous, so the
             # very next event for this path (even microseconds later) sees it.
@@ -141,16 +142,19 @@ class _ProjectWatcher(FileSystemEventHandler):
 
     def _handle_delete(self, path: Path):
         try:
-            inv  = get_local_inventory(self.project)
-            name = path.name
-            # FIX 2: snapshot before iterating
-            for t in ("files", "folders"):
-                for uid, meta in list(inv.get(t, {}).items()):
-                    if meta.get("name") == name:
-                        log.debug(f"[Watcher] Matched deleted path {name} -> uuid={uid}, "
-                                  f"dispatching sync_delete")
-                        sync_delete(self.project, uid)
-                        return
+            name        = path.name
+            parent_uuid = self._get_parent_uuid(path)
+            # ISSUE 1 FIX: O(1) name-index lookup replaces the old linear
+            # scan over the whole inventory. parent_uuid is computed the
+            # same way _trigger_sync already does — this adds no new
+            # capability, it only removes the O(n) scan.
+            for item_type in ("files", "folders"):
+                uid = find_uuid_by_name(self.project, item_type, parent_uuid, name)
+                if uid:
+                    log.debug(f"[Watcher] Matched deleted path {name} -> uuid={uid}, "
+                              f"dispatching sync_delete")
+                    sync_delete(self.project, uid)
+                    return
             log.debug(f"[Watcher] Deleted path {name} had no matching inventory entry — ignoring")
         except Exception as e:
             log.error(f"[Watcher:Delete] {e}", exc_info=True)

@@ -31,6 +31,7 @@ from .drive_client import get_drive_service, drive_upload_chunk
 from .inventory import (
     inventory_path, get_local_inventory, save_local_inventory, add_to_inventory,
     get_inventory_item, uuid_to_local_path, _collect_recursive_uuids,
+    evict_name_index_entry,
 )
 from .journal import _next_gsid, journal_path
 from .transfer import transfer_path
@@ -380,9 +381,16 @@ def sync_delete(project: str, item_uuid: str):
 
     if is_folder:
         for uid in all_to_delete:
+            # ISSUE 1 FIX: read metadata before popping so the name index
+            # can be evicted too — this function batches Firebase writes
+            # and the local save, so it intentionally bypasses
+            # remove_from_inventory() rather than calling it per item.
+            evict_name_index_entry(project, "files",   inv.get("files",   {}).get(uid))
+            evict_name_index_entry(project, "folders", inv.get("folders", {}).get(uid))
             inv.get("files",   {}).pop(uid, None)
             inv.get("folders", {}).pop(uid, None)
     else:
+        evict_name_index_entry(project, "files", inv.get("files", {}).get(item_uuid))
         inv.get("files", {}).pop(item_uuid, None)
     save_local_inventory(project, inv)
     log.info(f"[Sync:DELETE] Complete for {item_uuid} (recursive={is_folder}) gsid={gsid}")
