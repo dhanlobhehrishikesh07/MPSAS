@@ -116,6 +116,22 @@ reading across the layer boundary — see state.get_local_baseline_mbps_
 large()). Never wired into any semaphore or lane-count sizing here — that
 consumption is 5C‑i, which runs after this ships and needs a real number
 as input rather than a None placeholder.
+
+── Section 5B‑ii (v25.5B‑ii) — Dynamic BDP-Based Lane Derivation
+   (regression fix for 5B) ──────────────────────────────────────────────
+Companion: MPSAS_Section5B-ii_BDP_Lane_Derivation_Developer_Guide.docx.
+gate.bdp_lanes() (5B‑ii, gate.py) needs a live p95_latency_seconds
+reading for the bandwidth/disk_io gates every tick, but a rolling window
+needs samples before it means anything — and a device that hasn't
+transferred anything yet has none. Closed the same way TCP slow-start
+does: run_startup_calibration() now calls derive_bootstrap_p95_seconds()
+(below) to reconstruct a genuine completion-time reading from THIS
+pass's own bandwidth/disk trials (reusing the exact same samples already
+gathered for floor/ceiling derivation — no fourth kind of probe invented)
+and feeds it into each Gate's new seed_bootstrap() before the gates dict
+is returned. Once a gate's rolling window fills with real traffic
+samples, Gate.current_p95_latency_seconds() automatically hands control
+over from this seed to the live reading — see that method's docstring.
 """
 import os
 import random
@@ -126,7 +142,7 @@ import uuid
 
 import debug_logger as log
 from .config import SERVER_DIR, LOGICAL_CORES, CHUNK_SIZE, LARGE_PAYLOAD_CALIBRATION_MB
-from .gate import Gate
+from .gate import Gate, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC, rate_to_bytes_per_sec
 from .utils import _get_system_headroom
 
 # ── Calibration protocol constants (guide 2.4) ──────────────────────────────
@@ -236,6 +252,61 @@ def derive_floor(samples, ceiling: float,
                   f"invariant rather than trusting a variance sample that's "
                   f"too high to leave DECREASE any room to work")
     return max(0.0, floor)
+
+
+def derive_bootstrap_p95_seconds(rate_samples, probe_mb: float,
+                                  unit: str) -> float:
+    """5B‑ii.2.4 — the calibration-side half of the bdp_lanes() cold-start
+    bootstrap. gate.Gate.seed_bootstrap() needs a p95_latency_seconds
+    reading; this reconstructs one from calibration trials that are
+    ALREADY computed and already logged (per the 5B‑ii guide's own
+    instruction not to invent a second calibration convention) rather
+    than running a fourth kind of probe.
+
+    Every bandwidth/disk trial this module runs records a rate sample as
+    probe_size / elapsed — e.g. _sample_bandwidth_baseline()'s
+    `up_mbps = (blob_mb * 8) / up_elapsed`. That means elapsed is exactly
+    recoverable from the rate sample and the known probe size:
+    elapsed = probe_size / rate. Doing that recovery here, for every
+    trial, and taking the p95 (worst-case-but-one, matching gate.py's own
+    _percentile(..., 95) convention used by evaluate()) gives a genuine
+    observed completion-time distribution to seed with — not merely the
+    algebraic inverse of the median rate (which would trivially always
+    imply exactly 1.0 lane and defeat the point of bootstrapping at all).
+
+    `rate_samples` — the raw per-trial rate list already returned by
+        _sample_bandwidth_baseline()/_sample_disk_baseline() (Mbps or
+        MB/s, matching `unit`).
+    `probe_mb` — the probe size those trials transferred, in MB
+        (_calibration_blob_mb() for bandwidth, DISK_TEST_MB for disk) —
+        NOT config.CHUNK_SIZE; bdp_lanes() itself divides by
+        config.CHUNK_SIZE later, this function only needs to recover
+        elapsed seconds for the probe that was actually run.
+    `unit` — gate.RATE_UNIT_MBPS or gate.RATE_UNIT_MB_PER_SEC, so the
+        elapsed-time recovery uses the same units the samples were
+        recorded in.
+
+    Returns 0.0 (not None) if there are no usable samples — callers
+    should treat 0.0 the same way Gate.seed_bootstrap() already does
+    (silently ignored, non-positive value).
+    """
+    if not rate_samples or not probe_mb or probe_mb <= 0:
+        return 0.0
+    probe_bytes = probe_mb * 1024 * 1024
+    elapsed_samples = []
+    for rate in rate_samples:
+        if rate is None or rate <= 0:
+            continue
+        rate_bytes_per_sec = rate_to_bytes_per_sec(rate, unit)
+        if rate_bytes_per_sec > 0:
+            elapsed_samples.append(probe_bytes / rate_bytes_per_sec)
+    if not elapsed_samples:
+        return 0.0
+    ordered = sorted(elapsed_samples)
+    if len(ordered) == 1:
+        return ordered[0]
+    idx = max(0, min(len(ordered) - 1, -(-(len(ordered) * 95) // 100) - 1))
+    return ordered[int(idx)]
 
 # ── Safety-ceiling formula inputs (guide 2.3) ───────────────────────────────
 # RAM headroom to leave untouched — "never compute against 100% free RAM".
@@ -794,6 +865,24 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
                            safety_ceiling=disk_ceiling),
     }
 
+    # ── Section 5B‑ii.2.4 — cold-start bootstrap ────────────────────────
+    # Seed bandwidth/disk_io's live bdp_lanes() input (p95_latency_seconds)
+    # from THIS calibration pass's own trials, reusing the samples already
+    # gathered above rather than a fourth kind of probe. admission is
+    # excluded — same reason it's excluded from rate->lane conversion
+    # everywhere else (5B.5/5F caution #108: its evaluate() output is
+    # already a lane count, not a rate, so bdp_lanes() never applies to it
+    # and it has no p95-seconds concept to bootstrap).
+    if upload_mbps is not None and download_mbps is not None:
+        bandwidth_bootstrap_samples = (upload_samples if upload_mbps <= download_mbps
+                                        else download_samples)
+        bandwidth_bootstrap_p95 = derive_bootstrap_p95_seconds(
+            bandwidth_bootstrap_samples, _calibration_blob_mb(), RATE_UNIT_MBPS)
+        gates["bandwidth"].seed_bootstrap(p95_latency_seconds=bandwidth_bootstrap_p95)
+    disk_bootstrap_p95 = derive_bootstrap_p95_seconds(
+        write_samples, DISK_TEST_MB, RATE_UNIT_MB_PER_SEC)
+    gates["disk_io"].seed_bootstrap(p95_latency_seconds=disk_bootstrap_p95)
+
     raw = {
         "cpu_pct": cpu_pct, "mem_pct": mem_pct,
         "ram_available_mb": ram_available_mb,
@@ -818,14 +907,23 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
         "large_payload_download_trials": len(large_download_samples),
         "large_payload_calibration_mb": LARGE_PAYLOAD_CALIBRATION_MB,
         "baseline_mbps_large": baseline_mbps_large,
+        # Section 5B‑ii — the cold-start bootstrap seeds themselves,
+        # kept for diagnostics (same rationale as the trial-count fields
+        # above): a future "why didn't this device climb past 1 lane
+        # right after startup" report should be answerable from this one
+        # log line without re-instrumenting.
+        "bandwidth_bootstrap_p95_seconds": gates["bandwidth"].bootstrap_p95_latency_seconds,
+        "disk_io_bootstrap_p95_seconds": gates["disk_io"].bootstrap_p95_latency_seconds,
     }
 
     elapsed = time.monotonic() - t_start
     log.info(f"[Calibration] DONE in {elapsed:.2f}s "
              f"(taken_under_load={taken_under_load}) — "
              f"admission: floor={admission_floor:.2f} ceiling={admission_ceiling:.2f} | "
-             f"bandwidth: floor={bandwidth_floor:.2f}Mbps ceiling={bandwidth_ceiling:.2f}Mbps | "
-             f"disk_io: floor={disk_floor:.2f}MB/s ceiling={disk_ceiling:.2f}MB/s | "
+             f"bandwidth: floor={bandwidth_floor:.2f}Mbps ceiling={bandwidth_ceiling:.2f}Mbps "
+             f"bootstrap_p95={raw['bandwidth_bootstrap_p95_seconds']!r}s | "
+             f"disk_io: floor={disk_floor:.2f}MB/s ceiling={disk_ceiling:.2f}MB/s "
+             f"bootstrap_p95={raw['disk_io_bootstrap_p95_seconds']!r}s | "
              f"baseline_mbps_large="
              f"{'n/a' if baseline_mbps_large is None else f'{baseline_mbps_large:.2f}MB/s'} | "
              f"raw={raw}")

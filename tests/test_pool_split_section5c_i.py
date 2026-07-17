@@ -16,7 +16,7 @@ Capping):
   - sync_ops.py's pool routing decision (the "router" itself)
 
 Standalone script (no pytest dependency), same convention as
-tests/test_units_section5b.py / tests/test_calibration_section5c_ii.py:
+tests/test_units_section5b_ii.py / tests/test_calibration_section5c_ii.py:
     python tests/test_pool_split_section5c_i.py
 Exits non-zero if any assertion fails, prints PASS/FAIL per test.
 """
@@ -29,7 +29,7 @@ from sync_engine.config import (               # noqa: E402
     is_huge_payload, HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD,
     LARGE_PAYLOAD_POOL_RESERVE_PCT, CHUNK_SIZE,
 )
-from sync_engine.gate import Gate, RATE_UNIT_MB_PER_SEC, rate_to_lanes  # noqa: E402
+from sync_engine.gate import Gate, RATE_UNIT_MB_PER_SEC, bdp_lanes, rate_to_bytes_per_sec  # noqa: E402
 import sync_engine.state as state                                       # noqa: E402
 import sync_engine.throttle_monitor as tm                               # noqa: E402
 
@@ -113,11 +113,13 @@ def test_derive_large_pool_target_falls_back_to_one_with_no_baseline_and_no_leas
 
 def test_derive_large_pool_target_uses_baseline_mbps_large_when_available():
     state.LOCAL_GATES.clear()
-    state.LOCAL_GATES["bandwidth"] = Gate("bandwidth", floor=1.0, safety_ceiling=50.0,
-                                           window_size=1, latency_threshold_ms=5000.0)
-    global _saved_baseline_getter
-    orig = tm.get_local_baseline_mbps_large
-    tm_state_mod = tm  # module under test already imported get_local_baseline_mbps_large by name
+    bandwidth_gate = Gate("bandwidth", floor=1.0, safety_ceiling=50.0,
+                           window_size=1, latency_threshold_ms=5000.0)
+    # 5B‑ii: bdp_lanes() needs a live/bootstrap p95 on the bandwidth gate —
+    # seed it the same way calibration.py's seed_bootstrap() call would,
+    # standing in for a live rolling window in this unit test.
+    bandwidth_gate.seed_bootstrap(p95_latency_seconds=3.5)
+    state.LOCAL_GATES["bandwidth"] = bandwidth_gate
 
     # Monkeypatch the module-level name throttle_monitor imported directly.
     import sync_engine.throttle_monitor as tmod
@@ -131,9 +133,9 @@ def test_derive_large_pool_target_uses_baseline_mbps_large_when_available():
             granted=1000,           # deliberately not the bottleneck
             large_share_ceiling=1000)  # deliberately not the bottleneck
 
-        expected_lanes = rate_to_lanes(
-            20.0, RATE_UNIT_MB_PER_SEC,
-            tmod.target_seconds_per_chunk(5000.0), CHUNK_SIZE)
+        expected_lanes = bdp_lanes(
+            rate_to_bytes_per_sec(20.0, RATE_UNIT_MB_PER_SEC),
+            bandwidth_gate.current_p95_latency_seconds(), CHUNK_SIZE)
         assert abs(target - int(expected_lanes)) <= 1, (
             f"expected ~{expected_lanes} lanes derived from BASELINE_MBPS_LARGE, got {target}")
     finally:
@@ -145,8 +147,14 @@ def test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck():
     import sync_engine.throttle_monitor as tmod
     tmod_get = tmod.get_local_baseline_mbps_large
     state.LOCAL_GATES.clear()
-    state.LOCAL_GATES["bandwidth"] = Gate("bandwidth", floor=1.0, safety_ceiling=999.0,
-                                           window_size=1, latency_threshold_ms=5000.0)
+    bandwidth_gate = Gate("bandwidth", floor=1.0, safety_ceiling=999.0,
+                           window_size=1, latency_threshold_ms=5000.0)
+    # 5B‑ii: seed a p95 so bandwidth's bdp_lanes() candidate is a real
+    # (huge) number, not an accidental 0.0-lanes bottleneck from a
+    # missing live/bootstrap p95 — disk_io_lanes must be the true
+    # bottleneck this test is checking for.
+    bandwidth_gate.seed_bootstrap(p95_latency_seconds=3.5)
+    state.LOCAL_GATES["bandwidth"] = bandwidth_gate
     try:
         tmod.get_local_baseline_mbps_large = lambda: 500.0  # huge, not the bottleneck
         target = tmod._derive_large_payload_pool_target(
@@ -163,8 +171,10 @@ def test_derive_large_pool_target_always_capped_at_large_share_ceiling():
     import sync_engine.throttle_monitor as tmod
     tmod_get = tmod.get_local_baseline_mbps_large
     state.LOCAL_GATES.clear()
-    state.LOCAL_GATES["bandwidth"] = Gate("bandwidth", floor=1.0, safety_ceiling=999.0,
-                                           window_size=1, latency_threshold_ms=5000.0)
+    bandwidth_gate = Gate("bandwidth", floor=1.0, safety_ceiling=999.0,
+                           window_size=1, latency_threshold_ms=5000.0)
+    bandwidth_gate.seed_bootstrap(p95_latency_seconds=3.5)  # 5B‑ii bootstrap
+    state.LOCAL_GATES["bandwidth"] = bandwidth_gate
     try:
         tmod.get_local_baseline_mbps_large = lambda: 500.0
         target = tmod._derive_large_payload_pool_target(

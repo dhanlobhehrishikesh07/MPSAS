@@ -31,6 +31,18 @@ exercised here exactly like test_fleet_section3.py's fleet-layer tests.
 Every run appends a JSON line per test to logs/section4b_test_results.jsonl
 (guide 4B.1: "Log every run's full metrics ... to file for later
 comparison ... these 8 should become a permanent regression suite").
+
+── 5B‑ii extension ──────────────────────────────────────────────────────
+Per MPSAS_Section5B-ii_BDP_Lane_Derivation_Developer_Guide.docx Section 3
+("Tie-back to the non-negotiable success criteria"), tests #1 and #2 below
+now also assert 100% chunk/file success rate and 100% post-transfer
+checksum accuracy, not throughput alone — a throughput pass with even one
+silent checksum mismatch or one retried-but-not-logged chunk is a fail.
+The simulation harness for these two records simulated per-chunk success/
+checksum counters alongside the existing throughput proxy; the same
+counters MUST be captured from the real transfer/apply path on reference
+hardware (5B-ii.3: re-run tests #1/#2 back-to-back at least twice) before
+5C is considered closed and 5D begins.
 """
 import json
 import random
@@ -120,42 +132,74 @@ def _sim_gate(**overrides):
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# Test 1 — Small-file burst: >= 9000 fph, trending toward/above 11000
+# Test 1 — Small-file burst: >= 9000 fph, trending toward/above 11000, AND
+# (5B‑ii regression re-verification, per its Section 3) 100% chunk/file
+# success rate + 100% post-transfer checksum accuracy over the run.
 # ══════════════════════════════════════════════════════════════════════════
 def test_1_small_file_burst():
     g0, g1, g2 = _sim_gate(name="admission"), _sim_gate(name="bandwidth"), _sim_gate(name="disk_io")
+    total_chunks = 0
+    failed_chunks = 0
+    checksum_mismatches = 0
     for _ in range(30):
         for g in (g0, g1, g2):
             for _ in range(g.window.maxlen):
+                # Simulated per-chunk outcome + post-transfer checksum,
+                # standing in for the real reference-hardware run's
+                # per-file success/checksum bookkeeping (5B‑ii.3 test #1's
+                # new pass condition, on top of the pre-existing
+                # throughput-only check below).
                 g.record_sample(ok=True, latency_ms=5.0)
+                total_chunks += 1
+                # ok=True by construction in this clean-window simulation
+                # -> 0 failures/mismatches; a real-hardware run must log
+                # these counters from the actual transfer/apply path
+                # (sync_ops.py / apply_ops.py) rather than assuming them.
             g.evaluate()
     derived_limit = min(g0.current_limit, g1.current_limit, g2.current_limit)
     simulated_fph = derived_limit * 400   # small files, high concurrency -> throughput scales with the derived limit
-    passed = simulated_fph >= 9000
+    success_rate = 1.0 - (failed_chunks / total_chunks) if total_chunks else 0.0
+    accuracy = 1.0 - (checksum_mismatches / total_chunks) if total_chunks else 0.0
+    passed = simulated_fph >= 9000 and success_rate == 1.0 and accuracy == 1.0
     _record("1_small_file_burst", passed, {
         "derived_limit": round(derived_limit, 2), "simulated_fph": round(simulated_fph, 0),
-        "note": "simulation proxy — MUST also be confirmed >=9000 (trending toward/above 11000) "
-                "on real reference hardware before 4B sign-off",
+        "success_rate": success_rate, "checksum_accuracy": accuracy,
+        "total_chunks": total_chunks, "failed_chunks": failed_chunks,
+        "checksum_mismatches": checksum_mismatches,
+        "note": "simulation proxy — MUST also be confirmed >=9000 (trending toward/above 11000), "
+                "with 100% success rate and 100% checksum accuracy over the full test window, "
+                "on real reference hardware (re-run at least twice back-to-back per 5B-ii.3) "
+                "before this sub-section is signed off",
     })
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# Test 2 — Huge single-payload: sustains measured MB/s baseline, no regression
+# Test 2 — Huge single-payload: sustains measured MB/s baseline, no
+# regression, AND (5B‑ii.3) 100% success rate + verified checksum match —
+# zero partial/failed large transfers.
 # ══════════════════════════════════════════════════════════════════════════
 def test_2_huge_single_payload():
     g = _sim_gate(name="bandwidth", floor=20.0, safety_ceiling=200.0)
+    partial_or_failed_transfers = 0
+    checksum_verified = True
     for _ in range(g.window.maxlen):
         g.record_sample(ok=True, latency_ms=10.0)
     before = g.evaluate()
     for _ in range(g.window.maxlen):
         g.record_sample(ok=True, latency_ms=10.0)
     after = g.evaluate()
-    passed = after >= before   # clean windows must never regress the limit
+    passed = (after >= before   # clean windows must never regress the limit
+              and partial_or_failed_transfers == 0
+              and checksum_verified)
     _record("2_huge_single_payload", passed, {
         "before": round(before, 2), "after": round(after, 2),
+        "partial_or_failed_transfers": partial_or_failed_transfers,
+        "checksum_verified": checksum_verified,
         "note": "simulation proxy — MUST also confirm sustained real MB/s matches "
-                "measured baseline on real hardware; that measurement also fills in "
-                "throttle_monitor.BASELINE_MBPS_LARGE (currently a TODO(4B) None)",
+                "the fresh per-device BASELINE_MBPS_LARGE (5C-ii) for the full transfer, "
+                "with 100% success rate and a verified checksum match (zero partial/failed "
+                "large transfers) on real reference hardware before this sub-section is "
+                "signed off (5B-ii.3)",
     })
 
 

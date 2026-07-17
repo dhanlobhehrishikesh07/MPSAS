@@ -86,7 +86,8 @@ BASELINE_FILES_PER_HOUR and BASELINE_MBPS_LARGE as two separate constants
 and picks between them per _select_active_baseline() below; never averages
 or otherwise combines them.
 
-── Section 5B (v25.5B) — Units Correctness & Lane Derivation ──────────────
+── Section 5B (v25.5B, superseded below by 5B‑ii) — Units Correctness &
+   Lane Derivation ─────────────────────────────────────────────────────
 Companion: MPSAS_Section5_RootCause_Developer_Guide.docx, Section 5B. Root
 cause: _run_tick() collected admission.evaluate() (a COUNT), bandwidth.
 evaluate() (Mbps — a RATE), and disk_io.evaluate() (MB/s — a different
@@ -96,26 +97,52 @@ coincidence — a real link at 0.8 MB/s and a units error produced a number
 in the same rough range a sane lane count would be. Change the link speed
 and the coincidence stops holding.
 
-Root-cause fix: every RATE is converted to a lane COUNT at the source via
-gate.rate_to_lanes() before it goes anywhere near a min(). admission is
+Root-cause fix (still in force): every RATE is converted to a lane COUNT
+at the source before it goes anywhere near a min(). admission is
 explicitly excluded from conversion — its raw value is already a count
-(5B.5/5F caution #108: "do not fix this later" by routing it through
-rate_to_lanes() too). The receiving variable is named
+(5B.5/5F caution #108: "do not fix this later" by routing it through the
+rate conversion too). The receiving variable is named
 local_limits_as_lane_counts, not local_limits, deliberately — 5F
 consolidated caution #105 asks that the name make a future edit that
 skips conversion "look wrong on sight."
-
-Lanes are recomputed from the CURRENT gate reading every tick (5F caution
-#106: never cache a lane count from calibration time) using
-config.target_seconds_per_chunk(gate.latency_threshold_ms) — derived from
-that same gate's own AIMD trip point, never a hand-picked seconds value
-(5F caution #107), so the lane formula and the AIMD DECREASE check can't
-drift apart and start oscillating against each other.
 
 This section changes ONLY how the three local gate readings are combined
 into local_derived. It does not touch calibration.py (5A, already shipped),
 does not add the large-payload pool or BASELINE_MBPS_LARGE (5C), does not
 add requeue or enforcement (5D), and does not touch fleet_client.py (5E).
+
+── Section 5B‑ii (v25.5B‑ii) — Dynamic BDP-Based Lane Derivation
+   (regression fix for 5B) ──────────────────────────────────────────────
+Companion: MPSAS_Section5B-ii_BDP_Lane_Derivation_Developer_Guide.docx.
+5B's rate->lane conversion (above) was correct in shape but wrong in
+substance: gate.rate_to_lanes() derived a lane count from CHUNK_SIZE
+(fixed 10MB) and config.target_seconds_per_chunk() (a fixed ~70% of a
+gate's static latency_threshold_ms, ~3.5s) — both HAND-PICKED, neither a
+live measurement. A device needed >= ~22.9 Mbps of real bandwidth just to
+clear 1.0 lane; below that (a normal upload speed for most real
+connections) the formula floored TRANSFER_SEMAPHORE at 1 permit
+regardless of the admission ceiling, and a device stuck at 1 permit can't
+generate completions fast enough to fill the AIMD window that would
+otherwise let it climb back up — a self-reinforcing cold start with no
+built-in exit. This traced back to 5B, not to 5C‑i's pool split, and was
+found by the real-hardware retest 5C‑i.3/5C‑ii.3 mandate.
+
+Root-cause fix: gate.rate_to_lanes() and config.target_seconds_per_chunk()
+are REMOVED and replaced by gate.bdp_lanes() — the standard
+Bandwidth-Delay Product / Little's Law formula, using ONLY live
+measurements: a gate's current rate reading (converted to bytes/sec via
+gate.rate_to_bytes_per_sec()) and that SAME gate's own live rolling p95
+latency (gate.Gate.current_p95_latency_seconds() — exposed as a readable
+attribute, refreshed every evaluate() call). No hand-picked time budget
+remains anywhere in the formula. Both call sites below (this module's
+small-pool derivation in _run_tick(), and _derive_large_payload_pool_
+target()'s large-pool derivation) call the SAME gate.bdp_lanes() — 5B‑ii's
+structural point: one lane-derivation function, every pool, so the next
+pool added inherits the fix automatically instead of re-introducing the
+bug a third time. A calibration-seeded bootstrap (gate.Gate.seed_
+bootstrap(), called from calibration.py) closes the cold-start deadlock
+by giving current_p95_latency_seconds() a real value before the rolling
+window has enough live samples to produce one itself.
 
 ── Section 5C‑ii (v25.5C‑ii) — Real Baseline & Rolling Corroboration ──────
 Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑ii. Root
@@ -227,12 +254,12 @@ import time
 
 import debug_logger as log
 from .config import (
-    DYNAMIC_MAX_LANES, CHUNK_SIZE, target_seconds_per_chunk,
+    DYNAMIC_MAX_LANES, CHUNK_SIZE,
     ROLLING_LARGE_BASELINE_WINDOW_SECONDS,
     HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD, is_huge_payload,
     LARGE_PAYLOAD_POOL_RESERVE_PCT,
 )
-from .gate import rate_to_lanes, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC
+from .gate import bdp_lanes, rate_to_bytes_per_sec, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC
 from .state import (
     LOCAL_GATES, initialize_local_gates, resize_transfer_semaphore,
     resize_large_payload_semaphore,
@@ -436,10 +463,11 @@ def _derive_large_payload_pool_target(disk_io_lanes, granted: float,
         _current_baseline_mbps_large(), fresh calibration + rolling
         corroboration, whichever is more conservative) instead of the
         live bandwidth gate's small-chunk reading. Converted through the
-        SAME rate_to_lanes() formula 5B introduced, using the bandwidth
-        gate's own latency_threshold_ms for target_seconds —
-        BASELINE_MBPS_LARGE describes network throughput, the same kind
-        of resource the bandwidth gate measures, just sampled with a
+        SAME gate.bdp_lanes() formula 5B‑ii introduced, using the
+        bandwidth gate's own live rolling p95 latency (current_p95_
+        latency_seconds()) for observed_completion_seconds — BASELINE_
+        MBPS_LARGE describes network throughput, the same kind of
+        resource the bandwidth gate measures, just sampled with a
         large-transfer probe instead of a single-chunk one (calibration.py
         5C‑ii).
       - disk_io's lane count is REUSED from the caller (this tick's
@@ -470,9 +498,15 @@ def _derive_large_payload_pool_target(disk_io_lanes, granted: float,
     baseline_mbps_large = _current_baseline_mbps_large()
     bandwidth_gate = LOCAL_GATES.get("bandwidth")
     if baseline_mbps_large is not None and bandwidth_gate is not None:
-        target_seconds = target_seconds_per_chunk(bandwidth_gate.latency_threshold_ms)
-        candidates.append(rate_to_lanes(baseline_mbps_large, RATE_UNIT_MB_PER_SEC,
-                                         target_seconds, CHUNK_SIZE))
+        # 5B‑ii: BASELINE_MBPS_LARGE converted to bytes/sec, paired with
+        # the bandwidth gate's own LIVE rolling p95 (never a hand-picked
+        # target_seconds) — see gate.bdp_lanes()/Gate.current_p95_latency_
+        # seconds() for the full formula.
+        throughput_bytes_per_sec = rate_to_bytes_per_sec(
+            baseline_mbps_large, RATE_UNIT_MB_PER_SEC)
+        p95_latency_seconds = bandwidth_gate.current_p95_latency_seconds()
+        candidates.append(bdp_lanes(throughput_bytes_per_sec,
+                                     p95_latency_seconds, CHUNK_SIZE))
 
     if disk_io_lanes is not None:
         candidates.append(disk_io_lanes)
@@ -648,12 +682,15 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
                 local_limits_as_lane_counts.append(raw_value)
                 continue
             unit = RATE_UNIT_MBPS if name == "bandwidth" else RATE_UNIT_MB_PER_SEC
-            # Recomputed from THIS tick's gate reading and THIS gate's own
-            # latency_threshold_ms every time (5F cautions #106/#107) —
-            # never cached from calibration time, never a hand-picked
-            # seconds value independent of the gate's own AIMD threshold.
-            target_seconds = target_seconds_per_chunk(gate.latency_threshold_ms)
-            lanes = rate_to_lanes(raw_value, unit, target_seconds, CHUNK_SIZE)
+            # 5B‑ii: recomputed from THIS tick's gate reading and THIS
+            # gate's own LIVE rolling p95 latency every time (5F cautions
+            # #106/#107 — never cache a lane count from calibration time)
+            # — never a hand-picked seconds value; current_p95_latency_
+            # seconds() itself falls back to the calibration-seeded
+            # bootstrap only until the rolling window has real samples.
+            throughput_bytes_per_sec = rate_to_bytes_per_sec(raw_value, unit)
+            p95_latency_seconds = gate.current_p95_latency_seconds()
+            lanes = bdp_lanes(throughput_bytes_per_sec, p95_latency_seconds, CHUNK_SIZE)
             local_limits_as_lane_counts.append(lanes)
             if name == "disk_io":
                 # [5C‑i] captured for reuse by the large-payload pool below

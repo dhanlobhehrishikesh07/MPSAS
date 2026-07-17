@@ -82,7 +82,8 @@ def _percentile(values, pct: float) -> float:
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# Section 5B (v25.5B) — Units Correctness & Lane Derivation
+# Section 5B (v25.5B, superseded below by 5B‑ii) — Units Correctness &
+# Lane Derivation
 # ══════════════════════════════════════════════════════════════════════════
 # Companion: MPSAS_Section5_RootCause_Developer_Guide.docx, Section 5B.
 #
@@ -94,101 +95,144 @@ def _percentile(values, pct: float) -> float:
 # min() of a count and two rates only ever "worked" by numeric coincidence
 # — change the link speed and the coincidence stops holding, because
 # nothing was actually computing a lane count from bandwidth or disk_io.
+# That units fix (converting every RATE to a lane COUNT before it enters
+# a min()) is still correct and is UNCHANGED below.
 #
-# 5B.2 root-cause fix: convert every RATE to a lane COUNT at the source,
-# through one reusable, hardware/network-independent formula:
-#
-#     lanes = bytes_per_sec * target_seconds_per_chunk / bytes_per_chunk
-#
-# i.e. "if this resource sustains B bytes/sec, and each lane's chunk must
-# finish within target_seconds to stay comfortably inside this gate's own
-# latency_threshold_ms (config.target_seconds_per_chunk), how many
-# concurrent lanes can this resource sustain?" This re-derives the right
-# lane count from whatever B/target_seconds/bytes_per_chunk are at the
-# moment it runs — on any device, forever — rather than being tuned to
-# today's specific network.
-#
-# admission is deliberately EXCLUDED from this conversion (5B.5/5F caution
-# #108): its raw evaluate() output is already a lane count, not a rate.
-# Routing it through rate_to_lanes() would silently reinterpret a count as
-# a rate and corrupt the very min() this function exists to fix. Callers
-# must gate on the resource name and skip conversion for admission — see
-# throttle_monitor.py's _run_tick().
+# admission is deliberately EXCLUDED from any rate->lane conversion
+# (5B.5/5F caution #108): its raw evaluate() output is already a lane
+# count, not a rate. Callers must gate on the resource name and skip
+# conversion for admission — see throttle_monitor.py's _run_tick().
 _BYTES_PER_MIB = 1024 * 1024
 
-# Unit tags rate_to_lanes() accepts. Kept as an explicit whitelist (rather
-# than accepting an arbitrary string) so a typo'd unit fails loudly with a
-# ValueError instead of silently producing a wrong lane count.
+# Unit tags accepted by rate_to_bytes_per_sec() below. Kept as an explicit
+# whitelist (rather than accepting an arbitrary string) so a typo'd unit
+# fails loudly with a ValueError instead of silently producing a wrong
+# byte rate.
 RATE_UNIT_MBPS        = "mbps"          # megabits/sec (bandwidth gate — Mb/s)
 RATE_UNIT_MB_PER_SEC  = "mb_per_sec"    # megabytes/sec (disk_io gate — MB/s)
 _VALID_RATE_UNITS = (RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC)
 
 
-def rate_to_lanes(rate_value: float, unit: str, target_seconds: float,
-                   bytes_per_chunk: int) -> float:
-    """5B.2 — THE root-cause fix. Converts a gate's raw rate reading
-    (Mbps for bandwidth, MB/s for disk_io) into a lane COUNT that is safe
-    to mix with admission's raw count in a single min() call.
+def rate_to_bytes_per_sec(rate_value: float, unit: str) -> float:
+    """Unit conversion ONLY — the part of the old rate_to_lanes() that is
+    still needed by every 5B‑ii call site (a Gate's evaluate() reading, or
+    BASELINE_MBPS_LARGE, is a rate in Mbps/MB-per-sec; bdp_lanes() below
+    wants bytes/sec). Kept as its own function so it can be unit-tested
+    and reused independently of the lane-count math.
 
-    `rate_value` — the gate's current reading, e.g. Gate.evaluate()'s
-        return value. Must be the same units as `unit` describes.
-    `unit` — RATE_UNIT_MBPS ("mbps", megabits/sec — matches how
-        calibration.py's bandwidth samples are computed: blob_mb*8/elapsed)
-        or RATE_UNIT_MB_PER_SEC ("mb_per_sec", megabytes/sec — matches
-        calibration.py's disk samples: test_mb/elapsed). Both calibration
-        computations treat "MB" as 1024*1024 bytes (os.urandom(mb*1024*1024))
-        — this function uses the SAME byte definition so a lane count
-        derived here is internally consistent with the numbers that fed it,
-        not off by the binary/decimal-MB factor.
-    `target_seconds` — from config.target_seconds_per_chunk(gate's own
-        latency_threshold_ms). Never hand-picked independently — see that
-        function's docstring for why.
-    `bytes_per_chunk` — the actual chunk size production code uses
-        (config.CHUNK_SIZE). Passing anything else would derive a lane
-        count for a transfer profile the app doesn't actually use.
+    `rate_value` — Mbps for bandwidth-shaped readings, MB/s for disk_io/
+        large-payload-shaped readings. Must match `unit`.
+    `unit` — RATE_UNIT_MBPS ("mbps" — matches calibration.py's bandwidth
+        samples: blob_mb*8/elapsed) or RATE_UNIT_MB_PER_SEC ("mb_per_sec"
+        — matches calibration.py's disk/large-payload samples:
+        test_mb/elapsed). Both calibration computations treat "MB" as
+        1024*1024 bytes (os.urandom(mb*1024*1024)) — this function uses
+        the SAME byte definition so a value derived here stays internally
+        consistent with the numbers that fed it.
 
-    Returns a non-negative float lane count. Never raises for bad
-    `rate_value`/`target_seconds` (those come from live sensors and a
-    monitor tick must never crash on a transient bad reading) — instead
-    logs and returns 0.0, which min()'s correctly to "no lanes available
-    from this resource right now" rather than silently blocking forever
-    on an exception. Only a genuinely-wrong `unit` string (a programming
-    error, not a runtime condition) raises ValueError.
+    Returns a non-negative float bytes/sec. Never raises for a bad
+    `rate_value` (a live sensor reading must never crash a monitor tick)
+    — logs and returns 0.0 instead. Only a genuinely-wrong `unit` string
+    (a programming error, not a runtime condition) raises ValueError.
     """
     if unit not in _VALID_RATE_UNITS:
-        raise ValueError(f"rate_to_lanes: unknown unit {unit!r} — must be "
-                          f"one of {_VALID_RATE_UNITS}. This is a caller "
-                          f"bug (a typo'd unit string), not a runtime "
-                          f"condition — fix the call site rather than "
-                          f"adding a silent fallback here.")
-
+        raise ValueError(f"rate_to_bytes_per_sec: unknown unit {unit!r} — "
+                          f"must be one of {_VALID_RATE_UNITS}. This is a "
+                          f"caller bug (a typo'd unit string), not a "
+                          f"runtime condition — fix the call site rather "
+                          f"than adding a silent fallback here.")
     if rate_value is None or rate_value < 0:
-        log.warning(f"[Gate] rate_to_lanes: non-negative rate_value expected, "
-                    f"got {rate_value!r} (unit={unit}) — returning 0.0 lanes")
+        log.warning(f"[Gate] rate_to_bytes_per_sec: non-negative rate_value "
+                    f"expected, got {rate_value!r} (unit={unit}) — "
+                    f"returning 0.0 bytes/sec")
         return 0.0
-    if target_seconds is None or target_seconds <= 0:
-        log.warning(f"[Gate] rate_to_lanes: non-positive target_seconds="
-                    f"{target_seconds!r} — returning 0.0 lanes (a gate with "
-                    f"latency_threshold_ms<=0 cannot derive a meaningful "
-                    f"target; see config.target_seconds_per_chunk)")
+    if unit == RATE_UNIT_MBPS:
+        # Megabits/sec -> bytes/sec: divide by 8 bits/byte, "mega" binary
+        # (1024*1024) to match calibration.py's own blob_mb*8/elapsed
+        # computation, not the decimal 1e6 SI mega.
+        return (rate_value * _BYTES_PER_MIB) / 8.0
+    return rate_value * _BYTES_PER_MIB  # RATE_UNIT_MB_PER_SEC
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# Section 5B‑ii (v25.5B‑ii) — Dynamic BDP-Based Lane Derivation
+# (regression fix for 5B — REPLACES rate_to_lanes() / target_seconds_per_chunk())
+# ══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Section5B-ii_BDP_Lane_Derivation_Developer_Guide.docx.
+#
+# What was actually broken in 5B: rate_to_lanes() derived a lane count from
+# CHUNK_SIZE (fixed 10MB) and target_seconds_per_chunk() (a fixed ~70% of
+# a gate's static latency_threshold_ms, ~3.5s) — both HAND-PICKED, neither
+# a live measurement. A device needed >= ~22.9 Mbps of real bandwidth just
+# to clear 1.0 lane; below that (a normal upload speed for most real
+# connections) the formula floored TRANSFER_SEMAPHORE at 1 permit no
+# matter how large the admission ceiling was, and a device stuck at 1
+# permit can't generate completions fast enough to fill the AIMD window
+# that would otherwise let it climb back up — a self-reinforcing cold
+# start with no built-in exit.
+#
+# Root-cause fix (5B‑ii.2): derive the lane count from the standard
+# Bandwidth-Delay Product / Little's Law formula instead —
+#
+#     lanes_needed = observed_throughput_bytes_per_sec
+#                    * observed_completion_seconds
+#                    / bytes_per_chunk
+#
+# — using only quantities already measured live elsewhere in this
+# codebase: the gate's own evaluate() rate reading (bandwidth Gate,
+# BASELINE_MBPS_LARGE's rolling value, or disk_io Gate), and that same
+# gate's own rolling p95 latency (already computed every tick inside
+# evaluate(), now exposed via Gate.current_p95_latency_seconds() below).
+# No hand-picked time budget is left anywhere in this formula — it is
+# reality, by construction, every tick.
+def bdp_lanes(throughput_bytes_per_sec: float, p95_latency_seconds: float,
+              bytes_per_chunk: int) -> float:
+    """5B‑ii.2.2 — THE root-cause fix, and the ONE function every current
+    and future pool must call (never a second hand-copied formula — that
+    duplication is how the original 5B bug reached both TRANSFER_SEMAPHORE
+    and LARGE_PAYLOAD_SEMAPHORE at once). Bandwidth-Delay Product lane
+    count. Replaces rate_to_lanes() + config.target_seconds_per_chunk(),
+    both removed.
+
+    `throughput_bytes_per_sec` — a live rate reading already converted to
+        bytes/sec via rate_to_bytes_per_sec() above. Never a hand-picked
+        constant.
+    `p95_latency_seconds` — the SAME gate's own live rolling p95 latency,
+        in seconds — see Gate.current_p95_latency_seconds(). This is what
+        replaces target_seconds_per_chunk() entirely: there is no more
+        hand-picked time budget anywhere in this formula.
+    `bytes_per_chunk` — config.CHUNK_SIZE, unchanged. Real transfers keep
+        moving in 10 MB chunks; only the lane-count math stops assuming a
+        10 MB chunk must finish in a fixed 3.5s.
+
+    Returns a non-negative float lane count — "how many chunks have to be
+    in flight at once, given how fast data actually moves right now and
+    how long a chunk actually takes to finish right now, to keep that
+    throughput saturated." Never raises for a bad/missing live reading
+    (mirrors rate_to_lanes()'s old contract) — logs and returns 0.0
+    instead, which min()'s correctly to "no lanes available from this
+    resource right now."
+    """
+    if throughput_bytes_per_sec is None or throughput_bytes_per_sec <= 0:
+        log.warning(f"[Gate] bdp_lanes: non-positive "
+                    f"throughput_bytes_per_sec={throughput_bytes_per_sec!r} "
+                    f"— returning 0.0 lanes")
+        return 0.0
+    if p95_latency_seconds is None or p95_latency_seconds <= 0:
+        log.warning(f"[Gate] bdp_lanes: non-positive p95_latency_seconds="
+                    f"{p95_latency_seconds!r} — returning 0.0 lanes (no "
+                    f"live rolling p95 yet and no calibration bootstrap "
+                    f"seed available; see Gate.seed_bootstrap())")
         return 0.0
     if not bytes_per_chunk or bytes_per_chunk <= 0:
-        log.warning(f"[Gate] rate_to_lanes: non-positive bytes_per_chunk="
+        log.warning(f"[Gate] bdp_lanes: non-positive bytes_per_chunk="
                     f"{bytes_per_chunk!r} — returning 0.0 lanes")
         return 0.0
 
-    if unit == RATE_UNIT_MBPS:
-        # Megabits/sec -> bytes/sec: divide by 8 bits/byte, and the
-        # "mega" here is binary (1024*1024) to match calibration.py's own
-        # blob_mb*8/elapsed computation, not the decimal 1e6 SI mega.
-        bytes_per_sec = (rate_value * _BYTES_PER_MIB) / 8.0
-    else:  # RATE_UNIT_MB_PER_SEC
-        bytes_per_sec = rate_value * _BYTES_PER_MIB
-
-    lanes = (bytes_per_sec * target_seconds) / bytes_per_chunk
-    log.debug(f"[Gate] rate_to_lanes: rate={rate_value:.3f}{unit} -> "
-              f"bytes_per_sec={bytes_per_sec:.1f} target_seconds="
-              f"{target_seconds:.3f} bytes_per_chunk={bytes_per_chunk} "
+    lanes = (throughput_bytes_per_sec * p95_latency_seconds) / bytes_per_chunk
+    log.debug(f"[Gate] bdp_lanes: throughput_bytes_per_sec="
+              f"{throughput_bytes_per_sec:.1f} p95_latency_seconds="
+              f"{p95_latency_seconds:.3f} bytes_per_chunk={bytes_per_chunk} "
               f"-> lanes={lanes:.3f}")
     return max(0.0, lanes)
 
@@ -279,9 +323,67 @@ class Gate:
         self.cooldown_ticks = cooldown_ticks
         self.latency_threshold_ms = latency_threshold_ms
         self._cooldown_remaining = 0
+        # ── 5B‑ii additions ──────────────────────────────────────────────
+        # Rolling p95 latency (ms), refreshed every evaluate() call once
+        # the window is full — this is the "readable attribute" 5B‑ii.2.1
+        # asks for so bdp_lanes() call sites (throttle_monitor.py) can
+        # read a gate's own live rolling p95 without recomputing
+        # _percentile() a second time. None until the window fills once.
+        self.p95_latency_ms = None
+        # Calibration-seeded bootstrap values (5B‑ii.2.4 — cold-start
+        # fix). Set once via seed_bootstrap(), normally called by
+        # calibration.py right after startup calibration, before the
+        # monitor loop starts. Used by current_p95_latency_seconds() only
+        # until self.window accumulates enough real samples; control then
+        # hands over to the live rolling p95 automatically.
+        self.bootstrap_p95_latency_seconds = None
         log.debug(f"[Gate:{self.name}] constructed floor={floor:.3f} "
                   f"safety_ceiling={safety_ceiling:.3f} window_size={window_size} "
                   f"latency_threshold_ms={latency_threshold_ms}")
+
+    def seed_bootstrap(self, p95_latency_seconds: float) -> None:
+        """5B‑ii.2.4 — cold-start bootstrap. A rolling window needs samples
+        before it means anything, and (pre-5B‑ii) a device floored at 1
+        lane couldn't generate samples fast enough to fill one. Closed the
+        same way TCP slow-start does: seed the very first
+        p95_latency_seconds reading from calibration.py's own one-time
+        startup measurement (already computed, already logged — see
+        "[Calibration] DONE ...") instead of leaving the gate at 0/None.
+        Once record_sample() fills the rolling window (the existing
+        window-size threshold, unchanged), control hands over from this
+        seed to the live rolling window automatically — see
+        current_p95_latency_seconds() below.
+
+        Silently ignores a non-positive/missing value rather than seeding
+        a nonsensical seed (e.g. calibration couldn't reach Drive this
+        run) — current_p95_latency_seconds() then correctly reports "no
+        reading yet" via None, same as before this method existed.
+        """
+        if p95_latency_seconds is None or p95_latency_seconds <= 0:
+            log.debug(f"[Gate:{self.name}] seed_bootstrap: no usable "
+                      f"p95_latency_seconds ({p95_latency_seconds!r}) — "
+                      f"leaving bootstrap unset")
+            return
+        self.bootstrap_p95_latency_seconds = float(p95_latency_seconds)
+        log.info(f"[Gate:{self.name}] bootstrap seeded: "
+                 f"p95_latency_seconds={self.bootstrap_p95_latency_seconds:.3f} "
+                 f"(5B‑ii cold-start fix — used until the rolling window "
+                 f"fills)")
+
+    def current_p95_latency_seconds(self):
+        """5B‑ii.2.1's `observed_completion_seconds` input for bdp_lanes().
+        Returns the live rolling p95 (seconds) once the window has
+        produced one; otherwise the calibration-seeded bootstrap value
+        (5B‑ii.2.4); otherwise None (no reading available at all yet —
+        callers/bdp_lanes() must treat that as 0 lanes, not crash).
+
+        Callers should always go through this method rather than reading
+        self.p95_latency_ms or self.bootstrap_p95_latency_seconds
+        directly, so the bootstrap-to-live handover is applied
+        consistently everywhere bdp_lanes() is called from."""
+        if self.p95_latency_ms is not None and self.p95_latency_ms > 0:
+            return self.p95_latency_ms / 1000.0
+        return self.bootstrap_p95_latency_seconds
 
     def record_sample(self, ok: bool, latency_ms: float) -> None:
         """Record one chunk's outcome into the windowed history (guide 2.5).
@@ -324,6 +426,11 @@ class Gate:
 
         failures = sum(1 for ok, _ in self.window if not ok)
         p95 = _percentile([lat for _, lat in self.window], 95)
+        # 5B‑ii.2.1: expose this tick's rolling p95 as a readable
+        # attribute (ms) BEFORE the decrease/increase branch below, so
+        # bdp_lanes() call sites always see the freshest reading via
+        # current_p95_latency_seconds() regardless of which branch fires.
+        self.p95_latency_ms = p95
 
         # Decrease needs TWO corroborating signals in the window — anti-thrash rule.
         if failures >= 2 or p95 > self.latency_threshold_ms:

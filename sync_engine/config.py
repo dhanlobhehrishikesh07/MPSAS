@@ -49,58 +49,25 @@ DRIVE_FOLDER_ID   = "1cE2SuhMg0e-BmTy6F6eB-G3a-dt9E1Zr"  # Google Drive "creatio
 CHUNK_SIZE        = 10 * 1024 * 1024   # 10 MB
 TRANSFER_TIMEOUT  = 15 * 60            # 15 minutes before marking FAILED
 
-# ── Section 5B (v25.5B) — Units Correctness & Lane Derivation ──────────────
-# Companion: MPSAS_Section5_RootCause_Developer_Guide.docx, Section 5B.
-# target_seconds_per_chunk() is the ONE place that decides how many seconds
-# a single chunk transfer is allowed to take before it's counted as "too
-# slow" for lane-derivation purposes (gate.rate_to_lanes(), 5B.2/5B.3).
+# ── Section 5B‑ii (v25.5B‑ii) — Dynamic BDP-Based Lane Derivation ──────────
+# Companion: MPSAS_Section5B-ii_BDP_Lane_Derivation_Developer_Guide.docx.
+# target_seconds_per_chunk() and TARGET_CHUNK_LATENCY_MARGIN (formerly
+# here, Section 5B) are REMOVED, not retuned. Both were a hand-picked time
+# budget standing in for a value that should have been measured live —
+# root defect, stated generally in the 5B‑ii guide: "any 'how many lanes'
+# decision that depends on a hand-picked time budget instead of a live
+# measurement will floor to 1 the moment real throughput falls under
+# whatever speed that hand-picked budget silently assumed." That is
+# exactly what happened: with CHUNK_SIZE fixed at 10MB and target_seconds
+# fixed at ~3.5s, a device needed >= ~22.9 Mbps just to clear 1.0 lane.
 #
-# Root-cause reason this must be derived, never hand-picked per gate
-# (5B.2): a Gate's own AIMD DECREASE check (gate.py Gate.evaluate()) fires
-# when p95 latency exceeds that SAME gate's latency_threshold_ms. If
-# target_seconds_per_chunk were picked independently of that threshold,
-# the lane-count formula could recommend a concurrency level the gate's
-# own AIMD check would immediately flag as "too slow" — producing an
-# increase/decrease oscillation between the lane formula and the AIMD
-# check fighting each other every tick. Deriving one from the other in a
-# single function closes that off structurally instead of relying on
-# whoever tunes either number remembering to keep them in sync by hand.
-#
-# TARGET_CHUNK_LATENCY_MARGIN < 1.0 is deliberate headroom, not a second
-# threshold: a chunk that takes the gate's FULL latency_threshold_ms would
-# already be sitting right at the AIMD trip point with zero margin for
-# per-request jitter. Targeting a fraction of the threshold means a lane
-# count derived "for the current bandwidth" still finishes comfortably
-# inside the window that keeps that same gate's AIMD check clean, rather
-# than chronically flirting with a self-inflicted DECREASE.
-TARGET_CHUNK_LATENCY_MARGIN = 0.7   # target = 70% of the gate's own threshold
-
-
-def target_seconds_per_chunk(latency_threshold_ms: float,
-                              margin: float = TARGET_CHUNK_LATENCY_MARGIN) -> float:
-    """5B.2 — the single, reusable derivation every caller must use instead
-    of hand-picking a per-gate "target seconds" number. Returns the number
-    of seconds a chunk transfer should target so it finishes comfortably
-    inside latency_threshold_ms (the same Gate instance's own AIMD trip
-    point — see gate.Gate.latency_threshold_ms), never picked independently
-    of it.
-
-    latency_threshold_ms is intentionally a parameter, not read from a
-    global — different gates (bandwidth vs disk_io) may be constructed
-    with different latency_threshold_ms values by calibration.py in a
-    future revision, and this function must keep working correctly for
-    each of them without a global to drift out of sync. Always call it
-    with the specific Gate's own .latency_threshold_ms, never a
-    hardcoded 5000.0.
-    """
-    if latency_threshold_ms is None or latency_threshold_ms <= 0:
-        log.warning(f"[Config] target_seconds_per_chunk: non-positive "
-                    f"latency_threshold_ms={latency_threshold_ms!r} — "
-                    f"returning 0.0 (caller's rate_to_lanes() will "
-                    f"correctly derive 0 lanes rather than dividing by/"
-                    f"multiplying with a nonsensical negative duration)")
-        return 0.0
-    return (latency_threshold_ms / 1000.0) * margin
+# Replacement: gate.bdp_lanes() (Bandwidth-Delay Product / Little's Law)
+# derives the lane count from each gate's own LIVE rolling p95 latency
+# (gate.Gate.current_p95_latency_seconds()) instead of a static fraction
+# of latency_threshold_ms. See gate.py's 5B‑ii block for the full
+# root-cause writeup and the formula itself. CHUNK_SIZE below is
+# unchanged — real transfers still chunk at 10MB; only the lane-count
+# math stopped assuming a fixed completion time for that chunk.
 
 # ── Section 5C‑ii (v25.5C‑ii) — Real Baseline & Rolling Corroboration ──────
 # Companion: MPSAS_Section5C_Split_Developer_Guide.docx, Section 5C‑ii. Two
