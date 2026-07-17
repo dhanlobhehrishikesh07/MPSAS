@@ -259,8 +259,10 @@ from .config import (
     HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD, is_huge_payload,
     LARGE_PAYLOAD_POOL_RESERVE_PCT,
     BANDWIDTH_PROBE_BLOB_KB, BANDWIDTH_PROBE_INTERVAL_SECONDS,
+    SMALL_POOL_PROBE_MULTIPLIER, SMALL_POOL_PROBE_INTERVAL_TICKS,
+    SMALL_POOL_PROBE_MAX_ABS,
 )
-from .gate import bdp_lanes, rate_to_bytes_per_sec, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC
+from .gate import bdp_lanes, rate_to_bytes_per_sec, RATE_UNIT_MB_PER_SEC
 from .state import (
     LOCAL_GATES, initialize_local_gates, resize_transfer_semaphore,
     resize_large_payload_semaphore,
@@ -659,6 +661,123 @@ def _fire_bandwidth_probe():
     report_chunk_result("bandwidth", ok, latency_ms)
 
 
+# ══════════════════════════════════════════════════════════════════════════
+# Section 7A (v25.7A) — AIMD-Driven Small-Pool Sizing
+# ══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Section7_Split_Developer_Guide.docx, 7A. Root cause: the
+# real-hardware run 6A/6B/6C's own Section 3 mandated (§3 of that guide)
+# failed its own re-verification bar — gate4 stayed pinned at exactly 1
+# permit for all 61/61 ticks of a ~7-minute small-file-burst run, ~1,455
+# files/hour against the 9,000-11,000 non-negotiable baseline. admission/
+# bandwidth/disk_io (guide 2.5) already run a full AIMD loop internally —
+# evaluate() updates each gate's own current_limit every tick, additive-
+# increase on clean windows, multiplicative-decrease on trouble — but the
+# small-pool derivation above (5B/5B-ii) never read that number. Instead it
+# computed a second, passive one via gate.bdp_lanes() (bytes-in-flight /
+# Little's Law for ONE continuous pipe) — the right formula for
+# LARGE_PAYLOAD_SEMAPHORE, the wrong one for TRANSFER_SEMAPHORE, whose job
+# is parallelizing many independent small files dominated by fixed
+# per-file overhead, not bytes-in-flight. On real reference hardware
+# (~6-17 Mbps upload, ~2-6.6s p95 — both gates measuring correctly)
+# bdp_lanes() legitimately floors under 1.0 lane for a 10MB CHUNK_SIZE on
+# every tick: not a bug in the formula's arithmetic, a bug in applying that
+# formula to this pool at all. A pool capped at 1 permit never queues, so
+# the measured latency looks clean, which keeps confirming "you don't need
+# more than 1" — a biased feedback loop that cannot discover capacity it is
+# never permitted to try.
+#
+# Root-cause fix: TRANSFER_SEMAPHORE's target is now a direct read of each
+# contributing gate's own current_limit — the exact number each gate's
+# AIMD evaluate() loop already converged on — instead of a second,
+# independently-computed bytes-based number. This adds zero new state to
+# gate.py: current_limit already exists on every gate, is already updated
+# on every evaluate() call, and is already covered by
+# test_gate_section2.py's 9/9 passing suite. LARGE_PAYLOAD_SEMAPHORE's own
+# derivation (_derive_large_payload_pool_target() below) is completely
+# UNCHANGED — bdp_lanes() remains exactly right there, because a huge
+# single payload genuinely is one continuous pipe to keep saturated. disk_
+# io's bdp_lanes() reading is therefore still computed every tick in
+# _run_tick() below, purely so the large pool can keep reusing it (5C-i) —
+# 7A does not remove that computation, only stops the SMALL pool from
+# consuming it.
+#
+# JUDGMENT CALL: the guide's own worked example calls this with
+# LOCAL_GATES["admission"] etc. (bracket access, assumes all three gates
+# are always populated). This implementation keeps the defensive None-
+# handling the pre-7A loop already had (a gate can be absent before
+# initialize_local_gates() has run, or in a unit test that only installs
+# a subset) — current_limit is read only from whichever of the three
+# gates are actually present, and the function falls back to the last
+# derived Gate 4 value if none are, mirroring the exact fallback the
+# pre-7A `local_limits_as_lane_counts` empty-list case already used. This
+# changes no behavior on the real, fully-initialized path (guide 7A.5:
+# "does not modify gate.py, bdp_lanes(), or any Section 6 file" — this
+# fallback touches neither).
+# ══════════════════════════════════════════════════════════════════════════
+# Section 7B (v25.7B) — Bandwidth/Disk_io as Brakes, Not Meters
+# ══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Section7_Split_Developer_Guide.docx, 7B. Root cause (one
+# layer beneath 7A's own fix): after 7A, admission/bandwidth/disk_io's
+# current_limit values jointly drive gate4 via min() — correct, but it
+# re-introduces a subtler unit mismatch one level down. bandwidth/disk_io's
+# AIMD windows still evaluate "clean"/"trouble" using guide 2.5's byte-
+# oriented signals (failures, p95 vs latency_threshold_ms), tuned around
+# large-payload-style traffic. Left unexamined, an overly-conservative
+# bandwidth/disk_io gate could still silently cap gate4 below what admission
+# — the only gate actually calibrated against the files/hour baseline
+# (guide 2.3) — has itself earned through clean AIMD windows, just less
+# catastrophically than 7A's pre-fix bdp_lanes() floor.
+#
+# Root-cause fix: split the ROLE, not just the number. admission.
+# current_limit becomes the small pool's sole positive source. bandwidth
+# and disk_io are demoted to veto-only inputs — they can still pull gate4
+# DOWN (their existing multiplicative-decrease behavior, guide 2.5,
+# unchanged) via in_decrease_state(), but a quiet/healthy bandwidth or
+# disk_io gate no longer independently caps gate4 upward past what
+# admission has already converged on. in_decrease_state() (gate.py) is not
+# new logic — it is a one-line accessor exposing the same failures>=2 /
+# p95>threshold condition evaluate() already computes internally on every
+# tick; this sub-section adds the accessor, not the condition.
+def _derive_small_pool_target(admission_gate, bandwidth_gate, disk_io_gate) -> int:
+    """AIMD-driven small-pool sizing (7A), with bandwidth/disk_io demoted
+    to veto-only inputs (7B). LARGE_PAYLOAD_SEMAPHORE is UNCHANGED and
+    still calls bdp_lanes() per 5B-ii/5C-i.
+
+    admission_gate.current_limit is the sole positive source — admission
+    is the only one of the three gates actually calibrated against the
+    files/hour baseline (guide 2.3). bandwidth_gate/disk_io_gate can only
+    pull the target DOWN, and only while each is itself in a decrease
+    state (guide 2.5's existing failures>=2 / p95>threshold condition,
+    exposed via Gate.in_decrease_state() — not a new condition, just a
+    read of the one evaluate() already computed this tick). A gate that
+    is NOT currently vetoing contributes nothing here: its own current_
+    limit is not consulted at all on a clean run, so it can no longer
+    silently substitute its byte-oriented ceiling for admission's files-
+    oriented one the way 7A's plain min() still allowed.
+
+    JUDGMENT CALL (same defensive-None-handling precedent as 7A): the
+    guide's own 7B.2 worked example assumes all three gates are always
+    populated. This implementation keeps handling a missing gate rather
+    than raising — admission_gate=None falls back to the last derived
+    Gate 4 value (mirrors 7A's and the pre-7A empty-list fallback exactly,
+    since without admission there is no positive source left to read);
+    bandwidth_gate=None or disk_io_gate=None simply means that veto input
+    is absent this tick and is skipped, not treated as a hard failure —
+    identical in spirit to 7A's "a missing gate is skipped" rule.
+    """
+    if admission_gate is None:
+        # No positive source available at all — hold at the last derived
+        # value instead of guessing, same fallback 7A used for the
+        # all-gates-missing case.
+        return get_gate4_limit()
+
+    target = admission_gate.current_limit
+    for veto_gate in (bandwidth_gate, disk_io_gate):
+        if veto_gate is not None and veto_gate.in_decrease_state():
+            target = min(target, veto_gate.current_limit)
+    return int(target)
+
+
 def _run_tick(project: str, tick_num: int, tick_interval: float):
     """One monitor tick (guide 4A.1's three responsibilities, plus 5C‑i's
     dedicated large-payload pool):
@@ -706,42 +825,49 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
                          f"probe ({BANDWIDTH_PROBE_BLOB_KB}KB)")
                 _fire_bandwidth_probe()
 
-        # Section 5B fix: convert every RATE (bandwidth Mbps, disk_io MB/s)
-        # to a lane COUNT before it ever sits in the same list as
-        # admission's raw count. Naming this local_limits_as_lane_counts
-        # (not local_limits) is deliberate — 5F caution #105: a future edit
-        # that skips conversion should look wrong on sight.
-        local_limits_as_lane_counts = []
-        for name in ("admission", "bandwidth", "disk_io"):
-            gate = LOCAL_GATES.get(name)
-            if gate is None:
-                continue
-            raw_value = gate.evaluate()
-            if name == "admission":
-                # admission's raw value IS ALREADY a lane/worker count
-                # (guide 5B.5, 5F caution #108: "do not fix this later") —
-                # never route it through rate_to_lanes(), which would
-                # silently reinterpret a count as a rate and reproduce the
-                # exact bug this section closes.
-                local_limits_as_lane_counts.append(raw_value)
-                continue
-            unit = RATE_UNIT_MBPS if name == "bandwidth" else RATE_UNIT_MB_PER_SEC
+        # Section 7A: evaluate() every local gate every tick regardless —
+        # this is what updates each gate's own AIMD current_limit (guide
+        # 2.5's evaluate() loop, unchanged) and is required whether or not
+        # that gate's number ends up feeding the small pool below.
+        #
+        # bandwidth/disk_io's raw evaluate() return (a RATE — Mbps / MB/s)
+        # is no longer converted to a bdp_lanes() lane count for the SMALL
+        # pool (7A root-cause fix — see this module's Section 7A docstring
+        # block above _derive_small_pool_target()). disk_io's bdp_lanes()
+        # conversion is still computed here and captured into disk_io_lanes
+        # purely because LARGE_PAYLOAD_SEMAPHORE's derivation (5C‑i,
+        # completely UNCHANGED by 7A) reuses it below — both pools' transfers
+        # hit the same physical disk, so it's still the right unit there.
+        admission_gate = LOCAL_GATES.get("admission")
+        disk_io_gate = LOCAL_GATES.get("disk_io")
+
+        if admission_gate is not None:
+            admission_gate.evaluate()
+        if bandwidth_gate is not None:
+            bandwidth_gate.evaluate()
+        if disk_io_gate is not None:
+            raw_value = disk_io_gate.evaluate()
             # 5B‑ii: recomputed from THIS tick's gate reading and THIS
-            # gate's own LIVE rolling p95 latency every time (5F cautions
-            # #106/#107 — never cache a lane count from calibration time)
-            # — never a hand-picked seconds value; current_p95_latency_
-            # seconds() itself falls back to the calibration-seeded
-            # bootstrap only until the rolling window has real samples.
-            throughput_bytes_per_sec = rate_to_bytes_per_sec(raw_value, unit)
-            p95_latency_seconds = gate.current_p95_latency_seconds()
-            lanes = bdp_lanes(throughput_bytes_per_sec, p95_latency_seconds, CHUNK_SIZE)
-            local_limits_as_lane_counts.append(lanes)
-            if name == "disk_io":
-                # [5C‑i] captured for reuse by the large-payload pool below
-                # — see _derive_large_payload_pool_target()'s docstring.
-                disk_io_lanes = lanes
-        local_derived = (min(local_limits_as_lane_counts)
-                          if local_limits_as_lane_counts else get_gate4_limit())
+            # gate's own LIVE rolling p95 latency every time (never a
+            # hand-picked seconds value) — unchanged, kept solely for the
+            # large-payload pool's reuse below.
+            throughput_bytes_per_sec = rate_to_bytes_per_sec(
+                raw_value, RATE_UNIT_MB_PER_SEC)
+            p95_latency_seconds = disk_io_gate.current_p95_latency_seconds()
+            disk_io_lanes = bdp_lanes(throughput_bytes_per_sec,
+                                       p95_latency_seconds, CHUNK_SIZE)
+
+        # 7A.2/7B.2 — read the AIMD result that already exists on each
+        # gate instead of computing a second, passive one; as of 7B,
+        # admission.current_limit is the sole positive source and
+        # bandwidth/disk_io only veto (pull down) while each is in its
+        # own decrease state. Replaces the old local_limits_as_lane_counts
+        # / min() chain for the SMALL pool only; LARGE_PAYLOAD_SEMAPHORE's
+        # own chain (below, via _derive_large_payload_pool_target()) is
+        # untouched. Call-site signature is unchanged from 7A — the role
+        # split happens entirely inside _derive_small_pool_target().
+        local_derived = _derive_small_pool_target(
+            admission_gate, bandwidth_gate, disk_io_gate)
 
     # ── 2. Fleet lease (guide 3.3) — always request against the freshly
     #      re-evaluated local derived limit, never a stale cached one. ──
@@ -778,6 +904,50 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
     # below.
     if gate4 > 0:
         gate4 = min(gate4, small_share_ceiling)
+
+    # ── 2c. Section 7C: bounded, scheduled headroom probe (anti-
+    #      endogeneity). Fires on a fixed tick interval, never while
+    #      fleet cooldown is active (guide 7C.2's pseudocode uses the
+    #      same `cooldown_active` this tick already computed in step 1 —
+    #      no new signal). Tries double the ceiling gate4 has already
+    #      earned, hard-capped by SMALL_POOL_PROBE_MAX_ABS and 5C‑i's own
+    #      small_share_ceiling (never bypassed — the proportional cap is
+    #      still the hard wall). This is a SINGLE-TICK trial only: it
+    #      changes what gets requested from resize_transfer_semaphore()
+    #      below for this tick, not any gate's current_limit — the next
+    #      tick's local_derived is re-derived fresh from
+    #      _derive_small_pool_target() (7A/7B, untouched by this probe),
+    #      and admission's own next evaluate() call is what decides
+    #      whether the extra concurrency was clean enough to earn a real,
+    #      persisted increase. If the probed concurrency causes real
+    #      trouble, the existing multiplicative-decrease (guide 2.5)
+    #      fires on the very next evaluate() exactly as it would for
+    #      organically-arrived traffic — the probe has no special
+    #      protection. ──────────────────────────────────────────────────
+    if (gate4 > 0 and not cooldown_active
+            and tick_num % SMALL_POOL_PROBE_INTERVAL_TICKS == 0):
+        probe_target = min(
+            gate4 * SMALL_POOL_PROBE_MULTIPLIER,
+            SMALL_POOL_PROBE_MAX_ABS,
+            small_share_ceiling,   # 5C‑i's proportional cap is still the hard wall
+        )
+        # JUDGMENT CALL: the guide's own 7C.2 pseudocode applies
+        # probe_target unconditionally on a scheduled tick. This
+        # implementation only applies it when it's actually an increase
+        # (probe_target > gate4) — on a tick where small_share_ceiling
+        # already equals or is below the current gate4 (pool already at
+        # its structural ceiling), min(...) would silently return
+        # gate4 itself or lower; applying that "probe" would be a no-op
+        # at best or a same-tick DECREASE at worst, neither of which
+        # matches 7C.2's own stated intent ("try more, observe") or
+        # 7C.3's "bounded blast radius" framing. Skipping a no-op/
+        # decreasing probe changes no behavior on the real path this
+        # guide's worked examples describe (gate4 below its ceiling).
+        if probe_target > gate4:
+            log.info(f"[ThrottleMonitor] small-pool headroom probe: "
+                     f"{gate4} -> {probe_target} for this tick only")
+            gate4 = probe_target
+
     _set_gate4_limit(gate4 if gate4 > 0 else 1)   # never resize the pool to 0 permits
 
     # ── 3. Resize the real thread pool from Gate 4's derived value ─────

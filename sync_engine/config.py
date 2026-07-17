@@ -294,6 +294,21 @@ GATE_NAMES = ("admission", "bandwidth", "disk_io", "api_quota", "concurrency")
 # just adds threads to reason about.
 TRANSFER_QUEUE_WORKERS = max(2, min(6, CPU_CORES))
 
+# ── Section 7C (v25.7C) — Exploratory Headroom Probe (anti-endogeneity) ─────
+# Companion: MPSAS_Section7_Split_Developer_Guide.docx, 7C.2. Closes the
+# residual self-confirmation gap left after 7A/7B: a gate's AIMD current_
+# limit only grows when a recent window is clean AND full, so a genuinely
+# low-traffic device can take longer to accumulate a full clean window than
+# a busier one — the same self-confirming trap 7A already fixed for the
+# common case, at a smaller scale. Mirrors TCP slow-start and 6B's own
+# keepalive-probe precedent: try a bounded amount more, on a fixed
+# schedule, and let the EXISTING decrease machinery (guide 2.5) revert it
+# if it wasn't actually safe. Values below are guide-specified verbatim
+# (7C.2), not independently hand-picked by this implementation.
+SMALL_POOL_PROBE_MULTIPLIER = 2       # try double the current ceiling, capped below
+SMALL_POOL_PROBE_INTERVAL_TICKS = 12  # how often to attempt a probe (~60s @ 5s ticks)
+SMALL_POOL_PROBE_MAX_ABS = 32         # absolute cap on any single probe's size
+
 # ── One-time module-load record ─────────────────────────────────────────────
 # This block runs exactly once, the first time anything imports
 # sync_engine.config (Python caches the module after that), so it is safe to
@@ -329,3 +344,7 @@ log.info(f"[Config] MAX_CHUNK_RETRY_ATTEMPTS={MAX_CHUNK_RETRY_ATTEMPTS}  "
          f"CHUNK_RETRY_BASE_DELAY_SECONDS={CHUNK_RETRY_BASE_DELAY_SECONDS}  "
          f"CHUNK_RETRY_MAX_DELAY_SECONDS={CHUNK_RETRY_MAX_DELAY_SECONDS}  "
          f"(Section 6C)")
+log.info(f"[Config] SMALL_POOL_PROBE_MULTIPLIER={SMALL_POOL_PROBE_MULTIPLIER}  "
+         f"SMALL_POOL_PROBE_INTERVAL_TICKS={SMALL_POOL_PROBE_INTERVAL_TICKS}  "
+         f"SMALL_POOL_PROBE_MAX_ABS={SMALL_POOL_PROBE_MAX_ABS}  "
+         f"(Section 7C)")

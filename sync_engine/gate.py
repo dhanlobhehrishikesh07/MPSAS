@@ -365,6 +365,13 @@ class Gate:
         # probe — a floor on staleness, not a recurring tax on bandwidth.
         # None until the first sample ever arrives.
         self.last_sample_monotonic = None
+        # ── 7B addition ─────────────────────────────────────────────────
+        # Whether THIS gate's most recent evaluate() call took the
+        # decrease branch (failures>=2 or p95>latency_threshold_ms —
+        # guide 2.5, unchanged condition). Read via in_decrease_state()
+        # below. Starts False: a freshly-constructed gate has not yet
+        # evaluated anything, so it has nothing to veto with.
+        self._last_evaluate_was_decrease = False
         log.debug(f"[Gate:{self.name}] constructed floor={floor:.3f} "
                   f"safety_ceiling={safety_ceiling:.3f} window_size={window_size} "
                   f"latency_threshold_ms={latency_threshold_ms} "
@@ -511,6 +518,7 @@ class Gate:
         if failures >= 2 or p95 > self.latency_threshold_ms:
             self.current_limit = max(self.floor, self.current_limit * self.decrease_factor)
             self._cooldown_remaining = self.cooldown_ticks
+            self._last_evaluate_was_decrease = True   # 7B: in_decrease_state() reads this
             log.warning(f"[Gate:{self.name}] DECREASE -> {self.current_limit:.3f} "
                         f"(failures={failures}, p95={p95:.1f}ms, "
                         f"threshold={self.latency_threshold_ms:.1f}ms)")
@@ -519,7 +527,29 @@ class Gate:
         # Clean window: additive increase, RELATIVE step (hardware-portable).
         proposed = self.current_limit * (1 + self.increase_step_pct)
         self.current_limit = min(self.safety_ceiling, proposed)
+        self._last_evaluate_was_decrease = False   # 7B: this tick's window was clean
         log.debug(f"[Gate:{self.name}] evaluate: clean window "
                   f"(failures={failures}, p95={p95:.1f}ms) -> "
                   f"{self.current_limit:.3f} (ceiling={self.safety_ceiling:.3f})")
         return self.current_limit
+
+    def in_decrease_state(self) -> bool:
+        """7B: one-line accessor exposing whether THIS gate's most recent
+        evaluate() call took the decrease branch (failures>=2 or p95 over
+        latency_threshold_ms — guide 2.5's existing anti-thrash condition,
+        unchanged and not recomputed here).
+
+        Deliberately reports the OUTCOME of the last evaluate() call,
+        not a fresh recomputation over self.window — evaluate() already
+        ran this tick (guide 2.5's evaluate()-every-gate-every-tick
+        contract, unchanged since 7A) by the time throttle_monitor.py's
+        _derive_small_pool_target() calls this, so re-deriving the same
+        condition a second time here would just be reading the same
+        window twice. During a cooldown or not-enough-data hold
+        (evaluate()'s early returns, which do not touch this flag), the
+        gate keeps reporting whatever its last real decision was — a
+        gate that just decreased and is now holding in cooldown should
+        still veto, since the trouble that caused the decrease has not
+        yet been shown to have cleared.
+        """
+        return self._last_evaluate_was_decrease
