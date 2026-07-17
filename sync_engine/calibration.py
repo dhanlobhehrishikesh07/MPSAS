@@ -141,7 +141,7 @@ import time
 import uuid
 
 import debug_logger as log
-from .config import SERVER_DIR, LOGICAL_CORES, CHUNK_SIZE, LARGE_PAYLOAD_CALIBRATION_MB
+from .config import SERVER_DIR, LOGICAL_CORES, CHUNK_SIZE, LARGE_PAYLOAD_CALIBRATION_MB, EWMA_ALPHA_P95
 from .gate import Gate, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC, rate_to_bytes_per_sec
 from .utils import _get_system_headroom
 
@@ -484,6 +484,72 @@ def _sample_bandwidth_baseline(min_trials: int = MIN_CALIBRATION_TRIALS,
               f"download={down_median:.1f}Mbps "
               f"(min={min(download_mbps_samples):.1f})")
     return up_median, upload_mbps_samples, down_median, download_mbps_samples
+
+
+def measure_bandwidth_probe(blob_kb: int) -> tuple:
+    """6B.3 — scheduled keepalive probe, belt-and-suspenders.
+
+    Reuses this module's own blob-transfer mechanism (guide 2.4,
+    _sample_bandwidth_baseline above) rather than inventing a second
+    Drive-transfer code path, but deliberately does ONE transfer, not a
+    confidence-gated multi-trial run — this is a floor on staleness for
+    the bandwidth Gate's live data, not a re-calibration. Intentionally
+    tiny (`blob_kb`, default 64KB — see config.BANDWIDTH_PROBE_BLOB_KB)
+    compared to calibration's own startup blob.
+
+    Caller (throttle_monitor._fire_bandwidth_probe()) is responsible for
+    feeding the result into report_chunk_result("bandwidth", ...) — this
+    function stays state.py-agnostic so calibration.py (a lower layer)
+    never has to import state.py (a higher layer); see state.py's own
+    comment on this same layering rule at its calibration import site.
+
+    Returns (ok: bool, latency_ms: float). ok=False (with latency_ms=0.0)
+    on any failure to obtain a Drive service, upload, or download — the
+    caller reports this as a failed sample, same as any other transient
+    bandwidth failure, rather than silently skipping the tick.
+    """
+    from .drive_client import (
+        get_drive_service, drive_upload_chunk, drive_download_chunk,
+        drive_delete_file,
+    )
+
+    blob = os.urandom(max(1, blob_kb) * 1024)
+    gdrive_id = None
+    try:
+        service = get_drive_service()
+    except Exception as e:
+        log.warning(f"[Calibration] Bandwidth probe: could not obtain "
+                    f"Drive service ({e}) — reporting failed sample")
+        return False, 0.0
+
+    try:
+        t0 = time.monotonic()
+        chunk_name = f"_mpsas_bwprobe_{uuid.uuid4().hex}.bin"
+        gdrive_id = drive_upload_chunk(service, blob, chunk_name)
+        if not gdrive_id:
+            log.warning("[Calibration] Bandwidth probe: upload did not "
+                        "return a gdrive_id — reporting failed sample")
+            return False, (time.monotonic() - t0) * 1000.0
+        data = drive_download_chunk(service, gdrive_id)
+        latency_ms = (time.monotonic() - t0) * 1000.0
+        if not data:
+            log.warning("[Calibration] Bandwidth probe: download returned "
+                        "no data — reporting failed sample")
+            return False, latency_ms
+        log.debug(f"[Calibration] Bandwidth probe: {blob_kb}KB round trip "
+                  f"in {latency_ms:.1f}ms")
+        return True, latency_ms
+    except Exception as e:
+        log.warning(f"[Calibration] Bandwidth probe failed: {e} — "
+                    f"reporting failed sample")
+        return False, 0.0
+    finally:
+        if gdrive_id:
+            try:
+                drive_delete_file(service, gdrive_id)
+            except Exception as e:
+                log.warning(f"[Calibration] Could not clean up bandwidth "
+                            f"probe blob {gdrive_id}: {e}")
 
 
 def _sample_large_payload_baseline(min_trials: int = MIN_CALIBRATION_TRIALS,
@@ -858,11 +924,14 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
 
     gates = {
         "admission": Gate("admission", floor=admission_floor,
-                           safety_ceiling=admission_ceiling),
+                           safety_ceiling=admission_ceiling,
+                           ewma_alpha=EWMA_ALPHA_P95),
         "bandwidth": Gate("bandwidth", floor=bandwidth_floor,
-                           safety_ceiling=bandwidth_ceiling),
+                           safety_ceiling=bandwidth_ceiling,
+                           ewma_alpha=EWMA_ALPHA_P95),
         "disk_io":   Gate("disk_io", floor=disk_floor,
-                           safety_ceiling=disk_ceiling),
+                           safety_ceiling=disk_ceiling,
+                           ewma_alpha=EWMA_ALPHA_P95),
     }
 
     # ── Section 5B‑ii.2.4 — cold-start bootstrap ────────────────────────

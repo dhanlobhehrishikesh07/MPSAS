@@ -136,33 +136,55 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
             if not worker_service:
                 log.warning(f"[Upload:Chunk-{idx}] No Drive service available — skipping chunk.")
                 return idx, None
-            # [MultiGate Section 4A.2] one-directional reporting call into
-            # the bandwidth gate's window — see throttle_monitor.py module
-            # docstring, JUDGMENT CALL 2, for why uploads report into
-            # "bandwidth" specifically. No-op until a monitor is running.
-            t_chunk_start = time.monotonic()
+            # [6B] Split each chunk's own timing by physical RESOURCE, not
+            # by transfer direction — see throttle_monitor.py module
+            # docstring, JUDGMENT CALL 2, for the bug this closes: routing
+            # 100% of upload latency into "bandwidth" starved that Gate of
+            # samples on a download-heavy device (CHANGES_v25.6A.md /
+            # 6B.1). The local read+hash leg now reports into "disk_io"
+            # and the network leg reports into "bandwidth", in BOTH
+            # directions — a Gate representing a physical resource is now
+            # fed by every event that actually touches that resource.
+            t_local_start = time.monotonic()
             try:
                 with open(local_path, "rb") as f_chunk:
                     f_chunk.seek(idx * CHUNK_SIZE)
                     chunk_data = f_chunk.read(CHUNK_SIZE)
                 c_hash = hashlib.sha256(chunk_data).hexdigest()
-                log.debug(f"[Upload:Chunk-{idx}] Read {len(chunk_data)}B, hash={c_hash[:12]}..., uploading")
-                g_id   = drive_upload_chunk(worker_service, chunk_data, f"{file_uuid}_{idx}")
-                latency_ms = (time.monotonic() - t_chunk_start) * 1000.0
-                if g_id:
-                    log.debug(f"[Upload:Chunk-{idx}] Uploaded OK -> gdrive_id={g_id}")
-                    report_chunk_result("bandwidth", True, latency_ms)
-                    return idx, {"gdrive_id": g_id, "status": "READY",
-                                 "hash": c_hash, "uploaded_at": _now_ts()}
-                else:
-                    log.warning(f"[Upload] Chunk {idx} permanently failed for "
-                                f"{local_path.name} — skipping chunk.")
-                    report_chunk_result("bandwidth", False, latency_ms)
-                    return idx, None
             except Exception as e:
-                latency_ms = (time.monotonic() - t_chunk_start) * 1000.0
-                report_chunk_result("bandwidth", False, latency_ms)
+                local_latency_ms = (time.monotonic() - t_local_start) * 1000.0
+                if local_latency_ms > 0:
+                    report_chunk_result("disk_io", False, local_latency_ms)
+                log.error(f"[Upload:Chunk-{idx}] Exception during local "
+                          f"read/hash: {e}", exc_info=True)
+                return idx, None
+            local_latency_ms = (time.monotonic() - t_local_start) * 1000.0
+            log.debug(f"[Upload:Chunk-{idx}] Read {len(chunk_data)}B, hash={c_hash[:12]}..., uploading")
+
+            t_net_start = time.monotonic()
+            try:
+                g_id = drive_upload_chunk(worker_service, chunk_data, f"{file_uuid}_{idx}")
+                net_latency_ms = (time.monotonic() - t_net_start) * 1000.0
+                upload_ok = bool(g_id)
+            except Exception as e:
+                net_latency_ms = (time.monotonic() - t_net_start) * 1000.0
+                upload_ok = False
+                g_id = None
                 log.error(f"[Upload:Chunk-{idx}] Exception: {e}", exc_info=True)
+
+            # network leg -> bandwidth, both directions (6B.2)
+            report_chunk_result("bandwidth", upload_ok, net_latency_ms)
+            # local leg -> disk_io, both directions (6B.2)
+            if local_latency_ms > 0:
+                report_chunk_result("disk_io", upload_ok, local_latency_ms)
+
+            if upload_ok:
+                log.debug(f"[Upload:Chunk-{idx}] Uploaded OK -> gdrive_id={g_id}")
+                return idx, {"gdrive_id": g_id, "status": "READY",
+                             "hash": c_hash, "uploaded_at": _now_ts()}
+            else:
+                log.warning(f"[Upload] Chunk {idx} permanently failed for "
+                            f"{local_path.name} — skipping chunk.")
                 return idx, None
 
         with transfer_pool:

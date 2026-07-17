@@ -19,6 +19,7 @@ project-wide journal checkpoint scalar, and waits on a per-folder
 inventory yet — the folder-before-file race introduced by sharding
 Journal events per file_uuid in stream_bridge.py.
 """
+import os
 import threading
 import time
 import shutil
@@ -28,7 +29,11 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import debug_logger as log
-from .config import CHUNK_SIZE, RETRY_WAIT_SECONDS
+from .config import (
+    CHUNK_SIZE, RETRY_WAIT_SECONDS,
+    MAX_CHUNK_RETRY_ATTEMPTS, CHUNK_RETRY_BASE_DELAY_SECONDS,
+    CHUNK_RETRY_MAX_DELAY_SECONDS,
+)
 from .utils import _now_ts, _sha256, _get_system_headroom
 from .state import (
     PROJECT_SYNC_LOCK, PROJECT_SYNC_STATE,
@@ -305,6 +310,102 @@ def _quarantine_and_retry_corrupted_file(project: str, file_uuid: str,
         return False
 
 
+def _write_chunk_with_backoff(local_path: Path, chunk_bytes: bytes,
+                               chunk_index: int, file_uuid: str) -> bool:
+    """[6C] Bounded exponential backoff with an explicit give-up state for
+    the local chunk-write leg of a download.
+
+    Root cause this replaces (guide 6C.1): the pre-fix write path had no
+    bound on retry attempts and no check for whether the local target's
+    parent directory still existed before each attempt — deleting the
+    destination folder mid-transfer put one chunk into a retry loop that
+    ran for 7+ minutes straight, every 1-2s, with no backoff and no exit
+    condition, each attempt also reporting its own ok=False sample into
+    the disk_io Gate's rolling window (degrading that Gate's own readings
+    during a concurrent large-payload test).
+
+    This is the standard circuit-breaker pattern (Hystrix / resilience4j /
+    AWS SDK retry policies): a bounded, provably-terminating retry
+    schedule instead of an open-ended loop, called from download_worker
+    once per chunk instead of being re-discovered by the outer
+    _download_file_chunks scan loop on every pass.
+
+    Terminates by construction (guide 6C.3):
+      - the for-loop's range(1, MAX_CHUNK_RETRY_ATTEMPTS + 1) is a fixed,
+        finite upper bound;
+      - os.path.isdir(parent_dir) is checked before each attempt, so a
+        confirmed-permanent condition ("the destination is gone") exits
+        immediately on a single check instead of being rediscovered by
+        catching the same FileNotFoundError over and over;
+      - delay = min(cap, base * 2**(attempt-1)) is the textbook
+        doubling-with-cap backoff schedule, so worst-case time spent
+        retrying one chunk before giving up is bounded and small;
+      - report_chunk_result("disk_io", ...) is called exactly ONCE per
+        chunk's final outcome (success, or the single abandon), never
+        once per attempt — this is what keeps a retry storm from
+        polluting the very Gate window it's supposed to be protecting.
+
+    CAUTION (guide 6C.3): this does not change what counts as a permanent
+    local-file error, only how it's handled. A transient FileNotFoundError
+    (e.g. a brief race with folder creation) still gets its full
+    MAX_CHUNK_RETRY_ATTEMPTS budget — the isdir() fast-path only
+    short-circuits when the parent directory itself is confirmed gone,
+    not on the first raw FileNotFoundError. A legitimately transient race
+    deserves its retries.
+    """
+    parent_dir = os.path.dirname(local_path)
+
+    for attempt in range(1, MAX_CHUNK_RETRY_ATTEMPTS + 1):
+        if not os.path.isdir(parent_dir):
+            # The destination was removed out from under us — this is not
+            # a transient error, it will never succeed. Fail fast, once.
+            log.error(f"[Download:Abandoned] Chunk {chunk_index} for "
+                      f"{os.path.basename(local_path)}: parent directory "
+                      f"gone — target permanently unwritable, giving up "
+                      f"after {attempt - 1} attempt(s)")
+            report_chunk_result("disk_io", False, 0.0)  # exactly ONE
+            # failure reported, not one per retry
+            return False
+
+        try:
+            t0 = time.monotonic()
+            with open(local_path, "r+b") as f:
+                f.seek(chunk_index * CHUNK_SIZE)
+                f.write(chunk_bytes)
+            write_latency_ms = (time.monotonic() - t0) * 1000.0
+            report_chunk_result("disk_io", True, write_latency_ms)
+            log.debug(f"[Download:Chunk-{chunk_index}] Written OK "
+                      f"({len(chunk_bytes)}B, attempt {attempt})")
+            return True
+        except FileNotFoundError:
+            if attempt == MAX_CHUNK_RETRY_ATTEMPTS:
+                log.error(f"[Download:Abandoned] Chunk {chunk_index} for "
+                          f"{os.path.basename(local_path)}: gave up after "
+                          f"{MAX_CHUNK_RETRY_ATTEMPTS} attempts — target "
+                          f"file never appeared")
+                report_chunk_result("disk_io", False, 0.0)
+                return False
+            delay = min(CHUNK_RETRY_MAX_DELAY_SECONDS,
+                        CHUNK_RETRY_BASE_DELAY_SECONDS * (2 ** (attempt - 1)))
+            log.warning(f"[Download:Retry] Chunk {chunk_index} for "
+                        f"{os.path.basename(local_path)}: attempt "
+                        f"{attempt}/{MAX_CHUNK_RETRY_ATTEMPTS} failed, "
+                        f"retrying in {delay:.1f}s")
+            time.sleep(delay)
+        except Exception as e:
+            # Non-FileNotFoundError local write failures (permissions,
+            # disk full, etc.) are still real errors — report exactly one
+            # failure and stop, same single-report contract as the
+            # give-up paths above, rather than falling through to a bare
+            # unbounded retry of an error class 6C never analyzed.
+            write_latency_ms = (time.monotonic() - t0) * 1000.0
+            log.error(f"[Download:WriteError] Chunk {chunk_index}: {e}", exc_info=True)
+            report_chunk_result("disk_io", False, write_latency_ms)
+            return False
+
+    return False  # unreachable, defensive
+
+
 def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                             total_chunks: int, expected_hash: str, gsid: str,
                             origin_meta: dict | None = None):
@@ -320,6 +421,19 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
     global socket_counter
     downloaded_count  = 0
     processed_indices: set[int] = set()
+    # [6C] Indices _write_chunk_with_backoff has already given up on for
+    # good (permanently-gone parent dir, or MAX_CHUNK_RETRY_ATTEMPTS
+    # exhausted). Section 6C's own stated goal is "fail fast and once,
+    # never retry indefinitely" — bounding retries *within* one
+    # download_worker call is necessary but not sufficient for that on
+    # its own, since without this set the outer scan loop below would
+    # simply re-dispatch the same permanently-unwritable chunk again on
+    # its next poll_interval pass, re-reporting a fresh disk_io failure
+    # every 0.2-0.5s for the rest of this file's MAX_DOWNLOAD_WAIT budget.
+    # Tracking abandoned indices here — alongside processed_indices, same
+    # lifetime, same scope — is what makes "once" actually mean once.
+    abandoned_indices: set[int] = set()
+    _abandoned_lock    = threading.Lock()
     start_time        = time.time()
     MAX_DOWNLOAD_WAIT = 20 * 60  # 20 minutes
     # FIX 12: tracks whether a corruption-triggered retry started a new
@@ -353,7 +467,9 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
 
                     for idx_str, info in list(chunk_map.items()):
                         idx = int(idx_str)
-                        if idx not in processed_indices and info.get("status") == "READY":
+                        if (idx not in processed_indices
+                                and idx not in abandoned_indices  # [6C]
+                                and info.get("status") == "READY"):
                             ready_to_download.append((idx, info.get("gdrive_id"), info.get("hash")))
 
             # ISSUE 1 FIX — Surgery 1: the entry not being here YET is not
@@ -387,39 +503,54 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                           f"dispatching batch for {local_path.name}")
 
                 def download_worker(idx, g_id, c_hash):
-                    # [MultiGate Section 4A.2] report per-chunk latency into
-                    # the "disk_io" gate's window — see throttle_monitor.py
-                    # module docstring, JUDGMENT CALL 2, for why downloads
-                    # (network fetch + local disk write) report here rather
-                    # than "bandwidth". No-op until a monitor is running.
-                    t_chunk_start = time.monotonic()
+                    # [6B] Split each chunk's own timing by physical
+                    # RESOURCE, not by transfer direction — see
+                    # throttle_monitor.py module docstring, JUDGMENT CALL
+                    # 2, for the bug this closes: routing 100% of download
+                    # latency into "disk_io" starved the bandwidth Gate of
+                    # samples on a download-heavy device (CHANGES_v25.6A.md
+                    # / 6B.1). The network fetch leg now reports into
+                    # "bandwidth" and the local write leg reports into
+                    # "disk_io", in BOTH directions — a Gate representing
+                    # a physical resource is now fed by every event that
+                    # actually touches that resource.
+                    t_net_start = time.monotonic()
                     dl_service = get_drive_service()
                     if not dl_service:
                         log.warning(f"[Download:Chunk-{idx}] No Drive service available")
-                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
+                        report_chunk_result("bandwidth", False, (time.monotonic() - t_net_start) * 1000.0)
                         return None
                     chunk_bytes = drive_download_chunk(dl_service, g_id)
-                    if chunk_bytes is None:  
+                    net_latency_ms = (time.monotonic() - t_net_start) * 1000.0
+                    if chunk_bytes is None:
                         log.warning(f"[Download:Chunk-{idx}] Empty/failed download for gdrive_id={g_id}")
-                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
+                        report_chunk_result("bandwidth", False, net_latency_ms)
                         return None
                     actual_c_hash = hashlib.sha256(chunk_bytes).hexdigest()
                     if actual_c_hash != c_hash:
                         log.warning(f"[Download:Corrupt] Chunk {idx} hash mismatch — will retry.")
-                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
+                        report_chunk_result("bandwidth", False, net_latency_ms)
                         return None
-                    try:
-                        with open(local_path, "r+b") as f:
-                            f.seek(idx * CHUNK_SIZE)
-                            f.write(chunk_bytes)
-                        latency_ms = (time.monotonic() - t_chunk_start) * 1000.0
-                        report_chunk_result("disk_io", True, latency_ms)
-                        log.debug(f"[Download:Chunk-{idx}] Written OK ({len(chunk_bytes)}B)")
+                    # network leg succeeded — report it now, as its own
+                    # sample, before attempting the separate local write.
+                    report_chunk_result("bandwidth", True, net_latency_ms)
+                    # [6C] Local write leg now goes through a bounded
+                    # exponential-backoff circuit breaker instead of a
+                    # bare try/except — a chunk whose parent directory has
+                    # permanently disappeared fails fast and reports
+                    # exactly once, rather than being silently re-queued
+                    # by the outer _download_file_chunks scan loop on
+                    # every pass (the unbounded-retry bug fixed in
+                    # CHANGES_v25.6C.md / guide 6C).
+                    if _write_chunk_with_backoff(local_path, chunk_bytes, idx, file_uuid):
                         return idx
-                    except Exception as e:
-                        report_chunk_result("disk_io", False, (time.monotonic() - t_chunk_start) * 1000.0)
-                        log.error(f"[Download:WriteError] Chunk {idx}: {e}", exc_info=True)
-                        return None
+                    # [6C] Write leg gave up for good (see docstring above
+                    # _write_chunk_with_backoff) — this chunk already had
+                    # its exactly-one failure report; record it as
+                    # abandoned so the scan loop stops re-selecting it.
+                    with _abandoned_lock:
+                        abandoned_indices.add(idx)
+                    return None
 
                 with ThreadPoolExecutor(max_workers=5) as executor:
                     futures = [executor.submit(download_worker, i, g, h)

@@ -177,6 +177,64 @@ def is_huge_payload(chunk_count: float) -> bool:
 LARGE_PAYLOAD_POOL_RESERVE_PCT = 0.25
 
 
+# ── Section 6B (v25.6B) — Direction-Agnostic Instrumentation & Active Probe ─
+# Companion: MPSAS_Section6_Split_Developer_Guide.docx, Section 6B.
+# Closes throttle_monitor.py's JUDGMENT CALL 2 directional blind spot: a
+# device whose real traffic is lopsided in one direction (e.g. almost all
+# downloads) must still keep the bandwidth Gate fed with real
+# network-transit samples from every chunk, in both directions — and must
+# never go more than a bounded interval without one.
+#
+# BANDWIDTH_PROBE_BLOB_KB — deliberately small: a keepalive, not a
+# re-calibration. Reuses calibration.py's existing blob-transfer mechanism
+# (guide 2.4) at 1/many-times the size of the startup baseline blob.
+BANDWIDTH_PROBE_BLOB_KB = 64
+
+# BANDWIDTH_PROBE_INTERVAL_SECONDS — the bound on how stale the bandwidth
+# Gate's live data can ever get before the probe fires. 60s: comfortably
+# shorter than the ~19-minute reference-hardware session that produced the
+# frozen-estimate bug (6A/CHANGES_v25.6A.md), while not so short that the
+# probe becomes a recurring tax on bandwidth for a device that's genuinely,
+# briefly idle in one direction.
+BANDWIDTH_PROBE_INTERVAL_SECONDS = 60
+
+# EWMA_ALPHA_P95 — 6A's smoothing factor (sync_engine/gate.py), promoted
+# here as its single source of truth now that 6B introduces the config.py
+# convention of naming tunable-but-not-per-device constants explicitly.
+# Unchanged from 6A's hardcoded default — this is a relocation, not a
+# retune. See CHANGES_v25.6A.md's caution: this is a fixed constant shared
+# across all devices (same status as TCP's alpha=1/8), never derived from
+# per-device calibration.
+EWMA_ALPHA_P95 = 0.15
+
+
+# ── Section 6C — Bounded Retry / Circuit Breaker for Download Workers ──────
+# Companion: MPSAS_Section6_Split_Developer_Guide.docx, 6C. Root cause:
+# apply_ops.py's download_worker had no bound on retry attempts against a
+# chunk whose local write target had permanently disappeared (parent dir
+# deleted mid-transfer) — on the reference-hardware run this produced a
+# 7+ minute unbounded retry loop against burst_000070.bin, every 1-2s,
+# each failed attempt also polluting the disk_io Gate's rolling window
+# with a duplicate failure sample. Standard circuit-breaker pattern
+# (Hystrix / resilience4j / AWS SDK retry policies) below: a bounded,
+# provably-terminating schedule with a fast-path exit for the
+# confirmed-permanent case (parent directory gone) instead of rediscovering
+# that same fact on every retry.
+#
+# MAX_CHUNK_RETRY_ATTEMPTS — hard ceiling on write attempts for one chunk.
+# The for-loop this bounds cannot retry forever by construction, unlike the
+# pre-fix version which had no loop bound at all.
+MAX_CHUNK_RETRY_ATTEMPTS = 5
+
+# CHUNK_RETRY_BASE_DELAY_SECONDS / CHUNK_RETRY_MAX_DELAY_SECONDS — standard
+# doubling-with-cap backoff: delay = min(cap, base * 2**(attempt-1)), same
+# shape as TCP retransmission timers and AWS SDK defaults. With these
+# defaults, worst-case total retry time for one chunk before giving up is
+# 0.5+1+2+4+8 = 15.5s, not 7+ minutes.
+CHUNK_RETRY_BASE_DELAY_SECONDS = 0.5
+CHUNK_RETRY_MAX_DELAY_SECONDS = 8.0
+
+
 # ── ISSUE 1 FIX — Surgery 1 ─────────────────────────────────────────────────
 # Bounded wait for a Transfer entry's "ready" event (see state.py
 # get_or_create_ready_event). Not a guess about ordinary timing anymore —
@@ -264,3 +322,10 @@ log.info(f"[Config] LARGE_PAYLOAD_CALIBRATION_MB={LARGE_PAYLOAD_CALIBRATION_MB} 
 log.info(f"[Config] HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD={HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD}  "
          f"LARGE_PAYLOAD_POOL_RESERVE_PCT={LARGE_PAYLOAD_POOL_RESERVE_PCT}  "
          f"(Section 5C‑i)")
+log.info(f"[Config] EWMA_ALPHA_P95={EWMA_ALPHA_P95}  "
+         f"BANDWIDTH_PROBE_INTERVAL_SECONDS={BANDWIDTH_PROBE_INTERVAL_SECONDS}  "
+         f"(Section 6A/6B)")
+log.info(f"[Config] MAX_CHUNK_RETRY_ATTEMPTS={MAX_CHUNK_RETRY_ATTEMPTS}  "
+         f"CHUNK_RETRY_BASE_DELAY_SECONDS={CHUNK_RETRY_BASE_DELAY_SECONDS}  "
+         f"CHUNK_RETRY_MAX_DELAY_SECONDS={CHUNK_RETRY_MAX_DELAY_SECONDS}  "
+         f"(Section 6C)")

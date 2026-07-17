@@ -56,6 +56,7 @@ adaptive system ends up worse than the static config it replaced. Flagged
 twice in design review — do not reintroduce it during a future refactor.
 """
 import collections
+import time
 from typing import NamedTuple
 
 import debug_logger as log
@@ -297,7 +298,7 @@ class Gate:
 
     def __init__(self, name, floor, safety_ceiling, window_size=20,
                  increase_step_pct=0.05, decrease_factor=0.5, cooldown_ticks=3,
-                 latency_threshold_ms=5000.0):
+                 latency_threshold_ms=5000.0, ewma_alpha=0.15):
         if name not in _AIMD_SOFT_GATE_NAMES:
             log.warning(f"[Gate] '{name}' is not one of the local AIMD gate "
                         f"names in gate.GATE_TABLE — check for a typo before "
@@ -337,9 +338,37 @@ class Gate:
         # until self.window accumulates enough real samples; control then
         # hands over to the live rolling p95 automatically.
         self.bootstrap_p95_latency_seconds = None
+        # ── 6A additions ─────────────────────────────────────────────────
+        # Continuously-blending EWMA estimator (replaces the previous
+        # all-or-nothing 20-sample quota gate on trust — 6A.1/6A.2). This
+        # closes the failure mode where a gate that never fills its window
+        # (e.g. only 4 record_sample() calls in ~19 minutes on real
+        # reference hardware) reports the stale calibration bootstrap
+        # value forever, with zero partial credit for the real samples it
+        # did receive. See current_p95_latency_seconds() below for the
+        # blend and 6A.3 for why it is guaranteed to converge.
+        self.ewma_p95_seconds = None       # live EWMA estimate, updated every record_sample()
+        self.ewma_alpha = ewma_alpha       # smoothing factor, default 0.15 (see 6A.3) —
+                                            # a fixed, hand-picked constant shared across all
+                                            # devices (same status as TCP's alpha=1/8), NOT a
+                                            # per-device calibration value. Do not derive this
+                                            # from calibration.
+        self.samples_seen = 0              # total record_sample() calls ever, NOT bounded by
+                                            # window maxlen — this is what lets seed_weight keep
+                                            # decaying even while the windowed p95 above never
+                                            # completes a full window.
+        # ── 6B addition ──────────────────────────────────────────────────
+        # Wall-clock (monotonic) timestamp of the most recent record_sample()
+        # call, regardless of ok/failure. throttle_monitor.py's scheduled
+        # keepalive probe (6B.3) reads this to decide whether a Gate has
+        # "genuinely gone quiet" long enough to warrant firing a synthetic
+        # probe — a floor on staleness, not a recurring tax on bandwidth.
+        # None until the first sample ever arrives.
+        self.last_sample_monotonic = None
         log.debug(f"[Gate:{self.name}] constructed floor={floor:.3f} "
                   f"safety_ceiling={safety_ceiling:.3f} window_size={window_size} "
-                  f"latency_threshold_ms={latency_threshold_ms}")
+                  f"latency_threshold_ms={latency_threshold_ms} "
+                  f"ewma_alpha={ewma_alpha}")
 
     def seed_bootstrap(self, p95_latency_seconds: float) -> None:
         """5B‑ii.2.4 — cold-start bootstrap. A rolling window needs samples
@@ -372,18 +401,48 @@ class Gate:
 
     def current_p95_latency_seconds(self):
         """5B‑ii.2.1's `observed_completion_seconds` input for bdp_lanes().
-        Returns the live rolling p95 (seconds) once the window has
-        produced one; otherwise the calibration-seeded bootstrap value
-        (5B‑ii.2.4); otherwise None (no reading available at all yet —
-        callers/bdp_lanes() must treat that as 0 lanes, not crash).
+
+        6A rewrite — geometrically-blended estimate: the calibration
+        bootstrap seed's influence decays as (1 - ewma_alpha) **
+        samples_seen — never a cliff, always converging, well-defined at
+        every sample count from 0 onward. Matches the Jacobson-Karels
+        SRTT convergence guarantee (6A.3).
+
+        This replaces the previous all-or-nothing behavior (100% trust
+        in the rolling window at exactly window.maxlen samples, 100%
+        trust in the stale bootstrap at anything less, including 19/20)
+        — that discontinuous handover is exactly what let the bandwidth
+        Gate report a frozen 6.063s bootstrap value for 226 consecutive
+        ticks on the reference-hardware run, because it only ever saw 4
+        real samples across the whole session and never filled the
+        window.
 
         Callers should always go through this method rather than reading
-        self.p95_latency_ms or self.bootstrap_p95_latency_seconds
-        directly, so the bootstrap-to-live handover is applied
-        consistently everywhere bdp_lanes() is called from."""
-        if self.p95_latency_ms is not None and self.p95_latency_ms > 0:
-            return self.p95_latency_ms / 1000.0
-        return self.bootstrap_p95_latency_seconds
+        self.p95_latency_ms, self.ewma_p95_seconds, or
+        self.bootstrap_p95_latency_seconds directly, so the blend is
+        applied consistently everywhere bdp_lanes() is called from.
+        """
+        if self.window and len(self.window) == self.window.maxlen:
+            # Full window available — use the exact rolling percentile, the
+            # highest-fidelity reading there is. Unchanged from 5B-ii.
+            return self.p95_latency_ms / 1000.0 if self.p95_latency_ms else self.ewma_p95_seconds
+
+        if self.ewma_p95_seconds is None:
+            # No real samples at all yet — bootstrap only (unchanged fallback).
+            return self.bootstrap_p95_latency_seconds
+
+        if self.bootstrap_p95_latency_seconds is None:
+            # No bootstrap available (calibration couldn't reach Drive this
+            # run) — the live EWMA is all we have, use it directly.
+            return self.ewma_p95_seconds
+
+        seed_weight = (1.0 - self.ewma_alpha) ** self.samples_seen
+        blended = seed_weight * self.bootstrap_p95_latency_seconds \
+                  + (1.0 - seed_weight) * self.ewma_p95_seconds
+        log.debug(f"[Gate:{self.name}] blended p95: seed_weight={seed_weight:.4f} "
+                  f"bootstrap={self.bootstrap_p95_latency_seconds:.3f}s "
+                  f"ewma={self.ewma_p95_seconds:.3f}s -> blended={blended:.3f}s")
+        return blended
 
     def record_sample(self, ok: bool, latency_ms: float) -> None:
         """Record one chunk's outcome into the windowed history (guide 2.5).
@@ -392,11 +451,27 @@ class Gate:
         bandwidth gate records a chunk transfer's success/duration; the
         admission gate records a headroom-check's pass/fail and sample
         time — see state.py's _adjust_velocity extension).
+
+        6A: in addition to the existing windowed history above, every
+        single call — regardless of window fullness — also updates the
+        live EWMA estimate unconditionally. This is the "blend
+        continuously, never gate on a quota" fix (6A.2): the windowed
+        p95 above still requires a full window before evaluate()'s AIMD
+        logic trusts it (unchanged), but current_p95_latency_seconds()
+        no longer has to wait for that — it reads this EWMA instead.
         """
         self.window.append((bool(ok), float(latency_ms)))
+        self.samples_seen += 1
+        self.last_sample_monotonic = time.monotonic()  # 6B: staleness floor for the keepalive probe
+        sample_seconds = latency_ms / 1000.0
+        if self.ewma_p95_seconds is None:
+            self.ewma_p95_seconds = sample_seconds          # first-ever sample seeds the EWMA directly
+        else:
+            self.ewma_p95_seconds += self.ewma_alpha * (sample_seconds - self.ewma_p95_seconds)
         log.debug(f"[Gate:{self.name}] record_sample(ok={ok}, "
                   f"latency_ms={latency_ms:.1f}) — window {len(self.window)}/"
-                  f"{self.window.maxlen}")
+                  f"{self.window.maxlen}, "
+                  f"ewma_p95_seconds={self.ewma_p95_seconds:.3f} (n={self.samples_seen})")
 
     def evaluate(self) -> float:
         """Called once per monitor tick. Returns current_limit, updated if

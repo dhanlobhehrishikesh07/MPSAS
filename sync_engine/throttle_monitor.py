@@ -258,6 +258,7 @@ from .config import (
     ROLLING_LARGE_BASELINE_WINDOW_SECONDS,
     HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD, is_huge_payload,
     LARGE_PAYLOAD_POOL_RESERVE_PCT,
+    BANDWIDTH_PROBE_BLOB_KB, BANDWIDTH_PROBE_INTERVAL_SECONDS,
 )
 from .gate import bdp_lanes, rate_to_bytes_per_sec, RATE_UNIT_MBPS, RATE_UNIT_MB_PER_SEC
 from .state import (
@@ -633,6 +634,31 @@ def _monitor_loop(project: str, tick_interval: float):
                   f"baseline={baseline})")
 
 
+def _fire_bandwidth_probe():
+    """6B.3 — scheduled keepalive probe, belt-and-suspenders.
+
+    6B.2 alone fixes the reference-hardware failure (a device with real
+    traffic in both directions now gets real samples in both gates). But
+    a device that is genuinely idle in one direction for an extended
+    stretch still deserves a bound on how stale that Gate's data can
+    get. This fires a small (BANDWIDTH_PROBE_BLOB_KB) synthetic transfer,
+    reusing calibration.py's own blob-transfer mechanism (guide 2.4) —
+    no separate code path to drift out of sync with real traffic — and
+    reports the result through the exact same report_chunk_result
+    ("bandwidth", ...) path real chunk transfers use.
+
+    CAUTION (6B.3): the caller in _run_tick() fires this OUTSIDE
+    TRANSFER_SEMAPHORE/LARGE_PAYLOAD_SEMAPHORE acquisition — it must
+    never consume a permit from either pool, or a starved bandwidth Gate
+    would make its own remedy harder to schedule. Mirrors the existing
+    rule that calibration itself must not run under fleet load (guide
+    2.4's caution box).
+    """
+    from . import calibration
+    ok, latency_ms = calibration.measure_bandwidth_probe(BANDWIDTH_PROBE_BLOB_KB)
+    report_chunk_result("bandwidth", ok, latency_ms)
+
+
 def _run_tick(project: str, tick_num: int, tick_interval: float):
     """One monitor tick (guide 4A.1's three responsibilities, plus 5C‑i's
     dedicated large-payload pool):
@@ -662,6 +688,24 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
         log.debug(f"[ThrottleMonitor] tick {tick_num}: fleet cooldown active "
                   f"for {project!r} — holding Gate 4 at {local_derived}")
     else:
+        # ── 6B.3: scheduled keepalive probe, fired BEFORE the gate loop
+        #      below and OUTSIDE either transfer semaphore. Bounds how
+        #      stale the bandwidth Gate's live data can ever get for a
+        #      device that's genuinely idle in the upload direction for
+        #      an extended stretch — 6B.2 alone only helps once real
+        #      traffic actually flows in both directions. ──────────────
+        bandwidth_gate = LOCAL_GATES.get("bandwidth")
+        if bandwidth_gate is not None:
+            seconds_since_last_sample = (
+                time.monotonic() - bandwidth_gate.last_sample_monotonic
+                if bandwidth_gate.last_sample_monotonic else float("inf")
+            )
+            if seconds_since_last_sample >= BANDWIDTH_PROBE_INTERVAL_SECONDS:
+                log.info(f"[ThrottleMonitor] bandwidth Gate stale for "
+                         f"{seconds_since_last_sample:.0f}s — firing keepalive "
+                         f"probe ({BANDWIDTH_PROBE_BLOB_KB}KB)")
+                _fire_bandwidth_probe()
+
         # Section 5B fix: convert every RATE (bandwidth Mbps, disk_io MB/s)
         # to a lane COUNT before it ever sits in the same list as
         # admission's raw count. Naming this local_limits_as_lane_counts
