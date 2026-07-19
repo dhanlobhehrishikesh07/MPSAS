@@ -20,7 +20,7 @@ from .state import (
     _is_receiver_path, _is_sender_uploading,
     _mark_sender_uploading, _unmark_sender_uploading,
 )
-from .inventory import _get_or_create_folder_uuid, find_uuid_by_name
+from .inventory import get_local_inventory, _get_or_create_folder_uuid, find_uuid_by_name
 from .sync_ops import sync_create_folder, sync_create_file, sync_delete
 
 _watchers: dict = {}
@@ -106,12 +106,12 @@ class _ProjectWatcher(FileSystemEventHandler):
         try:
             parent_uuid = self._get_parent_uuid(path)
 
-            # ISSUE 1 FIX: O(1) name-index lookup replaces the old linear
-            # scan over the whole inventory (was O(n) per event, O(n^2)
-            # across a burst — the root cause of the small-file-burst test
-            # only dispatching ~1,540/2,875 files, with the miss rate
-            # getting progressively worse as the inventory grew during the
-            # burst). See MPSAS Issue 1 Developer Guide.
+            # SURGERY: O(1) smart-shelf lookup replaces the old per-event
+            # linear scan over the whole inventory. This scan was the
+            # original bottleneck (O(n) per event / O(n^2) per burst) that
+            # let the watcher's single dispatch thread fall behind the OS
+            # event stream during a large burst. The index behind this
+            # lookup can never be stale — see inventory.py / indexed_store.py.
             for item_type in ("files", "folders"):
                 if find_uuid_by_name(self.project, item_type, parent_uuid, path.name):
                     log.debug(f"[Watcher] {path.name} already tracked under "
@@ -143,11 +143,10 @@ class _ProjectWatcher(FileSystemEventHandler):
     def _handle_delete(self, path: Path):
         try:
             name        = path.name
+            # SURGERY: same O(1) lookup, keyed on the same parent_uuid
+            # _trigger_sync already computes — this removes the old
+            # name-only linear scan without adding any new capability.
             parent_uuid = self._get_parent_uuid(path)
-            # ISSUE 1 FIX: O(1) name-index lookup replaces the old linear
-            # scan over the whole inventory. parent_uuid is computed the
-            # same way _trigger_sync already does — this adds no new
-            # capability, it only removes the O(n) scan.
             for item_type in ("files", "folders"):
                 uid = find_uuid_by_name(self.project, item_type, parent_uuid, name)
                 if uid:

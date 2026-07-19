@@ -19,26 +19,6 @@ detection, move, copy, and delete touches it), so logging here focuses on
 RAM-cache hits/misses, disk flush timing, and path-resolution walks, at
 DEBUG level, plus INFO/WARNING for anything that changes durable state or
 indicates corruption.
-
-ISSUE 1 FIX — O(1) name index (small-file-burst forensic finding):
-_trigger_sync()'s duplicate check and _get_or_create_folder_uuid()'s
-existing-folder check both used to do a full linear scan over every
-files/folders entry in the inventory, once per filesystem event. That scan
-gets more expensive as the inventory grows, which is an O(n) cost per event
-and an O(n^2) cost across a burst of n files — during the 2,875-file burst
-test this measurably slowed later events far more than earlier ones,
-letting the watcher's single dispatch thread fall behind the OS event
-stream. _name_index below is a pure derived cache — never a second source
-of truth — keyed on (item_type, parent_id, name) -> uuid, giving every
-"does this already exist?" check a flat O(1) cost regardless of inventory
-size. It is rebuilt once on cold load (_build_name_index, O(n) but only
-once per project, not per event) and kept in sync incrementally by the two
-functions that already own every inventory write: add_to_inventory() and
-remove_from_inventory(). See find_uuid_by_name() for the new O(1) lookup
-that replaces the old scans in watcher.py and _get_or_create_folder_uuid()
-below. Scope note: this fix addresses ONLY the scan-cost defect; it does
-not address inotify event-queue overflow or ingestion parallelism, which
-are tracked separately.
 """
 import json
 import threading
@@ -49,6 +29,7 @@ import debug_logger as log
 from .config import SERVER_DIR
 from .utils import _now_ts
 from .firebase_client import _fb_set, _fb_delete
+from .indexed_store import IndexedDict
 
 INVENTORY_FILE_LOCK = threading.Lock()
 
@@ -64,54 +45,58 @@ def local_inventory_path(project: str) -> Path:
 _inventory_ram:   dict[str, dict] = {}
 _inventory_dirty: dict[str, bool] = {}
 
-# ISSUE 1 FIX — O(1) name index.
+# SURGERY — smart-shelf name index.
 # _name_index[project][(item_type, parent_id, name)] = item_uuid
-# Pure derived cache, never authoritative on its own — rebuilt from
-# _inventory_ram on cold load (_build_name_index) and kept in sync
-# incrementally by add_to_inventory()/remove_from_inventory() only. Any
-# code that mutates inv["files"]/inv["folders"] directly instead of going
-# through those two functions must also update this index inline, or the
-# index will silently go stale — see MPSAS Issue 1 Developer Guide, Sec. 5.
+# This is still a derived/cache-shaped structure, but unlike the old design
+# it is never updated by a second, separate call any writer could forget —
+# it is kept correct as an intrinsic side effect of every write to
+# inv["files"]/inv["folders"], because those are now IndexedDict instances
+# (see indexed_store.py), not plain dicts. Every one of the project's
+# existing writers (all of them — sender and receiver, already-correct and
+# previously-broken alike) needs zero code changes to get this for free.
 _name_index: dict[str, dict[tuple, str]] = {}
+_inventory_locks: dict[str, threading.RLock] = {}
+
+# FOLLOW-UP FIX: guards the lazy creation of a project's lock/shelves
+# themselves. Without this, two threads hitting a brand-new project for
+# the first time at the same instant could each pass the `is None` check
+# before either had stored anything, mint two DIFFERENT RLock objects,
+# and each go on believing theirs is "the" lock for that project — which
+# would silently defeat every guarantee IndexedDict provides for that
+# project until only one of the two lock objects was ever used again.
+# This meta-lock only guards the rare "first touch of a project" path,
+# never the hot per-record read/write path, so it costs nothing at
+# steady state.
+_locks_meta_lock = threading.RLock()
 
 
-def _build_name_index(inv: dict) -> dict[tuple, str]:
-    """O(n) full rebuild — called only on cold load (once per project),
-    never per event. This is what keeps the fix's per-event cost at O(1):
-    the one-time rebuild cost is paid once when a project's inventory is
-    first loaded into RAM, not on every subsequent filesystem event."""
-    idx: dict[tuple, str] = {}
-    for item_type in ("files", "folders"):
-        for uid, meta in inv.get(item_type, {}).items():
-            if not isinstance(meta, dict):
-                continue
-            key = (item_type, meta.get("parent_id"), meta.get("name"))
-            idx[key] = uid
-    log.debug(f"[Inventory] _build_name_index: rebuilt {len(idx)} entries")
-    return idx
+def _project_lock(project: str) -> threading.RLock:
+    lock = _inventory_locks.get(project)
+    if lock is None:
+        with _locks_meta_lock:
+            # re-check inside the meta-lock — another thread may have
+            # already created it while we were waiting to acquire.
+            lock = _inventory_locks.get(project)
+            if lock is None:
+                lock = threading.RLock()
+                _inventory_locks[project] = lock
+    return lock
 
 
-def evict_name_index_entry(project: str, item_type: str, meta: dict | None) -> None:
-    """ISSUE 1 FIX — public escape hatch for the handful of call sites
-    (sync_ops.py's sync_delete, apply_ops.py's delete-apply path) that pop
-    items out of inv["files"]/inv["folders"] directly instead of going
-    through remove_from_inventory() — they do this because they batch many
-    deletes into one Firebase write + one save_local_inventory() call for
-    performance, so routing them through remove_from_inventory() would
-    multiply those writes. Call this once per popped item, with the item's
-    metadata BEFORE it was popped, to keep _name_index consistent. A no-op
-    if meta is None (item was already gone / never existed)."""
-    if not meta:
-        return
-    key = (item_type, meta.get("parent_id"), meta.get("name"))
-    _name_index.get(project, {}).pop(key, None)
+def _make_indexed_type(project: str, item_type: str) -> IndexedDict:
+    idx = _name_index.setdefault(project, {})
+    lock = _project_lock(project)
+    return IndexedDict(
+        key_fn=lambda meta, _t=item_type: (_t, meta.get("parent_id"), meta.get("name")),
+        index=idx,
+        lock=lock,
+    )
 
 
 def find_uuid_by_name(project: str, item_type: str, parent_id: str, name: str):
-    """O(1) replacement for the old linear name+parent_id scan that used
-    to live inline in watcher.py and _get_or_create_folder_uuid() below.
-    Returns the matching item_uuid, or None if nothing matches."""
-    get_local_inventory(project)   # ensures _name_index[project] exists (cold-load path)
+    """O(1) lookup — always correct, never stale, because there is no
+    separate index-update step anywhere in this codebase to skip."""
+    get_local_inventory(project)  # ensures the project's shelves + index exist (cold-load path)
     return _name_index.get(project, {}).get((item_type, parent_id, name))
 
 
@@ -136,13 +121,40 @@ def _load_inventory_from_disk(project: str) -> dict:
 
 def get_local_inventory(project: str) -> dict:
     if project not in _inventory_ram:
-        log.debug(f"[Inventory] get_local_inventory: RAM MISS for '{project}' — loading from disk")
-        _inventory_ram[project] = _load_inventory_from_disk(project)
-        _inventory_dirty[project] = False
-        # ISSUE 1 FIX: build the O(1) name index once, at cold-load time —
-        # not per event. Everything after this point reads/writes the index
-        # incrementally via add_to_inventory()/remove_from_inventory().
-        _name_index[project] = _build_name_index(_inventory_ram[project])
+        # FOLLOW-UP FIX: the whole cold-load-and-build-shelves sequence now
+        # happens under the same meta-lock that guards lock creation, with
+        # a re-check on entry. Without this, two threads hitting a brand-
+        # new project's first inventory access at the same instant could
+        # each independently cold-load from disk and each build their own
+        # separate shelf pair — the second one to finish would silently
+        # overwrite the first in _inventory_ram, discarding any writes the
+        # first thread's shelf had already accepted in between. This only
+        # runs once per project (subsequent calls hit the RAM-HIT branch
+        # below, no lock involved), so it costs nothing at steady state.
+        with _locks_meta_lock:
+            if project not in _inventory_ram:
+                log.debug(f"[Inventory] get_local_inventory: RAM MISS for '{project}' — loading from disk")
+                raw = _load_inventory_from_disk(project)
+
+                # SURGERY: build the two smart shelves and populate them from
+                # disk. Populating via __setitem__ (not a raw dict copy) means
+                # the index is built correctly as a side effect of loading,
+                # with the exact same code path used for every later write —
+                # one mechanism, cold load included, nothing special-cased.
+                files_shelf   = _make_indexed_type(project, "files")
+                folders_shelf = _make_indexed_type(project, "folders")
+                for uid, meta in raw.get("files", {}).items():
+                    if isinstance(meta, dict):
+                        files_shelf[uid] = meta
+                for uid, meta in raw.get("folders", {}).items():
+                    if isinstance(meta, dict):
+                        folders_shelf[uid] = meta
+
+                _inventory_ram[project] = {"files": files_shelf, "folders": folders_shelf}
+                _inventory_dirty[project] = False
+                log.debug(f"[Inventory] get_local_inventory: smart shelves built for '{project}' "
+                          f"({len(files_shelf)} files, {len(folders_shelf)} folders, "
+                          f"{len(_name_index.get(project, {}))} index entries)")
     else:
         log.debug(f"[Inventory] get_local_inventory: RAM HIT for '{project}' "
                   f"({len(_inventory_ram[project].get('files',{}))} files, "
@@ -173,17 +185,12 @@ def add_to_inventory(project: str, item_uuid: str, item_type: str, metadata: dic
     log.debug(f"[Inventory] add_to_inventory: project='{project}' type={item_type} uuid={item_uuid} "
               f"name={metadata.get('name')!r} parent_id={metadata.get('parent_id')!r}")
     inv = get_local_inventory(project)
-    inv.setdefault("files", {})
-    inv.setdefault("folders", {})
+    # SURGERY: no explicit _name_index bookkeeping needed here anymore —
+    # inv[item_type] is a smart shelf (IndexedDict); assigning into it below
+    # keeps the name index correct as an intrinsic part of the write.
     inv[item_type][item_uuid] = metadata
     save_local_inventory(project, inv)
     _fb_set(f"{inventory_path(project)}/{item_type}/{item_uuid}", metadata)
-
-    # ISSUE 1 FIX: keep the O(1) name index in sync at this single
-    # chokepoint — every inventory addition goes through this function.
-    key = (item_type, metadata.get("parent_id"), metadata.get("name"))
-    _name_index.setdefault(project, {})[key] = item_uuid
-
     log.debug(f"[Inventory] Added {item_type} uuid={item_uuid} to {project} "
               f"(local RAM+disk updated, Firebase SET queued/sent)")
 
@@ -191,18 +198,12 @@ def add_to_inventory(project: str, item_uuid: str, item_type: str, metadata: dic
 def remove_from_inventory(project: str, item_uuid: str, item_type: str):
     log.debug(f"[Inventory] remove_from_inventory: project='{project}' type={item_type} uuid={item_uuid}")
     inv = get_local_inventory(project)
-    existing_meta = inv.get(item_type, {}).get(item_uuid)   # ISSUE 1 FIX: read before pop, needed to evict the index below
-    existed = existing_meta is not None
-    inv.setdefault(item_type, {}).pop(item_uuid, None)
+    existed = item_uuid in inv.get(item_type, {})
+    # SURGERY: .pop() on a smart shelf evicts the name-index entry as an
+    # intrinsic part of the removal — no separate evict_*() call needed.
+    inv[item_type].pop(item_uuid, None)
     save_local_inventory(project, inv)
     _fb_delete(f"{inventory_path(project)}/{item_type}/{item_uuid}")
-
-    # ISSUE 1 FIX: keep the O(1) name index in sync at this single
-    # chokepoint — every inventory removal goes through this function.
-    if existing_meta is not None:
-        key = (item_type, existing_meta.get("parent_id"), existing_meta.get("name"))
-        _name_index.get(project, {}).pop(key, None)
-
     log.debug(f"[Inventory] Removed {item_type} uuid={item_uuid} from {project} "
               f"(existed_locally={existed}, local RAM+disk updated, Firebase DELETE sent)")
 
@@ -297,24 +298,38 @@ def uuid_to_local_path_from_meta(project: str, item_uuid: str, meta: dict) -> Pa
 def _get_or_create_folder_uuid(project: str, folder_name: str, parent_id: str) -> str:
     log.debug(f"[Inventory] _get_or_create_folder_uuid: looking for existing folder "
               f"name={folder_name!r} parent_id={parent_id!r} in '{project}'")
-    get_local_inventory(project)  # ensure loaded/index built
-    # ISSUE 1 FIX: O(1) index lookup replaces the old linear scan over every
-    # folder in the inventory (was O(n) per call, O(n^2) across a burst).
-    existing_uuid = find_uuid_by_name(project, "folders", parent_id, folder_name)
-    if existing_uuid:
-        log.debug(f"[Inventory] _get_or_create_folder_uuid: found existing folder uuid={existing_uuid}")
-        return existing_uuid
-    new_uuid = str(uuid.uuid4())
-    meta = {
-        "name":        folder_name,
-        "parent_id":   parent_id,
-        "created_at":  _now_ts(),
-        "modified_at": _now_ts(),
-    }
-    log.info(f"[Inventory] _get_or_create_folder_uuid: no existing folder found — creating new folder "
-             f"'{folder_name}' uuid={new_uuid} under parent={parent_id} in '{project}'")
-    add_to_inventory(project, new_uuid, "folders", meta)
-    return new_uuid
+    inv = get_local_inventory(project)  # ensure loaded/shelves built
+
+    # FOLLOW-UP FIX: this used to be find_uuid_by_name() (a lookup, lock
+    # acquired and released) followed by add_to_inventory() (a separate
+    # lock acquire/release) if nothing was found. The index itself was
+    # never stale between those two calls, but two threads could still
+    # both run the lookup, both see "nothing yet", and both create a
+    # folder for the same name — a real duplicate, just no longer caused
+    # by a stale index. get_or_create() holds the shelf's lock across
+    # the whole check-and-create, so this is now one atomic step.
+    def _factory():
+        new_uuid = str(uuid.uuid4())
+        meta = {
+            "name":        folder_name,
+            "parent_id":   parent_id,
+            "created_at":  _now_ts(),
+            "modified_at": _now_ts(),
+        }
+        return new_uuid, meta
+
+    lookup_key = ("folders", parent_id, folder_name)
+    folder_uuid, created = inv["folders"].get_or_create(lookup_key, _factory)
+
+    if created:
+        log.info(f"[Inventory] _get_or_create_folder_uuid: no existing folder found — created "
+                 f"'{folder_name}' uuid={folder_uuid} under parent={parent_id} in '{project}' "
+                 f"(atomic — no concurrent duplicate possible)")
+        save_local_inventory(project, inv)
+        _fb_set(f"{inventory_path(project)}/folders/{folder_uuid}", inv["folders"][folder_uuid])
+    else:
+        log.debug(f"[Inventory] _get_or_create_folder_uuid: found existing folder uuid={folder_uuid}")
+    return folder_uuid
 
 
 def _collect_recursive_uuids(project: str, parent_uuid: str) -> list:

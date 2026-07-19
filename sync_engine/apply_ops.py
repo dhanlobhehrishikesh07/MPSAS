@@ -48,7 +48,6 @@ from .inventory import (
     get_local_inventory, save_local_inventory, get_inventory_item,
     uuid_to_local_path, uuid_to_local_path_from_meta,
     _uuid_to_local_path_from_inv, _collect_recursive_uuids,
-    evict_name_index_entry,
 )
 from .transfer import mark_transfer_server_done
 
@@ -287,12 +286,6 @@ def _quarantine_and_retry_corrupted_file(project: str, file_uuid: str,
 
     try:
         inv = get_local_inventory(project)
-        # ISSUE 1 FIX: read metadata before popping so the name index can
-        # be evicted too — bypasses remove_from_inventory() here since this
-        # path intentionally does not also fire a Firebase delete (the
-        # remote inventory entry is left alone; only the local, corrupted
-        # copy is quarantined).
-        evict_name_index_entry(project, "files", inv.get("files", {}).get(file_uuid))
         inv.get("files", {}).pop(file_uuid, None)
         save_local_inventory(project, inv)
     except Exception as e:
@@ -638,7 +631,12 @@ def _apply_move(project: str, item_uuid: str, meta: dict):
     inv       = get_local_inventory(project)
     item_type = "files" if item_uuid in inv.get("files", {}) else "folders"
     if item_uuid in inv.get(item_type, {}):
-        inv[item_type][item_uuid]["parent_id"] = meta.get("new_parent_uuid", "root")
+        # SURGERY: never mutate a fetched record's field in place — a smart
+        # shelf can only see a change (and correctly re-key it) when the
+        # record is *reassigned*. Build a new record and reassign it.
+        new_meta = dict(inv[item_type][item_uuid])
+        new_meta["parent_id"] = meta.get("new_parent_uuid", "root")
+        inv[item_type][item_uuid] = new_meta
         save_local_inventory(project, inv)
     else:
         log.warning(f"[Apply:MOVE] {item_uuid} not found in local inventory — "

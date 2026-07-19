@@ -31,7 +31,6 @@ from .drive_client import get_drive_service, drive_upload_chunk
 from .inventory import (
     inventory_path, get_local_inventory, save_local_inventory, add_to_inventory,
     get_inventory_item, uuid_to_local_path, _collect_recursive_uuids,
-    evict_name_index_entry,
 )
 from .journal import _next_gsid, journal_path
 from .transfer import transfer_path
@@ -349,7 +348,13 @@ def sync_move(project: str, item_uuid: str, new_parent_uuid: str):
         },
     }
     _fb_ref("/").update(atomic_package)
-    inv[item_type][item_uuid]["parent_id"] = new_parent_uuid
+    # SURGERY: never mutate a fetched record's field in place — a smart
+    # shelf (IndexedDict) can only see a change (and correctly evict the
+    # old index key + set the new one) when the record is *reassigned*.
+    # Build a new record and reassign it; the shelf handles the rest.
+    new_meta = dict(inv[item_type][item_uuid])
+    new_meta["parent_id"] = new_parent_uuid
+    inv[item_type][item_uuid] = new_meta
     save_local_inventory(project, inv)
     log.info(f"[Sync:MOVE] {item_type[:-1]} {item_uuid}: {old_parent} -> {new_parent_uuid} "
              f"gsid={gsid}")
@@ -381,16 +386,9 @@ def sync_delete(project: str, item_uuid: str):
 
     if is_folder:
         for uid in all_to_delete:
-            # ISSUE 1 FIX: read metadata before popping so the name index
-            # can be evicted too — this function batches Firebase writes
-            # and the local save, so it intentionally bypasses
-            # remove_from_inventory() rather than calling it per item.
-            evict_name_index_entry(project, "files",   inv.get("files",   {}).get(uid))
-            evict_name_index_entry(project, "folders", inv.get("folders", {}).get(uid))
             inv.get("files",   {}).pop(uid, None)
             inv.get("folders", {}).pop(uid, None)
     else:
-        evict_name_index_entry(project, "files", inv.get("files", {}).get(item_uuid))
         inv.get("files", {}).pop(item_uuid, None)
     save_local_inventory(project, inv)
     log.info(f"[Sync:DELETE] Complete for {item_uuid} (recursive={is_folder}) gsid={gsid}")
