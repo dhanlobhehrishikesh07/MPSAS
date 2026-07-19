@@ -32,7 +32,7 @@ import debug_logger as log
 from .config import (
     CHUNK_SIZE, RETRY_WAIT_SECONDS,
     MAX_CHUNK_RETRY_ATTEMPTS, CHUNK_RETRY_BASE_DELAY_SECONDS,
-    CHUNK_RETRY_MAX_DELAY_SECONDS,
+    CHUNK_RETRY_MAX_DELAY_SECONDS, STAGING_FILE_SUFFIX,
 )
 from .utils import _now_ts, _sha256, _get_system_headroom
 from .state import (
@@ -108,6 +108,16 @@ def _finish_apply(file_uuid: str):
         _APPLYING_UUIDS.discard(file_uuid)
         log.debug(f"[Apply:Guard] {file_uuid} guard released "
                   f"({len(_APPLYING_UUIDS)} apply(ies) remaining)")
+
+
+def _staging_path(local_path: Path) -> Path:
+    """[v25.7E] Section 2.1's staging filename: append STAGING_FILE_SUFFIX
+    to the FULL final name (not a swapped extension) so the ghost shell,
+    every chunk write, and the whole-file checksum all happen under a name
+    that can never collide with — or be mistaken by another process for —
+    the real file, regardless of the real file's own extension.
+    """
+    return local_path.with_name(local_path.name + STAGING_FILE_SUFFIX)
 
 
 def _apply_create_file(project: str, file_uuid: str, meta: dict, gsid: str):
@@ -203,21 +213,34 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
                     f"— parent folder likely missing from inventory. Aborting.")
         return False
 
-    # FIX 1/3: Register path BEFORE touching disk so watcher events are suppressed
-    _mark_receiver_path(local_path)
+    # [v25.7E, Section 2.1] Receiver-side structural elimination: the ghost
+    # shell is pre-allocated under a STAGING name, never the real final
+    # name, for the entire download duration. The real filename appears
+    # only via the atomic os.replace() in _download_file_chunks, after the
+    # whole-file checksum verifies — closing the "half-written file
+    # visible under its real name" exposure identified alongside the
+    # sender-side chunk-read race.
+    staging_path = _staging_path(local_path)
+
+    # FIX 1/3: Register the STAGING path BEFORE touching disk so watcher
+    # events for it are suppressed. The real local_path is intentionally
+    # NOT marked here — nothing is written under it yet, so there is
+    # nothing for the watcher to see. It gets its own brief mark around
+    # the atomic rename in _download_file_chunks.
+    _mark_receiver_path(staging_path)
 
     try:
         local_path.parent.mkdir(parents=True, exist_ok=True)
-        if not local_path.exists():
-            with open(local_path, "wb") as f:
+        if not staging_path.exists():
+            with open(staging_path, "wb") as f:
                 if file_meta["size_bytes"] > 0:
                     f.seek(file_meta["size_bytes"] - 1)
                     f.write(b"\0")
-            log.debug(f"[Apply:Ghost] Pre-allocated {file_meta['size_bytes']}B shell at "
-                      f"{local_path}")
+            log.debug(f"[Apply:Ghost] Pre-allocated {file_meta['size_bytes']}B staging "
+                      f"shell at {staging_path}")
     except Exception as e:
         log.error(f"[Apply:Ghost] Shell failed: {e}", exc_info=True)
-        _unmark_receiver_path(local_path)
+        _unmark_receiver_path(staging_path)
         return False
 
     # ISSUE 1 FIX — Surgery 1: create the ready-event now, BEFORE the download
@@ -228,10 +251,11 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
     get_or_create_ready_event(file_uuid)
 
     log.info(f"[Apply:CREATE] Starting background download thread for {local_path.name} "
-             f"({file_meta['total_chunks']} chunk(s), uuid={file_uuid})")
+             f"({file_meta['total_chunks']} chunk(s), uuid={file_uuid}, "
+             f"staging={staging_path.name})")
     threading.Thread(
         target=_download_file_chunks,
-        args=(project, file_uuid, local_path,
+        args=(project, file_uuid, staging_path, local_path,
               file_meta["total_chunks"], file_meta["checksum"], gsid, meta),
         daemon=True,
         name=f"Download-{file_uuid[:8]}",
@@ -250,17 +274,21 @@ _corruption_retry_counts: dict[str, int] = {}
 _corruption_retry_lock = threading.Lock()
 
 def _quarantine_and_retry_corrupted_file(project: str, file_uuid: str,
-                                          local_path: Path, gsid: str,
-                                          origin_meta: dict) -> bool:
+                                          staging_path: Path, local_path: Path,
+                                          gsid: str, origin_meta: dict) -> bool:
     """
     Called when a fully-downloaded file fails its final whole-file hash
-    check. Moves the wrong-content bytes out of the live path (so nothing
-    downstream ever reads them believing they're correct), clears the local
-    inventory entry for this uuid (so it reads as "missing" rather than
-    "silently wrong" if anything inspects state before the retry lands),
-    and re-runs the apply pipeline from scratch — up to
-    MAX_CORRUPTION_RETRIES times — before giving up and leaving the gap for
-    the reconciliation pass (FIX 12) to catch on its next cycle.
+    check. [v25.7E, Section 2.1] Corruption handling is now a simple
+    delete, not a move-off-the-real-path quarantine: the whole-file
+    checksum runs on staging_path, BEFORE the atomic os.replace() into
+    local_path — so on this path local_path's real name was never
+    touched, and there is nothing under it to quarantine. Deletes the
+    wrong-content .mpsas-part leftover, clears the local inventory entry
+    for this uuid (so it reads as "missing" rather than "silently wrong"
+    if anything inspects state before the retry lands), and re-runs the
+    apply pipeline from scratch — up to MAX_CORRUPTION_RETRIES times —
+    before giving up and leaving the gap for the reconciliation pass
+    (FIX 12) to catch on its next cycle.
 
     IMPORTANT: this is called from inside the failing download's own thread,
     which already holds the _APPLYING_UUIDS guard for file_uuid. It calls
@@ -274,15 +302,16 @@ def _quarantine_and_retry_corrupted_file(project: str, file_uuid: str,
     False if no retry was started (caller must release the guard).
     """
     try:
-        quarantine_dir = local_path.parent / ".mpsas_quarantine"
-        quarantine_dir.mkdir(parents=True, exist_ok=True)
-        dest = quarantine_dir / f"{file_uuid}_{int(time.time())}_{local_path.name}"
-        if local_path.exists():
-            shutil.move(str(local_path), str(dest))
-        log.warning(f"[Download:Quarantine] Corrupted '{local_path.name}' "
-                    f"moved to {dest} (not left under its real name).")
+        if staging_path.exists():
+            os.remove(staging_path)
+        log.warning(f"[Download:Quarantine] Corrupted staging leftover "
+                    f"'{staging_path.name}' for '{local_path.name}' deleted — "
+                    f"the real filename was never written to (Section 2.1 "
+                    f"structural elimination), so no move-off-the-real-path "
+                    f"step is needed.")
     except Exception as e:
-        log.error(f"[Download:Quarantine] Failed to quarantine {local_path}: {e}")
+        log.error(f"[Download:Quarantine] Failed to remove staging leftover "
+                  f"{staging_path}: {e}")
 
     try:
         inv = get_local_inventory(project)
@@ -406,15 +435,23 @@ def _write_chunk_with_backoff(local_path: Path, chunk_bytes: bytes,
     return False  # unreachable, defensive
 
 
-def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
-                            total_chunks: int, expected_hash: str, gsid: str,
-                            origin_meta: dict | None = None):
+def _download_file_chunks(project: str, file_uuid: str, staging_path: Path,
+                            local_path: Path, total_chunks: int, expected_hash: str,
+                            gsid: str, origin_meta: dict | None = None):
     """Pipelined Parallel Downloader.
-    FIX 1/3: Unmarks the receiver path on completion so watcher can resume
-    tracking the file (e.g. for future local edits that should be synced).
+    [v25.7E, Section 2.1] Unchanged internally — every chunk write and the
+    whole-file checksum happen against staging_path (the .mpsas-part file),
+    never local_path (the real, final name). local_path is only used at
+    the very end: a single atomic os.replace(staging_path, local_path)
+    after the whole-file checksum passes reveals the real filename for the
+    first time. On any failure path (timeout, hash mismatch), local_path
+    is never touched at all.
+    FIX 1/3: Unmarks the receiver path(s) on completion so watcher can
+    resume tracking the file (e.g. for future local edits that should be
+    synced).
     FIX 11: origin_meta (the raw journal meta) is threaded through so that a
     final hash-mismatch can trigger a clean, bounded re-apply instead of
-    silently leaving corrupted bytes on disk under the real filename.
+    silently leaving corrupted bytes on disk.
     """
     if origin_meta is None:
         origin_meta = {}
@@ -442,7 +479,8 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
     retry_started = False
 
     log.debug(f"[Download] Starting pipelined download for {local_path.name} "
-              f"({total_chunks} chunk(s), expected_hash={expected_hash[:12]}...)")
+              f"({total_chunks} chunk(s), expected_hash={expected_hash[:12]}..., "
+              f"staging={staging_path.name})")
 
     try:
         while downloaded_count < total_chunks:
@@ -542,7 +580,10 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                     # by the outer _download_file_chunks scan loop on
                     # every pass (the unbounded-retry bug fixed in
                     # CHANGES_v25.6C.md / guide 6C).
-                    if _write_chunk_with_backoff(local_path, chunk_bytes, idx, file_uuid):
+                    # [v25.7E] Writes go to staging_path — the ghost shell
+                    # lives under the .mpsas-part name for the entire
+                    # download, never under local_path's real name.
+                    if _write_chunk_with_backoff(staging_path, chunk_bytes, idx, file_uuid):
                         return idx
                     # [6C] Write leg gave up for good (see docstring above
                     # _write_chunk_with_backoff) — this chunk already had
@@ -566,11 +607,29 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                 poll_interval = 0.2 if headroom > 0.5 else 0.5
                 time.sleep(poll_interval)
 
-        # Final Verification
+        # Final Verification — [v25.7E] runs against staging_path, BEFORE
+        # the real filename is ever revealed (guide 2.1: "verified before
+        # file is visible under real name (receiver)").
         if downloaded_count == total_chunks:
-            actual_hash = _sha256(local_path)
+            actual_hash = _sha256(staging_path)
             if actual_hash == expected_hash:
-                log.info(f"[Download:Success] {local_path.name}")
+                # [v25.7E] Checksum passed — this is the ONE place the real
+                # filename appears. Brief mark on local_path too: the
+                # os.replace() itself fires a watchdog event on the real
+                # name, and that event must be suppressed the same way the
+                # staging writes were.
+                _mark_receiver_path(local_path)
+                try:
+                    os.replace(str(staging_path), str(local_path))
+                    log.info(f"[Download:Success] {local_path.name} "
+                             f"(atomic rename from staging complete)")
+                except OSError as e:
+                    log.error(f"[Download:FAIL] Atomic rename "
+                              f"{staging_path.name} -> {local_path.name} failed: {e}",
+                              exc_info=True)
+                    _unmark_receiver_path(local_path)
+                    _adjust_velocity(False)
+                    return
                 mark_transfer_server_done(project, file_uuid, get_device_name())
                 _adjust_velocity(True)
                 # [MultiGate Section 4A.3] feed the rolling throughput-floor
@@ -583,13 +642,16 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                 with _corruption_retry_lock:
                     _corruption_retry_counts.pop(file_uuid, None)
             else:
-                log.error(f"[Download:FAIL] Final hash mismatch for {local_path.name}! "
+                log.error(f"[Download:FAIL] Final hash mismatch for {local_path.name} "
+                          f"(staging={staging_path.name})! "
                           f"expected={expected_hash[:12]} got={actual_hash[:12]}")
                 _adjust_velocity(False)
-                # FIX 11: don't leave wrong bytes silently in place — quarantine
-                # and auto-retry instead of just logging and stopping.
+                # FIX 11 / [v25.7E]: don't leave wrong bytes silently in
+                # place — quarantine (now just: delete the staging
+                # leftover, since the real name was never touched) and
+                # auto-retry instead of just logging and stopping.
                 retry_started = _quarantine_and_retry_corrupted_file(
-                    project, file_uuid, local_path, gsid, origin_meta
+                    project, file_uuid, staging_path, local_path, gsid, origin_meta
                 )
 
             with socket_lock:
@@ -599,8 +661,14 @@ def _download_file_chunks(project: str, file_uuid: str, local_path: Path,
                     socket_counter = 0
 
     finally:
-        # FIX 1/3: Always unmark so future local edits to this file are tracked
-        # Use a small delay so the final write event is already consumed by watchdog
+        # FIX 1/3: Always unmark so future local edits to this file are
+        # tracked. Use a small delay so the final write event is already
+        # consumed by watchdog. [v25.7E] Both the staging path (writes)
+        # and the real local_path (the brief rename event, if reached) are
+        # unmarked — the guide's Section 7 note explicitly warns against
+        # dropping this guard for RENAME/MOVE/DELETE paths elsewhere, so
+        # both marks are cleared explicitly rather than assumed away.
+        threading.Timer(3.0, _unmark_receiver_path, args=(staging_path,)).start()
         threading.Timer(3.0, _unmark_receiver_path, args=(local_path,)).start()
         # FIX 12: only release the apply-in-progress guard if a retry didn't
         # just take over ownership of it for a new download thread.

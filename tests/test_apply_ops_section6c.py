@@ -268,7 +268,9 @@ def test_reference_hardware_regression_end_to_end():
 
     tmpdir = tempfile.mkdtemp()
     local_path = Path(tmpdir) / "burst_000070.bin"
-    local_path.write_bytes(b"\x00" * len(full_content))
+    # [v25.7E] Pre-sized ghost shell lives under the staging name.
+    staging_path = Path(str(local_path) + apply_ops.STAGING_FILE_SUFFIX)
+    staging_path.write_bytes(b"\x00" * len(full_content))
 
     state.PROJECT_SYNC_STATE[project] = {
         "transfer": {
@@ -308,7 +310,8 @@ def test_reference_hardware_regression_end_to_end():
     t0 = time.monotonic()
     worker_thread = threading.Thread(
         target=apply_ops._download_file_chunks,
-        args=(project, file_uuid, local_path, total_chunks, expected_hash, "gsid-test"),
+        args=(project, file_uuid, staging_path, local_path, total_chunks,
+              expected_hash, "gsid-test"),
         daemon=True,
     )
     worker_thread.start()

@@ -15,13 +15,14 @@ from watchdog.observers import Observer
 from watchdog.events import FileSystemEventHandler
 import debug_logger as log
 
-from .config import SERVER_DIR
+from .config import SERVER_DIR, STAGING_FILE_SUFFIX
 from .state import (
     _is_receiver_path, _is_sender_uploading,
     _mark_sender_uploading, _unmark_sender_uploading,
 )
 from .inventory import get_local_inventory, _get_or_create_folder_uuid, find_uuid_by_name
 from .sync_ops import sync_create_folder, sync_create_file, sync_delete
+from .readiness import gate_before_dispatch
 
 _watchers: dict = {}
 
@@ -129,6 +130,15 @@ class _ProjectWatcher(FileSystemEventHandler):
                               f"parent={parent_uuid} — skipping to avoid re-upload loop")
                     return  # Already tracked — skip to avoid re-upload loop
 
+            # [v25.7E] Proof-based readiness gate (Section 2.2 of the
+            # Concurrency Fix Developer Guide) — inserted here, after the
+            # duplicate-tracking checks above and before the in-flight mark
+            # below, per the guide's Implementation Map. Only files (never
+            # directories, which have no chunk-read race to gate) go
+            # through it. Bounded and best-effort — see readiness.py.
+            if not path.is_dir():
+                gate_before_dispatch(path)
+
             # FIX 10: mark BEFORE doing anything else — synchronous, so the
             # very next event for this path (even microseconds later) sees it.
             _mark_sender_uploading(path_key)
@@ -174,6 +184,16 @@ class _ProjectWatcher(FileSystemEventHandler):
         return (
             ".inventory_cache" in name
             or ".checkpoint" in name
+            # [v25.7E] Receiver-side staging files (Section 2.1) are never
+            # meant to be synced under their staging name — they exist only
+            # until the atomic os.replace() reveals the real filename. This
+            # is belt-and-suspenders on top of _is_receiver_path() below
+            # (which already marks the staging path for the duration of the
+            # download): a staging leftover from a crashed prior run, seen
+            # before any mark exists, must still never be picked up as a
+            # brand-new local file to upload.
+            or name.endswith(STAGING_FILE_SUFFIX)
+            or ".mpsas_quarantine" in path.parts
         )
 
     def _get_parent_uuid(self, path: Path) -> str:

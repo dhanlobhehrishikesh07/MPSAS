@@ -67,7 +67,10 @@ def test_download_only_feeds_bandwidth():
 
     tmpdir = tempfile.mkdtemp()
     local_path = Path(tmpdir) / "burst_download_test.bin"
-    local_path.write_bytes(b"\x00" * len(full_content))  # pre-sized "ghost" file
+    # [v25.7E] Ghost shell is pre-sized under the STAGING name — local_path
+    # itself must not exist until the atomic rename at the end.
+    staging_path = Path(str(local_path) + apply_ops.STAGING_FILE_SUFFIX)
+    staging_path.write_bytes(b"\x00" * len(full_content))  # pre-sized "ghost" file
 
     state.PROJECT_SYNC_STATE[project] = {
         "transfer": {
@@ -87,7 +90,7 @@ def test_download_only_feeds_bandwidth():
     apply_ops.drive_download_chunk = lambda service, gid: chunk_bytes[int(gid[1:])]
     apply_ops.mark_transfer_server_done = lambda project, file_uuid, server: None
 
-    apply_ops._download_file_chunks(project, file_uuid, local_path,
+    apply_ops._download_file_chunks(project, file_uuid, staging_path, local_path,
                                      total_chunks, expected_hash, "gsid-test")
 
     bandwidth_samples = gates["bandwidth"].samples_seen
@@ -101,6 +104,10 @@ def test_download_only_feeds_bandwidth():
     assert disk_io_samples >= total_chunks, (
         f"the local write leg must still feed disk_io too — got "
         f"samples_seen={disk_io_samples}")
+    # [v25.7E] Content now lands under local_path only AFTER the atomic
+    # rename from staging — asserting on local_path also proves the
+    # rename happened, not just that the chunks were written somewhere.
+    assert not staging_path.exists(), "staging leftover must be gone after a clean success"
     assert local_path.read_bytes() == full_content, "chunk data must still be written correctly"
 
 
@@ -251,7 +258,9 @@ def test_reference_hardware_regression_end_to_end():
 
     tmpdir = tempfile.mkdtemp()
     local_path = Path(tmpdir) / "reference_hardware_download.bin"
-    local_path.write_bytes(b"\x00" * len(full_content))
+    # [v25.7E] Pre-sized ghost shell lives under the staging name.
+    staging_path = Path(str(local_path) + apply_ops.STAGING_FILE_SUFFIX)
+    staging_path.write_bytes(b"\x00" * len(full_content))
     file_uuid = str(uuid_mod.uuid4())
 
     state.PROJECT_SYNC_STATE[project] = {
@@ -274,7 +283,7 @@ def test_reference_hardware_regression_end_to_end():
     apply_ops.drive_download_chunk = _fake_download_chunk
     apply_ops.mark_transfer_server_done = lambda project, file_uuid, server: None
 
-    apply_ops._download_file_chunks(project, file_uuid, local_path,
+    apply_ops._download_file_chunks(project, file_uuid, staging_path, local_path,
                                      total_chunks, expected_hash, "gsid-test")
 
     bandwidth_gate = gates["bandwidth"]

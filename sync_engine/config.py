@@ -235,6 +235,56 @@ CHUNK_RETRY_BASE_DELAY_SECONDS = 0.5
 CHUNK_RETRY_MAX_DELAY_SECONDS = 8.0
 
 
+# ── Section 7E (v25.7E) — Sender-Side Proof-Based Readiness Gate ───────────
+# Companion: MPSAS_Concurrency_Fix_Developer_Guide.docx, Section 2.2. Root
+# cause: the sender's chunk-read workers used to open the source file the
+# instant watchdog's Created event fired, before an external writer had
+# released its handle — on Windows this produced a sharing violation on
+# every concurrent chunk-read attempt simultaneously (0/103 chunks, Test
+# #2). This gate sits between duplicate-detection and dispatch
+# (watcher.py's _trigger_sync) and is deliberately dispatch-time-only
+# (O(1) per file, never O(chunks) — see the guide's Section 7 caution
+# against moving any part of it inside the chunk ThreadPoolExecutor loop).
+# Reuses config.is_huge_payload() (Section 5C‑i) as the router — no new
+# size threshold is introduced here.
+#
+# READINESS_STABILITY_POLL_SECONDS / READINESS_STABILITY_MAX_CHECKS —
+# Layer 2a's size/mtime stability pre-filter for huge files. A file is
+# "stable" once two consecutive polls, POLL_SECONDS apart, see an
+# unchanged size and mtime. Capped at MAX_CHECKS polls (~3s worst case)
+# so a genuinely slow external writer cannot stall dispatch forever — this
+# is a pre-filter, not a hard gate; Layer 2c's per-chunk retry is the real
+# safety net for anything that slips past it.
+READINESS_STABILITY_POLL_SECONDS = 0.3
+READINESS_STABILITY_MAX_CHECKS = 10
+
+# READINESS_PROBE_RETRY_ATTEMPTS / READINESS_PROBE_RETRY_DELAY_SECONDS —
+# Layer 2b's exclusive-open proof probe (Windows only — see the guide's
+# caution that this is not a reliable signal on POSIX, where mandatory
+# locks aren't enforced by default). A handful of quick retries absorbs
+# the common case of an external writer releasing its handle within a
+# second or so of the Created event, without materially adding to
+# per-file dispatch latency.
+READINESS_PROBE_RETRY_ATTEMPTS = 6
+READINESS_PROBE_RETRY_DELAY_SECONDS = 0.5
+
+# READINESS_GATE_MAX_SECONDS — hard ceiling on total time spent in the
+# huge-file gate (Layer 2a + 2b combined) before falling through to
+# dispatch regardless of proof state. Matches Section 4's acceptance
+# criterion of "+1-3s typical, <=12s worst case, once per file."
+READINESS_GATE_MAX_SECONDS = 12.0
+
+# ── Section 7E — Receiver-Side Staging Filename ─────────────────────────
+# Companion guide Section 2.1 ("Receiver Side — Structural Elimination").
+# Downloaded chunks are pre-allocated and written under this suffix, never
+# the file's real, final name, for the entire download duration. Only
+# after every chunk lands and the whole-file checksum verifies does a
+# single atomic os.replace(staging, final) make the real name appear —
+# closing the receiver-side "half-written file visible under its real
+# name" exposure identified in the same review as the sender-side race.
+STAGING_FILE_SUFFIX = ".mpsas-part"
+
+
 # ── ISSUE 1 FIX — Surgery 1 ─────────────────────────────────────────────────
 # Bounded wait for a Transfer entry's "ready" event (see state.py
 # get_or_create_ready_event). Not a guess about ordinary timing anymore —
@@ -348,3 +398,9 @@ log.info(f"[Config] SMALL_POOL_PROBE_MULTIPLIER={SMALL_POOL_PROBE_MULTIPLIER}  "
          f"SMALL_POOL_PROBE_INTERVAL_TICKS={SMALL_POOL_PROBE_INTERVAL_TICKS}  "
          f"SMALL_POOL_PROBE_MAX_ABS={SMALL_POOL_PROBE_MAX_ABS}  "
          f"(Section 7C)")
+log.info(f"[Config] READINESS_STABILITY_POLL_SECONDS={READINESS_STABILITY_POLL_SECONDS}  "
+         f"READINESS_STABILITY_MAX_CHECKS={READINESS_STABILITY_MAX_CHECKS}  "
+         f"READINESS_PROBE_RETRY_ATTEMPTS={READINESS_PROBE_RETRY_ATTEMPTS}  "
+         f"READINESS_PROBE_RETRY_DELAY_SECONDS={READINESS_PROBE_RETRY_DELAY_SECONDS}  "
+         f"READINESS_GATE_MAX_SECONDS={READINESS_GATE_MAX_SECONDS}  "
+         f"STAGING_FILE_SUFFIX={STAGING_FILE_SUFFIX!r}  (Section 7E)")

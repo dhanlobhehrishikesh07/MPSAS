@@ -19,7 +19,11 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import debug_logger as log
-from .config import CHUNK_SIZE, is_huge_payload
+from .config import (
+    CHUNK_SIZE, is_huge_payload,
+    MAX_CHUNK_RETRY_ATTEMPTS, CHUNK_RETRY_BASE_DELAY_SECONDS,
+    CHUNK_RETRY_MAX_DELAY_SECONDS,
+)
 from .utils import _now_ts, _sha256
 from .state import (
     LIVE_STATE, TRANSFER_SEMAPHORE, LARGE_PAYLOAD_SEMAPHORE,
@@ -95,6 +99,59 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
 
     return file_uuid
 
+def _read_chunk_with_backoff(local_path: Path, idx: int):
+    """[v25.7E, Layer 2c] Bounded exponential-backoff retry around the
+    sender's local chunk-read open() — the mirror of apply_ops.py's
+    _write_chunk_with_backoff (Section 6C), reusing the SAME
+    MAX_CHUNK_RETRY_ATTEMPTS / CHUNK_RETRY_BASE_DELAY_SECONDS /
+    CHUNK_RETRY_MAX_DELAY_SECONDS constants (guide 2.2 bullet: "one retry
+    policy for both directions, not two").
+
+    This is the layer that turns "readiness.gate_before_dispatch() wasn't
+    airtight" into "the upload still succeeds": the gate (watcher.py) is a
+    best-effort, dispatch-time-only proof and is explicitly allowed to let
+    a file through before the external writer has actually released its
+    handle (e.g. gate ceiling hit, or a POSIX platform where the gate has
+    no true proof primitive at all). This function is what actually
+    absorbs that case — a sharing-violation on attempt 1 no longer aborts
+    the chunk, it retries with backoff like every other transient failure.
+
+    Returns (chunk_data, elapsed_ms) on success, or (None, elapsed_ms) once
+    the retry budget is exhausted — mirroring the write-side contract of
+    "report exactly one failure sample, not one per attempt."
+    """
+    t0 = time.monotonic()
+    for attempt in range(1, MAX_CHUNK_RETRY_ATTEMPTS + 1):
+        try:
+            with open(local_path, "rb") as f_chunk:
+                f_chunk.seek(idx * CHUNK_SIZE)
+                chunk_data = f_chunk.read(CHUNK_SIZE)
+            return chunk_data, (time.monotonic() - t0) * 1000.0
+        except (PermissionError, OSError) as e:
+            if attempt == MAX_CHUNK_RETRY_ATTEMPTS:
+                log.error(f"[Upload:Chunk-{idx}] gave up after "
+                          f"{MAX_CHUNK_RETRY_ATTEMPTS} attempts reading "
+                          f"{local_path.name}: {e}")
+                return None, (time.monotonic() - t0) * 1000.0
+            delay = min(CHUNK_RETRY_MAX_DELAY_SECONDS,
+                        CHUNK_RETRY_BASE_DELAY_SECONDS * (2 ** (attempt - 1)))
+            log.warning(f"[Upload:Chunk-{idx}] read attempt "
+                        f"{attempt}/{MAX_CHUNK_RETRY_ATTEMPTS} failed for "
+                        f"{local_path.name} ({e}) — this is the sharing-"
+                        f"violation-on-read race the readiness gate targets; "
+                        f"retrying in {delay:.1f}s")
+            time.sleep(delay)
+        except Exception as e:
+            # Non-sharing-violation errors (permissions unrelated to a
+            # concurrent writer, disk error, etc.) are still real errors —
+            # report exactly one failure and stop, same single-report
+            # contract as the give-up path above.
+            log.error(f"[Upload:Chunk-{idx}] non-retryable read error for "
+                      f"{local_path.name}: {e}", exc_info=True)
+            return None, (time.monotonic() - t0) * 1000.0
+    return None, (time.monotonic() - t0) * 1000.0  # unreachable, defensive
+
+
 def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                          total_chunks: int, file_meta: dict,
                          path_key: str | None = None):
@@ -145,20 +202,19 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
             # and the network leg reports into "bandwidth", in BOTH
             # directions — a Gate representing a physical resource is now
             # fed by every event that actually touches that resource.
-            t_local_start = time.monotonic()
-            try:
-                with open(local_path, "rb") as f_chunk:
-                    f_chunk.seek(idx * CHUNK_SIZE)
-                    chunk_data = f_chunk.read(CHUNK_SIZE)
-                c_hash = hashlib.sha256(chunk_data).hexdigest()
-            except Exception as e:
-                local_latency_ms = (time.monotonic() - t_local_start) * 1000.0
+            # [v25.7E, Layer 2c] The read leg now retries with backoff
+            # instead of a single bare open()+read() — this is the
+            # abort-rule fix itself (guide 2.2): a chunk counts as failed
+            # only after it exhausts its own retries, not after a single
+            # collision with an external writer's handle. This alone is
+            # what turns "0/103 instantly aborted" into "103/103 succeeded
+            # after a brief retry."
+            chunk_data, local_latency_ms = _read_chunk_with_backoff(local_path, idx)
+            if chunk_data is None:
                 if local_latency_ms > 0:
                     report_chunk_result("disk_io", False, local_latency_ms)
-                log.error(f"[Upload:Chunk-{idx}] Exception during local "
-                          f"read/hash: {e}", exc_info=True)
                 return idx, None
-            local_latency_ms = (time.monotonic() - t_local_start) * 1000.0
+            c_hash = hashlib.sha256(chunk_data).hexdigest()
             log.debug(f"[Upload:Chunk-{idx}] Read {len(chunk_data)}B, hash={c_hash[:12]}..., uploading")
 
             t_net_start = time.monotonic()
@@ -201,9 +257,20 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
             log.debug(f"[Upload] Chunk pass complete for {local_path.name}: "
                       f"{len(chunk_payload)}/{total_chunks} succeeded")
 
+            # [v25.7E] This threshold is unchanged in VALUE, but its MEANING
+            # changed: len(chunk_payload) now counts chunks that failed
+            # after exhausting their own MAX_CHUNK_RETRY_ATTEMPTS retries
+            # (_read_chunk_with_backoff, Layer 2c) — never a chunk that
+            # merely lost a single read collision on its first attempt.
+            # This is the abort-rule fix from guide Section 2.2: previously
+            # every chunk had exactly one attempt, so this same check was
+            # really a first-pass-count check in disguise, and a sharing-
+            # violation storm made it fire on 0/103 instantly. It is now
+            # genuinely a "did too many chunks permanently fail" check.
             if len(chunk_payload) < max(1, total_chunks * 0.5):
-                log.error(f"[Upload] Too many chunks failed ({len(chunk_payload)}/{total_chunks}) "
-                          f"for {local_path.name}. Aborting.")
+                log.error(f"[Upload] Too many chunks permanently failed "
+                          f"({len(chunk_payload)}/{total_chunks}, after "
+                          f"per-chunk retries) for {local_path.name}. Aborting.")
                 return
 
             file_meta["checksum"] = _sha256(local_path)
