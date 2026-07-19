@@ -25,6 +25,17 @@ from .sync_ops import sync_create_folder, sync_create_file, sync_delete
 
 _watchers: dict = {}
 
+# SURGERY (Issue: concurrent-write race, same family as inventory.py's
+# disk-serialization race): _watchers is a plain dict touched from at least
+# two thread contexts — the ProjectDiscovery thread calling
+# start_project_watcher() as new projects appear, and whatever thread calls
+# stop_project_watchers() (main/GUI shutdown). Previously neither read nor
+# write was guarded, so an add landing mid-iteration of stop_project_watchers()
+# could raise "dictionary changed size during iteration" exactly like the
+# inventory bug did. Fix: one lock guards EVERY touch of _watchers, including
+# the full iteration in stop_project_watchers(), not just single-item writes.
+_watchers_lock = threading.Lock()
+
 class _ProjectWatcher(FileSystemEventHandler):
     """
     OS-event-driven watcher.
@@ -182,27 +193,37 @@ class _ProjectWatcher(FileSystemEventHandler):
 
 
 def start_project_watcher(project: str, stop_event: threading.Event):
-    if project in _watchers:
-        log.debug(f"[Watcher] start_project_watcher: '{project}' already running — no-op")
-        return
-    watcher = _ProjectWatcher(project, stop_event)
-    t = threading.Thread(
-        target=watcher.run,
-        daemon=True,
-        name=f"Watcher-{project}",
-    )
-    t.start()
-    _watchers[project] = (watcher, t)
+    with _watchers_lock:
+        if project in _watchers:
+            log.debug(f"[Watcher] start_project_watcher: '{project}' already running — no-op")
+            return
+        watcher = _ProjectWatcher(project, stop_event)
+        t = threading.Thread(
+            target=watcher.run,
+            daemon=True,
+            name=f"Watcher-{project}",
+        )
+        t.start()
+        _watchers[project] = (watcher, t)
+        active_count = len(_watchers)
     log.info(f"[Watcher] start_project_watcher: launched thread for '{project}' "
-             f"({len(_watchers)} watcher(s) now active)")
+             f"({active_count} watcher(s) now active)")
 
 
 def stop_project_watchers():
     global _watchers
-    log.debug(f"[Watcher] stop_project_watchers: signalling {len(_watchers)} watcher(s)")
-    for proj, (watcher, thread) in _watchers.items():
+    # SURGERY: snapshot-and-clear happens atomically under the lock (this is
+    # the same "photograph the shelf, then work from the photograph" pattern
+    # used for the inventory fix) — the actual stop_event.set() calls happen
+    # OUTSIDE the lock, since they can trigger watcher-thread callbacks and we
+    # never want to hold a lock while calling into other code (deadlock risk).
+    with _watchers_lock:
+        to_stop = list(_watchers.items())
+        watcher_count = len(_watchers)
+        _watchers.clear()
+    log.debug(f"[Watcher] stop_project_watchers: signalling {watcher_count} watcher(s)")
+    for proj, (watcher, thread) in to_stop:
         watcher.stop_event.set()
         log.debug(f"[Watcher] stop_event set for '{proj}'")
-    _watchers.clear()
     log.info("[Watcher] All observers shutting down")
 

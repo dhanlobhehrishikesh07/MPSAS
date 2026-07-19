@@ -12,6 +12,7 @@ inventory says should exist actually exist on disk, with matching bytes?
 Self-throttled to RECONCILE_INTERVAL, and skips anything already mid-apply
 (via apply_ops._APPLYING_UUIDS) so it never overlaps a normal replay.
 """
+import threading
 import time
 
 import debug_logger as log
@@ -46,14 +47,29 @@ MAX_RECONCILE_PER_RUN = 500           # cap Firebase reads/local hashing per cyc
 
 _RECONCILE_VERIFIED: dict[str, dict[str, tuple]] = {}
 
+# SURGERY (Issue: concurrent-write race, same family as inventory.py's
+# disk-serialization race and watcher.py's _watchers race): _RECONCILE_LAST_RUN
+# and _RECONCILE_VERIFIED were plain dicts with NO lock at all. Today this is
+# only safe because Janitor happens to call run_reconciliation() for one
+# project at a time, serially, on a single thread — but that's an accident of
+# today's scheduling, not a guarantee. The natural throughput optimization of
+# parallelizing Janitor across projects would silently re-introduce the exact
+# same "dictionary changed size during iteration" failure class. One lock,
+# guarding every touch (including the full-dict prune loop), closes that
+# window permanently regardless of how Janitor is scheduled in the future.
+_reconcile_state_lock = threading.Lock()
+
 def _reconcile_cache_get(project: str, file_uuid: str):
-    return _RECONCILE_VERIFIED.get(project, {}).get(file_uuid)
+    with _reconcile_state_lock:
+        return _RECONCILE_VERIFIED.get(project, {}).get(file_uuid)
 
 def _reconcile_cache_set(project: str, file_uuid: str, mtime: float, size: int):
-    _RECONCILE_VERIFIED.setdefault(project, {})[file_uuid] = (mtime, size)
+    with _reconcile_state_lock:
+        _RECONCILE_VERIFIED.setdefault(project, {})[file_uuid] = (mtime, size)
 
 def _reconcile_cache_clear(project: str, file_uuid: str):
-    _RECONCILE_VERIFIED.get(project, {}).pop(file_uuid, None)
+    with _reconcile_state_lock:
+        _RECONCILE_VERIFIED.get(project, {}).pop(file_uuid, None)
 
 def run_reconciliation(project: str):
     """
@@ -64,12 +80,13 @@ def run_reconciliation(project: str):
     Janitor cycle without hammering Firebase or the disk.
     """
     now  = time.time()
-    last = _RECONCILE_LAST_RUN.get(project, 0.0)
-    if now - last < RECONCILE_INTERVAL:
-        log.debug(f"[Reconcile] Throttled for '{project}' "
-                  f"({RECONCILE_INTERVAL - (now - last):.0f}s remaining)")
-        return
-    _RECONCILE_LAST_RUN[project] = now
+    with _reconcile_state_lock:
+        last = _RECONCILE_LAST_RUN.get(project, 0.0)
+        if now - last < RECONCILE_INTERVAL:
+            log.debug(f"[Reconcile] Throttled for '{project}' "
+                      f"({RECONCILE_INTERVAL - (now - last):.0f}s remaining)")
+            return
+        _RECONCILE_LAST_RUN[project] = now
 
     log.info(f"[Reconcile] Running for project: {project}")
 
@@ -165,11 +182,12 @@ def run_reconciliation(project: str):
     # Prune cache entries for uuids that no longer appear in Firebase's
     # inventory at all (deleted files) — keeps the cache bounded over a
     # long-running process instead of growing forever.
-    proj_cache = _RECONCILE_VERIFIED.get(project)
-    if proj_cache:
-        for stale_uuid in list(proj_cache.keys()):
-            if stale_uuid not in remote_files:
-                proj_cache.pop(stale_uuid, None)
+    with _reconcile_state_lock:
+        proj_cache = _RECONCILE_VERIFIED.get(project)
+        if proj_cache:
+            for stale_uuid in list(proj_cache.keys()):
+                if stale_uuid not in remote_files:
+                    proj_cache.pop(stale_uuid, None)
 
     if recovered:
         log.info(f"[Reconcile] {project}: re-triggered {recovered} file(s) "

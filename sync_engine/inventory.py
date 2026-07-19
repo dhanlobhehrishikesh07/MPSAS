@@ -20,7 +20,9 @@ RAM-cache hits/misses, disk flush timing, and path-resolution walks, at
 DEBUG level, plus INFO/WARNING for anything that changes durable state or
 indicates corruption.
 """
+import atexit
 import json
+import queue
 import threading
 import uuid
 from pathlib import Path
@@ -162,23 +164,138 @@ def get_local_inventory(project: str) -> dict:
     return _inventory_ram[project]
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# SURGERY — single-writer flush architecture
+# ═══════════════════════════════════════════════════════════════════════════
+# ROOT CAUSE this replaces: save_local_inventory() used to do THREE things on
+# every single caller's thread, synchronously: (1) mark RAM dirty, (2) fully
+# re-serialize the ENTIRE project inventory with json.dumps() — UNLOCKED, so
+# a concurrent __setitem__ on the same IndexedDict from another thread could
+# mutate it mid-iteration and raise "dictionary changed size during
+# iteration" (the original incident) — and (3) write the file to disk. Every
+# worker thread (every download/upload) paid the full O(n) serialization
+# cost, every single time, for the WHOLE inventory, not just its own change.
+# As a project grows, this cost grows too, which is exactly backwards: the
+# collision window gets bigger precisely when traffic (and therefore risk)
+# is highest.
+#
+# FIX: turn "write to disk" into "drop a note in a queue," and hand ALL
+# actual disk writes to one dedicated background thread (the only "librarian"
+# allowed to touch the inventory file). Multiple rapid-fire writes to the
+# same project collapse into a single flush (batching/debouncing), and no
+# caller thread ever blocks on disk I/O again. RAM (_inventory_ram) stays
+# instantly authoritative the whole time, exactly as before — only the
+# DISK-durability path moved off the hot path.
+_flush_queue: "queue.Queue[str]" = queue.Queue()
+_flush_thread_started = False
+_flush_thread_lock = threading.Lock()
+FLUSH_DEBOUNCE_SECONDS = 2.0   # batch window: rapid writes to one project collapse into one flush
+
+
+def _ensure_flush_thread_running():
+    global _flush_thread_started
+    if _flush_thread_started:
+        return
+    with _flush_thread_lock:
+        if not _flush_thread_started:
+            t = threading.Thread(target=_flush_loop, daemon=True, name="InventoryFlusher")
+            t.start()
+            _flush_thread_started = True
+            log.debug("[Inventory] InventoryFlusher thread started")
+
+
+def _flush_loop():
+    """The single 'librarian' thread. Only this thread ever calls
+    json.dumps()/write_text() for inventory files, so two writers can never
+    collide on the disk-serialization step again — structurally, not by
+    convention."""
+    pending: set[str] = set()
+    while True:
+        try:
+            project = _flush_queue.get(timeout=FLUSH_DEBOUNCE_SECONDS)
+            pending.add(project)
+            # Drain anything else queued while we were waiting — this is the
+            # batching step: N rapid writes to the same project collapse
+            # into exactly one flush instead of N full-rewrites.
+            while True:
+                try:
+                    pending.add(_flush_queue.get_nowait())
+                except queue.Empty:
+                    break
+        except queue.Empty:
+            pass  # debounce window elapsed with nothing new queued
+
+        if pending:
+            for project in list(pending):
+                _flush_one(project)
+            pending.clear()
+
+
+def _snapshot_inventory(project: str, inventory: dict) -> dict:
+    """Freeze a plain-dict copy of the shelves under the project's OWN lock
+    (the same lock IndexedDict.__setitem__/pop already use — see
+    indexed_store.py / _project_lock()) so the copy step itself can never
+    race a concurrent writer. json.dumps() then only ever sees a frozen
+    snapshot, never a live-mutating structure — this is the 'take a
+    photograph of the shelf, then count the photograph' fix."""
+    lock = _project_lock(project)
+    with lock:
+        return {
+            "files":   dict(inventory.get("files", {})),
+            "folders": dict(inventory.get("folders", {})),
+        }
+
+
+def _flush_one(project: str):
+    inventory = _inventory_ram.get(project)
+    if inventory is None:
+        return
+    p = local_inventory_path(project)
+    try:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        snapshot = _snapshot_inventory(project, inventory)
+        payload  = json.dumps(snapshot, separators=(",", ":"))
+        with INVENTORY_FILE_LOCK:
+            p.write_text(payload, encoding="utf-8")
+        _inventory_dirty[project] = False
+        log.debug(f"[Inventory] InventoryFlusher: flushed {len(payload)} bytes to {p} "
+                  f"({len(snapshot['files'])} files, {len(snapshot['folders'])} folders)")
+    except Exception as e:
+        log.error(f"[Inventory] Disk flush failed for '{project}' (RAM is still current): {e}", exc_info=True)
+        # Don't silently drop a failed flush — re-queue so the next debounce
+        # cycle retries it instead of leaving disk permanently stale.
+        _flush_queue.put(project)
+
+
+def flush_inventory_now(project: str | None = None, timeout: float = 5.0):
+    """Synchronous, blocking flush — bypasses the queue/debounce entirely.
+    Intended for shutdown paths and tests where you need an on-disk
+    guarantee before proceeding, not the normal hot-path write."""
+    projects = [project] if project else list(_inventory_ram.keys())
+    for proj in projects:
+        _flush_one(proj)
+
+
+@atexit.register
+def _flush_all_on_exit():
+    """Best-effort durability net: a normal process exit (not just a crash)
+    should never lose the last debounce window's worth of writes."""
+    for project in list(_inventory_ram.keys()):
+        try:
+            _flush_one(project)
+        except Exception:
+            pass
+
+
 def save_local_inventory(project: str, inventory: dict):
     file_count   = len(inventory.get("files", {}))
     folder_count = len(inventory.get("folders", {}))
     log.debug(f"[Inventory] save_local_inventory: '{project}' -> {file_count} files, "
-              f"{folder_count} folders (RAM update + disk flush)")
+              f"{folder_count} folders (RAM update; disk flush handed to InventoryFlusher)")
     _inventory_ram[project] = inventory
     _inventory_dirty[project] = True
-    p = local_inventory_path(project)
-    try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps(inventory, separators=(",", ":"))
-        with INVENTORY_FILE_LOCK:
-            p.write_text(payload, encoding="utf-8")
-        _inventory_dirty[project] = False
-        log.debug(f"[Inventory] save_local_inventory: flushed {len(payload)} bytes to {p}")
-    except Exception as e:
-        log.error(f"[Inventory] Disk flush failed for '{project}' (RAM is still current): {e}", exc_info=True)
+    _ensure_flush_thread_running()
+    _flush_queue.put(project)   # notify the librarian and return immediately — no disk I/O on this thread
 
 
 def add_to_inventory(project: str, item_uuid: str, item_type: str, metadata: dict):
