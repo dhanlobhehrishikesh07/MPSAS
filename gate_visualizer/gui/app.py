@@ -25,8 +25,41 @@ class App(tk.Tk):
         self._style()
         self._build_menu()
         self._build_tabs()
+        self._start_maximized()
 
         self.logger.info("App window constructed")
+
+    def _start_maximized(self):
+        # Cross-platform "open full screen by default": Windows/Linux
+        # (most window managers) support state('zoomed'); some Linux WMs
+        # need the -zoomed attribute instead; macOS doesn't implement
+        # 'zoomed' at all, so as a fallback for everything we resize the
+        # window to the full screen's own resolution. Wrapped in try/except
+        # since a given platform may reject one call before we get to the
+        # one that actually works for it.
+        try:
+            self.state("zoomed")
+        except tk.TclError:
+            try:
+                self.attributes("-zoomed", True)
+            except tk.TclError:
+                self.geometry(f"{self.winfo_screenwidth()}x{self.winfo_screenheight()}+0+0")
+
+        # F11 toggles true edge-to-edge fullscreen (no title bar); Escape
+        # backs out of it. Handy on top of the maximize-by-default above,
+        # on any platform.
+        self._is_fullscreen = False
+
+        def _toggle_fullscreen(_e=None):
+            self._is_fullscreen = not self._is_fullscreen
+            self.attributes("-fullscreen", self._is_fullscreen)
+
+        def _exit_fullscreen(_e=None):
+            self._is_fullscreen = False
+            self.attributes("-fullscreen", False)
+
+        self.bind("<F11>", _toggle_fullscreen)
+        self.bind("<Escape>", _exit_fullscreen)
 
     def _style(self):
         style = ttk.Style(self)
