@@ -72,33 +72,92 @@ class RunPanel(tk.Frame):
         self._progress_bar_id = None
 
     def _build_body(self):
-        body = tk.PanedWindow(self, orient="vertical", bg=theme.BG, sashwidth=4,
-                               sashrelief="flat", bd=0)
-        body.pack(fill="both", expand=True)
-
-        top = tk.Frame(body, bg=theme.BG)
-        self.pipeline = PipelineCanvas(top, height=280)
-        self.pipeline.pack(fill="both", expand=True)
-        body.add(top, minsize=200)
-
-        gauges_wrap = tk.Frame(body, bg=theme.PANEL_BG)
-        self.gauges = GaugePanel(gauges_wrap)
-        self.gauges.pack(fill="both", expand=True)
-        body.add(gauges_wrap, minsize=170)
-
-        lower = tk.Frame(body, bg=theme.BG)
-        self.chart = ChartCanvas(lower)
-        self.chart.pack(fill="x")
-        self.console = EventConsole(lower)
-        self.console.pack(fill="both", expand=True)
-        body.add(lower, minsize=180)
-
+        # NOTE: pack() allocates space in the order widgets are packed, not by
+        # `side`. The controls bar must be packed (from the bottom) BEFORE
+        # anything else claims space with fill="both", expand=True --
+        # otherwise it gets squeezed to zero height (invisible).
         self.controls = ControlsPanel(
             self, on_play_pause=self._toggle_play, on_step=self._step,
             on_speed=self._set_speed, on_seek=self._seek, on_zoom=self._zoom,
             on_restart=self._restart,
         )
         self.controls.pack(fill="x", side="bottom")
+
+        # Everything else lives in a scrollable area so that no section
+        # (pipeline / gauges / chart / console) is ever clipped or hidden,
+        # no matter how small the window gets -- the user can always scroll
+        # (mouse wheel, trackpad, or the scrollbar) to reach every widget.
+        outer = tk.Frame(self, bg=theme.BG)
+        outer.pack(fill="both", expand=True)
+
+        self.body_canvas = tk.Canvas(outer, bg=theme.BG, highlightthickness=0)
+        vbar = tk.Scrollbar(outer, orient="vertical", command=self.body_canvas.yview)
+        hbar = tk.Scrollbar(outer, orient="horizontal", command=self.body_canvas.xview)
+        self.body_canvas.configure(yscrollcommand=vbar.set, xscrollcommand=hbar.set)
+
+        self.body_canvas.grid(row=0, column=0, sticky="nsew")
+        vbar.grid(row=0, column=1, sticky="ns")
+        hbar.grid(row=1, column=0, sticky="ew")
+        outer.grid_rowconfigure(0, weight=1)
+        outer.grid_columnconfigure(0, weight=1)
+
+        content = tk.Frame(self.body_canvas, bg=theme.BG)
+        self._body_win = self.body_canvas.create_window((0, 0), window=content, anchor="nw")
+
+        def _on_content_configure(_e):
+            self.body_canvas.configure(scrollregion=self.body_canvas.bbox("all"))
+        content.bind("<Configure>", _on_content_configure)
+
+        def _on_canvas_configure(e):
+            # Keep the content at least as wide as the visible canvas so
+            # child widgets (which pack with fill="x") stretch correctly,
+            # while still allowing it to grow wider (triggering the hbar)
+            # if a section (e.g. many gate gauges) genuinely needs more room.
+            min_w = e.width
+            natural_w = content.winfo_reqwidth()
+            self.body_canvas.itemconfig(self._body_win, width=max(min_w, natural_w))
+        self.body_canvas.bind("<Configure>", _on_canvas_configure)
+
+        # Mouse-wheel scrolling: active only while the pointer is over this
+        # tab's scroll area, so it doesn't fight the other tab or steal the
+        # wheel from the pipeline canvas (which uses it for zoom via its own
+        # widget-level binding -- widget bindings always win over bind_all).
+        def _on_mousewheel(e):
+            delta = -1 * (e.delta // 120) if e.delta else 0
+            self.body_canvas.yview_scroll(int(delta), "units")
+
+        def _activate_wheel(_e=None):
+            self.body_canvas.bind_all("<MouseWheel>", _on_mousewheel)
+            self.body_canvas.bind_all("<Button-4>", lambda e: self.body_canvas.yview_scroll(-3, "units"))
+            self.body_canvas.bind_all("<Button-5>", lambda e: self.body_canvas.yview_scroll(3, "units"))
+
+        def _deactivate_wheel(_e=None):
+            self.body_canvas.unbind_all("<MouseWheel>")
+            self.body_canvas.unbind_all("<Button-4>")
+            self.body_canvas.unbind_all("<Button-5>")
+
+        outer.bind("<Enter>", _activate_wheel)
+        outer.bind("<Leave>", _deactivate_wheel)
+
+        # -- sections, stacked top to bottom, all reachable by scrolling ----
+        self.pipeline = PipelineCanvas(content, height=320)
+        self.pipeline.pack(fill="x", expand=False)
+
+        sep1 = tk.Frame(content, bg=theme.GRID, height=2)
+        sep1.pack(fill="x")
+
+        self.gauges = GaugePanel(content, height=260)
+        self.gauges.pack(fill="x", expand=False)
+
+        sep2 = tk.Frame(content, bg=theme.GRID, height=2)
+        sep2.pack(fill="x")
+
+        self.chart = ChartCanvas(content, height=180)
+        self.chart.pack(fill="x", expand=False)
+
+        self.console = EventConsole(content, height=260)
+        self.console.pack(fill="both", expand=True)
+        self.console.pack_propagate(False)
 
     # -- file loading -------------------------------------------------------
     def _choose_file(self):

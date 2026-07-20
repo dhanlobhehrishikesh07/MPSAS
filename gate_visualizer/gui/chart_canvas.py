@@ -17,7 +17,8 @@ from core.models import ParsedRun
 
 class ChartCanvas(tk.Canvas):
     def __init__(self, master, **kw):
-        super().__init__(master, bg=theme.PANEL_BG, highlightthickness=0, height=160, **kw)
+        kw.setdefault("height", 160)
+        super().__init__(master, bg=theme.PANEL_BG, highlightthickness=0, **kw)
         self.run: Optional[ParsedRun] = None
         self.baseline_fph: Optional[float] = None
         self.playhead_frac = 0.0
