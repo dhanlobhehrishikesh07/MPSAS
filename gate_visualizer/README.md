@@ -5,6 +5,38 @@ that parses MPSAS `server_debug.log` files (sender side, receiver side, or
 both) and replays the MultiGate adaptive-throttling behaviour as an
 interactive, speed-controllable pipeline simulation.
 
+## v2 — what's new
+
+- **Real valve knobs.** Each gate now draws literal butterfly-valve leaves
+  behind the knob that physically swing open as `current_limit` rises and
+  swing closed as it falls — not just a needle, an actual valve.
+- **Droplets that read as water.** Chunk samples travel with eased
+  (accelerate/decelerate) motion and a short fading trail, plus
+  marching-ants "flow" dashes along every pipe segment so the pipe always
+  looks alive, even between samples.
+- **Full AIMD cycle, visualized explicitly.** A dedicated **AIMD panel**
+  under the gauges shows, per gate, a live sawtooth strip of
+  `current_limit` over time with floor/ceiling reference lines and a
+  shaded warning band — plus a schematic bar underneath that visibly grows
+  a little on every additive-increase tick and instantly collapses on
+  every multiplicative-decrease tick, labelled in plain language
+  ("AIMD: MULTIPLICATIVE DECREASE x0.5 — gate overloaded").
+- **Warning → overload → decrease, animated end to end.** Once a gate's
+  utilisation crosses ~80% of its ceiling the knob ring turns yellow and
+  ticks a "WARNING" tag; at ~95% it flags "OVERLOAD" with a slow
+  breathing red halo; the instant a real AIMD decrease fires, the knob
+  flashes red, a pulsing shockwave ring expands outward, and a floating
+  "AIMD x0.5" badge rises and fades above it. Increases get the same
+  treatment in green with a "+5%" badge.
+- **New "Full Pipeline" tab.** A third tab alongside Sender/Receiver shows
+  the *entire* send → store → receive cycle in one continuously-animated
+  picture: the Sender's gates on the top row, the Receiver's gates on the
+  bottom row, and two cloud-storage nodes — **Firebase** and **Drive** —
+  in between. Droplets spawned on the Sender side travel the whole route
+  (sender gate → cloud node → receiver gate) so the two independent
+  per-tab simulations read as one continuous pipeline. It works with only
+  one side loaded (the other side is greyed out) or both at once.
+
 ## Run it
 
 ```
@@ -58,9 +90,11 @@ core/
   debug_log.py               the tool's OWN debug log (separate from the
                               MPSAS logs it reads) -> logs/visualizer_debug.log
 gui/
-  app.py                   top-level window: Sender / Receiver tabs
+  app.py                   top-level window: Sender / Receiver / Full Pipeline tabs
   run_panel.py              per-tab: file picker, progress bar, wiring
-  pipeline_canvas.py         gate knobs + pipe + droplet animation
+  pipeline_canvas.py         gate valves/knobs + pipe + droplet animation
+  aimd_panel.py               live AIMD sawtooth + schematic increase/decrease bar
+  combined_pipeline_canvas.py  Sender -> Firebase/Drive -> Receiver full-cycle view
   gauge_panel.py              circular gauge dials
   chart_canvas.py              fph/mbps strip chart
   console_panel.py              live event console

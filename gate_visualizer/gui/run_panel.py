@@ -25,6 +25,7 @@ from tkinter import filedialog, messagebox
 from typing import Optional
 
 from . import theme
+from .aimd_panel import AimdPanel
 from .chart_canvas import ChartCanvas
 from .console_panel import EventConsole
 from .controls_panel import ControlsPanel
@@ -149,6 +150,12 @@ class RunPanel(tk.Frame):
         self.gauges = GaugePanel(content, height=260)
         self.gauges.pack(fill="x", expand=False)
 
+        sep1b = tk.Frame(content, bg=theme.GRID, height=2)
+        sep1b.pack(fill="x")
+
+        self.aimd = AimdPanel(content)
+        self.aimd.pack(fill="x", expand=False)
+
         sep2 = tk.Frame(content, bg=theme.GRID, height=2)
         sep2.pack(fill="x")
 
@@ -214,6 +221,7 @@ class RunPanel(tk.Frame):
         self.engine.set_run(run)
         self.pipeline.set_gate_names(run.gate_names)
         self.gauges.set_gate_names(run.gate_names)
+        self.aimd.set_gate_names(run.gate_names)
         self.chart.set_run(run, run.baseline_files_per_hour)
         self.console.set_run(run)
         self._render_current()
@@ -296,6 +304,7 @@ class RunPanel(tk.Frame):
                 self._render_current()
             else:
                 self.pipeline.tick_animation()
+            self.aimd.tick_animation()
             self.controls.set_playing_visual(self.engine.playing)
             self.controls.set_seek_fraction(self.engine.fraction())
             self.controls.set_status(self._status_text())
@@ -306,6 +315,7 @@ class RunPanel(tk.Frame):
         self.pipeline.set_frame(frame)
         self.pipeline.tick_animation()
         self.gauges.update_from(frame, self.run.baseline_files_per_hour if self.run else None)
+        self.aimd.update_from(frame)
         self.chart.set_playhead(self.engine.fraction())
         if self.run:
             self.console.advance_to(self.run.start_ts + self.engine.sim_time)

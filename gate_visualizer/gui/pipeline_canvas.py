@@ -6,6 +6,16 @@ by pipes, with small animated droplets flowing through to represent chunk
 samples (green = ok, red = failed). Pipe thickness and knob rotation reflect
 each gate's current_limit relative to its floor/ceiling. Supports zoom
 (mouse wheel / buttons) and pan (click-drag).
+
+v2 additions:
+  - Real physical valve leaves that swing open/closed with utilisation.
+  - Marching-ants "flow" dashes along every pipe segment so the pipe always
+    reads as "live", even between droplet spawns.
+  - A warning band on the knob ring once utilisation crosses ~80% of
+    ceiling, and a hard-red pulse the instant an AIMD DECREASE fires --
+    with a floating "x0.5" down-arrow badge that rises and fades.
+  - A floating "+5%" up-arrow badge on AIMD INCREASE.
+  - Smoother droplet motion (ease-in-out) with a tiny trailing fade tail.
 """
 
 from __future__ import annotations
@@ -24,6 +34,13 @@ KNOB_R = 34
 GATE_SPACING = 230
 MARGIN_LEFT = 130
 POOL_SPLIT_X_OFFSET = 340
+WARN_UTIL = 0.80          # utilisation fraction at which the "warning" band appears
+OVERLOAD_UTIL = 0.95      # utilisation fraction considered "overload"
+
+
+def _ease(t: float) -> float:
+    """Smooth ease-in-out for droplet travel (cosine easing)."""
+    return 0.5 - 0.5 * math.cos(min(1.0, max(0.0, t)) * math.pi)
 
 
 class _Droplet:
@@ -37,6 +54,21 @@ class _Droplet:
         self.lane = lane  # -1..1 vertical offset within the pipe, for spread
 
 
+class _Badge:
+    """A floating '+5%' / 'x0.5' / 'WARNING' label that rises and fades out."""
+    __slots__ = ("gate_name", "text", "color", "birth", "life")
+
+    def __init__(self, gate_name: str, text: str, color: str, life: float = 1.1):
+        self.gate_name = gate_name
+        self.text = text
+        self.color = color
+        self.birth = time.time()
+        self.life = life
+
+    def age_frac(self) -> float:
+        return (time.time() - self.birth) / self.life
+
+
 class PipelineCanvas(tk.Canvas):
     def __init__(self, master, **kw):
         super().__init__(master, bg=theme.BG, highlightthickness=0, **kw)
@@ -48,7 +80,10 @@ class PipelineCanvas(tk.Canvas):
         self._droplets: List[_Droplet] = []
         self._last_spawn_bucket = -1
         self._t0 = time.time()
-        self._flash: Dict[str, float] = {}   # gate -> flash-until time (for DECREASE flare)
+        self._flash: Dict[str, float] = {}     # gate -> flash-until time (DECREASE flare)
+        self._glow: Dict[str, float] = {}       # gate -> glow-until time (INCREASE flare)
+        self._badges: List[_Badge] = []
+        self._flow_phase = 0.0                  # marching-ants offset, advances every tick_animation
 
         self.bind("<MouseWheel>", self._on_wheel)          # Windows / macOS
         self.bind("<Button-4>", lambda e: self._zoom(1.1, e))   # Linux scroll up
@@ -71,10 +106,19 @@ class PipelineCanvas(tk.Canvas):
         self.frame = frame
         if frame is None:
             return
-        # flash a gate red briefly if it just decreased
+        now = time.time()
         for name, g in frame.gates.items():
             if g.last_action == "decrease":
-                self._flash[name] = time.time() + 0.6
+                self._flash[name] = now + 0.7
+                self._badges.append(_Badge(name, "AIMD x0.5", theme.BAD_RED, life=1.3))
+            elif g.last_action == "increase":
+                self._glow[name] = now + 0.5
+                self._badges.append(_Badge(name, "AIMD +5%", theme.OK_GREEN, life=1.0))
+            util = g.utilisation()
+            if util is not None and util >= OVERLOAD_UTIL and g.last_action != "decrease":
+                self._badges.append(_Badge(name, "OVERLOAD", theme.BAD_RED, life=0.9))
+        # trim badge list so it never grows unbounded
+        self._badges = [b for b in self._badges if b.age_frac() < 1.0][-40:]
         self._maybe_spawn_droplets(prev, frame)
 
     def zoom_in(self):
@@ -137,7 +181,7 @@ class PipelineCanvas(tk.Canvas):
             gi = name_to_idx.get(s.gate)
             if gi is None:
                 continue
-            dur = max(0.35, min(1.4, (s.latency_ms / 1000.0) * 0.15 + 0.4))
+            dur = max(0.45, min(1.6, (s.latency_ms / 1000.0) * 0.15 + 0.55))
             self._droplets.append(_Droplet(gi, now, dur, s.ok, random.uniform(-1, 1)))
         # trim stale droplets
         self._droplets = [d for d in self._droplets if now - d.birth < d.duration + 0.05]
@@ -146,10 +190,11 @@ class PipelineCanvas(tk.Canvas):
 
     # -- drawing --------------------------------------------------------------
     def tick_animation(self):
-        """Called every animation frame by the owning view to advance droplets."""
+        """Called every animation frame by the owning view to advance droplets/flow."""
         now = time.time()
-        before = len(self._droplets)
         self._droplets = [d for d in self._droplets if now - d.birth < d.duration]
+        self._badges = [b for b in self._badges if b.age_frac() < 1.0]
+        self._flow_phase = (self._flow_phase + 1.6) % 16.0
         self.redraw()
 
     def redraw(self):
@@ -157,14 +202,13 @@ class PipelineCanvas(tk.Canvas):
         if not self.gate_names:
             self._draw_placeholder()
             return
-        w = self.winfo_width() or 900
         n = len(self.gate_names)
-        total_w = self._slot_x(n - 1) + MARGIN_LEFT
         self._draw_pipe_backbone(n)
         for i, name in enumerate(self.gate_names):
             self._draw_gate(i, name)
         self._draw_droplets()
         self._draw_pool_split(n)
+        self._draw_badges()
         self._draw_legend()
 
     def _draw_placeholder(self):
@@ -190,6 +234,20 @@ class PipelineCanvas(tk.Canvas):
             return None
         return self.frame.gates.get(name)
 
+    def _draw_flow_dashes(self, x0, x1, y, thick, color):
+        """Marching-ants dashes to sell continuous flow along a pipe segment."""
+        dash_len = 10 * self.scale
+        gap = 6 * self.scale
+        period = dash_len + gap
+        start = x0 - (self._flow_phase * self.scale) % period
+        x = start
+        while x < x1:
+            xa = max(x0, x)
+            xb = min(x1, x + dash_len)
+            if xb > xa:
+                self.create_line(xa, y, xb, y, fill=color, width=max(1.0, thick * 0.35))
+            x += period
+
     def _draw_gate(self, i, name):
         cx, cy = self._tx(self._slot_x(i)), self._ty(PIPE_Y)
         r = KNOB_R * self.scale
@@ -209,20 +267,48 @@ class PipelineCanvas(tk.Canvas):
             util = max(0.0, min(1.0, val / ceil)) if ceil else 0.0
 
         flash_until = self._flash.get(name, 0)
-        flashing = time.time() < flash_until
+        glow_until = self._glow.get(name, 0)
+        now = time.time()
+        flashing = now < flash_until
+        glowing = now < glow_until
+        warning = (util is not None and util >= WARN_UTIL and not flashing)
+        overload = (util is not None and util >= OVERLOAD_UTIL)
 
         body_color = theme.KNOB_BODY
         ring_color = theme.action_color(action) if action else theme.HOLD_BLUE
+        if warning:
+            ring_color = theme.WARN_YELLOW
         if flashing:
             ring_color = theme.BAD_RED
         if is_derived:
             ring_color = theme.ACCENT
 
+        # -- pulsing halo on decrease/overload: expanding, fading ring ---------
+        if flashing:
+            pulse_t = 1.0 - max(0.0, (flash_until - now) / 0.7)
+            pr = r + (10 + 22 * pulse_t) * self.scale
+            self.create_oval(cx - pr, cy - pr, cx + pr, cy + pr,
+                              outline=theme.BAD_RED, width=max(1, int(3 * (1 - pulse_t))))
+        elif glowing:
+            pulse_t = 1.0 - max(0.0, (glow_until - now) / 0.5)
+            pr = r + (6 + 14 * pulse_t) * self.scale
+            self.create_oval(cx - pr, cy - pr, cx + pr, cy + pr,
+                              outline=theme.OK_GREEN, width=max(1, int(2 * (1 - pulse_t))))
+        elif overload:
+            # slow steady breathing halo while sitting at/over the ceiling
+            breathe = 0.5 + 0.5 * math.sin(now * 4.0)
+            pr = r + (4 + 6 * breathe) * self.scale
+            self.create_oval(cx - pr, cy - pr, cx + pr, cy + pr,
+                              outline=theme.BAD_RED, width=1)
+
+        # -- physical valve leaves BEHIND the knob body: open angle = util -----
+        self._draw_valve_leaves(cx, cy, r, util, ring_color)
+
         # knob body
         self.create_oval(cx - r, cy - r, cx + r, cy + r, fill=body_color,
                           outline=ring_color, width=3)
 
-        # utilisation arc (0 = empty, 2*pi = full loop) drawn as a filled pie-ish arc
+        # utilisation arc (0 = empty, most-of-circle = full loop)
         if util is not None:
             extent = -359.9 * util
             self.create_arc(cx - r + 5, cy - r + 5, cx + r - 5, cy + r - 5,
@@ -230,6 +316,9 @@ class PipelineCanvas(tk.Canvas):
                              fill=ring_color, outline="")
             self.create_oval(cx - r + 5, cy - r + 5, cx + r - 5, cy + r - 5,
                               outline=theme.PANEL_BG, width=1, fill="")
+            # warning band: short yellow tick marks near the WARN_UTIL point
+            if not is_derived:
+                self._draw_threshold_ticks(cx, cy, r)
 
         # rotating needle to sell the "knob" metaphor
         needle_angle = (util or 0.0) * 300 - 150  # degrees, -150..150 sweep
@@ -239,10 +328,14 @@ class PipelineCanvas(tk.Canvas):
         self.create_line(cx, cy, nx, ny, fill=theme.TEXT, width=2)
         self.create_oval(cx - 3, cy - 3, cx + 3, cy + 3, fill=theme.TEXT, outline="")
 
-        # cooldown badge
+        # cooldown / warning / overload badges above the knob
+        tag_y = cy - r - 12 * self.scale
         if cooldown:
-            self.create_text(cx, cy - r - 12 * self.scale, text="COOLDOWN",
-                              fill=theme.BAD_RED, font=theme.FONT_MONO_SM)
+            self.create_text(cx, tag_y, text="COOLDOWN", fill=theme.HOLD_BLUE, font=theme.FONT_MONO_SM)
+        elif overload:
+            self.create_text(cx, tag_y, text="OVERLOAD", fill=theme.BAD_RED, font=theme.FONT_MONO_SM)
+        elif warning:
+            self.create_text(cx, tag_y, text="WARNING", fill=theme.WARN_YELLOW, font=theme.FONT_MONO_SM)
 
         # label + value
         label = name if not is_derived else "gate4"
@@ -257,9 +350,34 @@ class PipelineCanvas(tk.Canvas):
             nx2 = self._tx(self._slot_x(i + 1))
             seg_thick = (6 + 16 * (util or 0.3)) * self.scale
             y = cy
-            self.create_line(cx + r, y, nx2 - KNOB_R * self.scale, y,
-                              fill=ring_color if flashing else theme.PIPE_EDGE,
-                              width=max(1, seg_thick * 0.25))
+            x0, x1 = cx + r, nx2 - KNOB_R * self.scale
+            base_color = ring_color if flashing else theme.PIPE_EDGE
+            self.create_line(x0, y, x1, y, fill=base_color, width=max(1, seg_thick * 0.25))
+            # marching-ants flow dashes overlaid, brighter, to show live movement
+            flow_color = theme.ACCENT if not flashing else theme.BAD_RED
+            self._draw_flow_dashes(x0, x1, y, seg_thick, flow_color)
+
+    def _draw_valve_leaves(self, cx, cy, r, util, color):
+        """Two butterfly-valve leaves that visually rotate open/closed with util.
+        util=1.0 -> leaves lie flat along the pipe (fully open, thin sliver).
+        util=0.0 -> leaves stand perpendicular to the pipe (fully closed)."""
+        u = 0.15 if util is None else util
+        angle = math.radians(90 * (1.0 - u))   # 90deg=closed .. 0deg=open
+        leaf_len = r - 6
+        for sign in (1, -1):
+            dx = math.cos(angle) * leaf_len * sign
+            dy = math.sin(angle) * leaf_len
+            self.create_line(cx, cy, cx + dx, cy + dy, fill=color, width=max(2, int(4 * self.scale)))
+
+    def _draw_threshold_ticks(self, cx, cy, r):
+        """Small yellow tick marks on the ring at the WARN_UTIL boundary."""
+        ang = 90 - 359.9 * WARN_UTIL
+        rad = math.radians(ang)
+        x0 = cx + math.cos(rad) * (r - 10)
+        y0 = cy - math.sin(rad) * (r - 10)
+        x1 = cx + math.cos(rad) * (r + 4)
+        y1 = cy - math.sin(rad) * (r + 4)
+        self.create_line(x0, y0, x1, y1, fill=theme.WARN_YELLOW, width=2)
 
     def _value_text(self, name, g: Optional[GateSnapshot], is_derived):
         if is_derived and self.frame:
@@ -274,13 +392,18 @@ class PipelineCanvas(tk.Canvas):
         for d in self._droplets:
             if d.gate_index >= len(self.gate_names) - 1:
                 continue
-            frac = min(1.0, (now - d.birth) / d.duration)
+            raw_frac = min(1.0, (now - d.birth) / d.duration)
+            frac = _ease(raw_frac)
             x0 = self._slot_x(d.gate_index) + KNOB_R
             x1 = self._slot_x(d.gate_index + 1) - KNOB_R
             x = self._tx(x0 + (x1 - x0) * frac)
             y = y_base + d.lane * 5 * self.scale
             color = theme.OK_GREEN if d.ok else theme.BAD_RED
             rad = 4.5 * self.scale
+            # short fading trail behind the droplet to read as "flowing water"
+            trail_frac = max(0.0, raw_frac - 0.06)
+            tx = self._tx(x0 + (x1 - x0) * _ease(trail_frac))
+            self.create_line(tx, y, x, y, fill=color, width=max(1, rad), stipple="gray50")
             self.create_oval(x - rad, y - rad * 1.4, x + rad, y + rad * 1.4,
                               fill=color, outline="")
 
@@ -316,13 +439,28 @@ class PipelineCanvas(tk.Canvas):
         self.create_text(x + w / 2, y + 10 * self.scale, text=subtitle, fill=theme.TEXT,
                           font=theme.FONT_MONO_SM)
 
+    def _draw_badges(self):
+        """Floating '+5%' / 'x0.5' / 'OVERLOAD' labels that rise and fade above
+        the gate that just triggered them."""
+        name_to_idx = {n: i for i, n in enumerate(self.gate_names)}
+        for b in self._badges:
+            gi = name_to_idx.get(b.gate_name)
+            if gi is None:
+                continue
+            t = max(0.0, min(1.0, b.age_frac()))
+            cx = self._tx(self._slot_x(gi))
+            cy = self._ty(PIPE_Y) - (KNOB_R + 26 + 30 * t) * self.scale
+            alpha_stipple = "gray50" if t > 0.55 else ""
+            self.create_text(cx, cy, text=b.text, fill=b.color,
+                              font=theme.FONT_UI_BOLD, stipple=alpha_stipple)
+
     def _draw_legend(self):
         x, y = 10, 10
-        items = [("increase (AIMD +5%)", theme.OK_GREEN),
-                 ("decrease (AIMD x0.5)", theme.BAD_RED),
+        items = [("increase (AIMD +5%, additive)", theme.OK_GREEN),
+                 ("decrease (AIMD x0.5, multiplicative)", theme.BAD_RED),
                  ("hold / cooldown", theme.HOLD_BLUE),
-                 ("sample ok", theme.OK_GREEN),
-                 ("sample failed", theme.BAD_RED)]
+                 ("warning (>=80% ceiling)", theme.WARN_YELLOW),
+                 ("sample ok / sample failed", theme.OK_GREEN)]
         for label, color in items:
             self.create_oval(x, y + 4, x + 8, y + 12, fill=color, outline="")
             self.create_text(x + 14, y + 8, text=label, fill=theme.TEXT_DIM,

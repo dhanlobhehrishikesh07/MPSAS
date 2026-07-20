@@ -9,6 +9,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from . import theme
+from .combined_pipeline_canvas import CombinedPipelineCanvas
 from .run_panel import RunPanel
 
 
@@ -60,9 +61,47 @@ class App(tk.Tk):
 
         self.sender_panel = RunPanel(self.notebook, "Sender", self.logger)
         self.receiver_panel = RunPanel(self.notebook, "Receiver", self.logger)
+        self.full_pipeline_frame = tk.Frame(self.notebook, bg=theme.BG)
+        self._build_full_pipeline_tab(self.full_pipeline_frame)
 
         self.notebook.add(self.sender_panel, text="  Sender  ")
         self.notebook.add(self.receiver_panel, text="  Receiver  ")
+        self.notebook.add(self.full_pipeline_frame, text="  Full Pipeline (Sender <-> Receiver)  ")
+
+        self._full_pipeline_animate()
+
+    def _build_full_pipeline_tab(self, parent):
+        """The combined, start-to-end view: Sender pipeline -> Firebase / Drive
+        -> Receiver pipeline, all in one continuously-animated picture. It reads
+        live off whichever SimEngine(s) the Sender/Receiver tabs are already
+        driving, so playing either tab (or both) animates this view too."""
+        header = tk.Label(
+            parent,
+            text=("Full send -> store -> receive cycle. Play the Sender and/or Receiver "
+                  "tab to animate this view -- chunks leave the Sender gates, fan out to "
+                  "Firebase / Drive, and arrive at the Receiver gates."),
+            bg=theme.BG, fg=theme.TEXT_DIM, font=theme.FONT_UI, wraplength=1200, justify="left",
+        )
+        header.pack(fill="x", padx=10, pady=(8, 4))
+
+        self.combined_canvas = CombinedPipelineCanvas(parent, height=440)
+        self.combined_canvas.pack(fill="both", expand=True, padx=10, pady=(0, 10))
+
+    def _full_pipeline_animate(self):
+        s_run = self.sender_panel.run
+        r_run = self.receiver_panel.run
+        self.combined_canvas.set_gate_names(
+            s_run.gate_names if s_run else [],
+            r_run.gate_names if r_run else [],
+        )
+        self.combined_canvas.set_frames(
+            self.sender_panel.engine.current_frame() if s_run else None,
+            self.receiver_panel.engine.current_frame() if r_run else None,
+            sender_loaded=bool(s_run),
+            receiver_loaded=bool(r_run),
+        )
+        self.combined_canvas.tick_animation()
+        self.after(60, self._full_pipeline_animate)
 
     def _show_about(self):
         from tkinter import messagebox
@@ -72,8 +111,14 @@ class App(tk.Tk):
             "Parses server_debug.log files (sender or receiver side) produced "
             "by the MPSAS MultiGate Adaptive Throttling engine and replays the "
             "gate/pipeline behaviour as an interactive, speed-controllable "
-            "simulation: AIMD gate knobs, chunk-level droplets, files-per-hour "
-            "and MB/s over time, and a live event console.\n\n"
+            "simulation: physical valve gate knobs, chunk-level droplets, "
+            "a dedicated AIMD panel (live sawtooth + schematic "
+            "increase/decrease bar per gate), files-per-hour and MB/s over "
+            "time, and a live event console.\n\n"
+            "The Sender and Receiver tabs are independent. The third tab, "
+            "'Full Pipeline', shows the whole send -> store -> receive cycle "
+            "in one animated picture: Sender gates -> Firebase / Drive -> "
+            "Receiver gates.\n\n"
             "The parser is format-driven, not hard-coded to any single run -- "
             "load any compatible server_debug.log.",
         )
