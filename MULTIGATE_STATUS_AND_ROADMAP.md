@@ -1,5 +1,21 @@
 # MultiGate — Current Status & Remaining Work
 
+> **v25.8B update:** Phase 1, Section 1E is now LIVE — see
+> `CHANGES_v25.8B.md` and `MPSAS_Phase1_Developer_Guide.docx` §Section 1E.
+> `sync_engine/sync_ops.py`'s `_upload_file_chunks()` no longer opens
+> `with transfer_pool:` around a fresh, inline
+> `ThreadPoolExecutor(max_workers=5)` per file (Part 3's first bullet
+> below is now stale as of this release — left in place rather than
+> silently deleted, per this file's own Part 1 precedent; see the
+> corrected note right after it). Every chunk is now dispatched through
+> `TRANSFER_SEMAPHORE.submit()` / `LARGE_PAYLOAD_SEMAPHORE.submit()` (the
+> `ElasticWorkerPool` instances v25.8A wired up), with completion
+> signalled back over a plain `queue.Queue` instead of
+> `as_completed(futures)`. **`apply_ops.py` is still fully untouched** —
+> inbound remains the only completely ungated dispatch path
+> (`apply_ops.py:256`). Next action: Section 1F (inbound `download_pool`
+> cutover, `apply_ops.py`).
+
 > **v25.8A update:** Phase 1, Sections 1A–1D are now LIVE — see
 > `CHANGES_v25.8A.md` and `MPSAS_Phase1_Developer_Guide.docx`.
 > `sync_engine/thread_registry.py` and `sync_engine/worker_pool.py` now
@@ -125,7 +141,16 @@ session's edits**:
 - `sync_engine/sync_ops.py:85` — outbound dispatch is still a raw
   `threading.Thread` per file, gated only deep inside
   (`sync_ops.py:246`) — thousands of real OS threads can spawn before any
-  gate limits them.
+  gate limits them. **[PARTIALLY STALE as of v25.8B — the "gated only
+  deep inside" half is fixed: `_upload_file_chunks()`'s internal chunk
+  fan-out is no longer a fresh, unbounded `ThreadPoolExecutor(max_workers=5)`
+  per file, it's `transfer_pool.submit()` per chunk against a shared,
+  live-resizable `ElasticWorkerPool` — see `CHANGES_v25.8B.md`. The
+  outer per-file `threading.Thread` at line 85 itself is UNCHANGED and
+  out of Section 1E's scope per the guide (it's a lightweight
+  orchestration thread, not a heavy worker, now that the 5-raw-threads-
+  per-file problem underneath it is gone) — kept here unedited, same as
+  this file's own Part 1 policy.]**
 - `sync_engine/apply_ops.py:256` — inbound has **zero** concurrency gate —
   no semaphore, nothing, fully unbounded, contaminating this device's own
   gate readings while outbound is throttled.
@@ -163,18 +188,22 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
    `LARGE_PAYLOAD_SEMAPHORE` in `state.py` (Guide Sections 1B, 1C, 1D).
    `resize_transfer_semaphore()` / `resize_large_payload_semaphore()`
    keep their exact external contract — no other module needed to change.
-   **`sync_ops.py:85` itself is still untouched** — it still opens a raw
-   `ThreadPoolExecutor(max_workers=5)` per file; only what's *underneath*
-   `with transfer_pool:` changed. That cutover is next:
-   - ⬜ **NEXT — Section 1E**: outbound dispatch cutover — replace
-     `sync_ops.py`'s inline `ThreadPoolExecutor` with real
+   - ✅ **DONE (v25.8B)** — **Section 1E**: outbound dispatch cutover —
+     `sync_ops.py`'s `_upload_file_chunks()` no longer opens
+     `with transfer_pool:` around an inline
+     `ThreadPoolExecutor(max_workers=5)`; every chunk now dispatches via
      `TRANSFER_SEMAPHORE.submit()` / `LARGE_PAYLOAD_SEMAPHORE.submit()`
-     calls.
-3. ⬜ Build the **inbound** `download_pool` on the same substrate (Guide
-   Section 1F) — the more urgent half, since it's still the only
-   completely ungated path today (`apply_ops.py:256` unchanged). Size its
-   initial value from `get_gate4_limit()` as a rough proxy; flag for a
-   dedicated Gate later (Phase 2).
+     (routed by the same `is_huge_payload()` classifier as before), with
+     completion collected over a `queue.Queue`. Per-chunk logic (retry-
+     with-backoff read, disk_io/bandwidth reporting split, the
+     50%-failure abort threshold, chunk_payload assembly) is unchanged.
+     `sync_ops.py:85`'s outer per-file `threading.Thread` is unchanged —
+     out of this section's scope, see Part 3's corrected note above.
+3. ⬜ **NEXT — Section 1F**: Build the **inbound** `download_pool` on the
+   same substrate (Guide Section 1F) — the more urgent half, since it's
+   still the only completely ungated path today (`apply_ops.py:256`
+   unchanged). Size its initial value from `get_gate4_limit()` as a rough
+   proxy; flag for a dedicated Gate later (Phase 2).
    - ⬜ Section 1G: wire the new download_pool into `throttle_monitor.py`'s
      tick-end resize block.
 4. ⬜ Re-run the existing 8-test protocol (unchanged pass conditions) plus
@@ -220,5 +249,6 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
 ---
 
 *Phase 1 is underway — Sections 1A–1D landed in v25.8A
-(`CHANGES_v25.8A.md`). Next up: Section 1E, the outbound dispatch cutover
-in `sync_ops.py`.*
+(`CHANGES_v25.8A.md`), Section 1E landed in v25.8B (`CHANGES_v25.8B.md`).
+Next up: Section 1F, the inbound `download_pool` cutover in
+`apply_ops.py`.*

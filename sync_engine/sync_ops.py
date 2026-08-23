@@ -15,8 +15,8 @@ import shutil
 import hashlib
 import threading
 import time
+import queue
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import debug_logger as log
 from .config import (
@@ -243,77 +243,110 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                             f"{local_path.name} — skipping chunk.")
                 return idx, None
 
-        with transfer_pool:
-            log.debug(f"[Upload] Acquired {pool_name} (total_chunks={total_chunks}), "
-                      f"dispatching {total_chunks} chunk worker(s) for "
-                      f"{local_path.name} (max_workers=5)")
-            with ThreadPoolExecutor(max_workers=5) as executor:
-                futures = [executor.submit(upload_worker, i) for i in range(total_chunks)]
-                for future in as_completed(futures):
-                    idx, result = future.result()
-                    if result:
-                        chunk_payload[str(idx)] = result
+        # [Section 1E] Route chunk work into the persistent ElasticWorkerPool
+        # selected above by is_huge_payload() (transfer_pool). This replaces
+        # the old `with transfer_pool:` (hold one permit for the whole file)
+        # wrapping a fresh, inline `ThreadPoolExecutor(max_workers=5)` (5 new
+        # OS threads spawned per file, every file) with calls into
+        # transfer_pool.submit() — the persistent-worker mechanism
+        # worker_pool.py (Section 1B) built and state.py (Sections 1C/1D)
+        # already wired TRANSFER_SEMAPHORE/LARGE_PAYLOAD_SEMAPHORE onto.
+        # Concurrency is now bounded by the pool's own current_limit (live,
+        # resized every 5s by throttle_monitor.py, Section 1G — a later
+        # session) shared across every file currently uploading through this
+        # pool, not by a fixed max_workers=5 re-created fresh per file.
+        # upload_worker() itself (above) is byte-for-byte unchanged — same
+        # retry-with-backoff read, same disk_io/bandwidth report_chunk_result
+        # split, same return shape. Only how each chunk's call gets
+        # dispatched, and how this function learns every chunk is done,
+        # changes here.
+        #
+        # ElasticWorkerPool.submit() is fire-and-forget by design (see
+        # worker_pool.py's own docstring: "never blocks the caller") — it
+        # hands work to a queue, not a Future. So unlike the old
+        # as_completed(futures) loop, completion is signalled back over a
+        # plain queue.Queue: one _dispatch_chunk wrapper per chunk puts its
+        # (idx, result) onto chunk_done when upload_worker returns, and this
+        # thread (already running in its own per-file background thread —
+        # see sync_create_file) blocks on chunk_done.get() exactly
+        # total_chunks times. Net effect for the caller is identical to
+        # before: this function does not proceed past the chunk pass until
+        # every chunk has been attempted exactly once.
+        chunk_done: queue.Queue = queue.Queue()
 
-            log.debug(f"[Upload] Chunk pass complete for {local_path.name}: "
-                      f"{len(chunk_payload)}/{total_chunks} succeeded")
+        def _dispatch_chunk(idx):
+            chunk_done.put(upload_worker(idx))
 
-            # [v25.7E] This threshold is unchanged in VALUE, but its MEANING
-            # changed: len(chunk_payload) now counts chunks that failed
-            # after exhausting their own MAX_CHUNK_RETRY_ATTEMPTS retries
-            # (_read_chunk_with_backoff, Layer 2c) — never a chunk that
-            # merely lost a single read collision on its first attempt.
-            # This is the abort-rule fix from guide Section 2.2: previously
-            # every chunk had exactly one attempt, so this same check was
-            # really a first-pass-count check in disguise, and a sharing-
-            # violation storm made it fire on 0/103 instantly. It is now
-            # genuinely a "did too many chunks permanently fail" check.
-            if len(chunk_payload) < max(1, total_chunks * 0.5):
-                log.error(f"[Upload] Too many chunks permanently failed "
-                          f"({len(chunk_payload)}/{total_chunks}, after "
-                          f"per-chunk retries) for {local_path.name}. Aborting.")
-                return
+        log.debug(f"[Upload] Routing {total_chunks} chunk worker(s) for "
+                  f"{local_path.name} through {pool_name} "
+                  f"(current_limit={transfer_pool.current_limit})")
+        for i in range(total_chunks):
+            transfer_pool.submit(_dispatch_chunk, i)
+        for _ in range(total_chunks):
+            idx, result = chunk_done.get()
+            if result:
+                chunk_payload[str(idx)] = result
 
-            file_meta["checksum"] = _sha256(local_path)
-            log.debug(f"[Upload] Final checksum computed for {local_path.name}: "
-                      f"{file_meta['checksum'][:16]}...")
+        log.debug(f"[Upload] Chunk pass complete for {local_path.name}: "
+                  f"{len(chunk_payload)}/{total_chunks} succeeded")
 
-            try:
-                gsid         = _next_gsid(project)
-                atomic_bundle = {
-                    f"{inventory_path(project)}/files/{file_uuid}": file_meta,
-                    f"{journal_path(project)}/{gsid}": {
-                        "action": "CREATE", "uuid": file_uuid,
-                        "origin": get_device_name(), "timestamp": _now_ts(),
-                        "gsid": gsid, "meta": file_meta,
-                    },
-                    f"{transfer_path(project)}/{file_uuid}": {
-                        "file_name":     file_meta["name"],
-                        "total_chunks":  total_chunks,
-                        "gsid":          gsid,
-                        "status":        "UPLOAD_COMPLETE",
-                        "sender":        get_device_name(),
-                        "started_at":    _now_ts(),
-                        "chunks":        chunk_payload,
-                        "sync_progress": {s: "PENDING" for s in LIVE_STATE["registered"]
-                                          if s != get_device_name()},
-                    },
-                }
-                log.debug(f"[Upload] Pushing atomic bundle (inventory+journal+transfer) "
-                          f"gsid={gsid} for {local_path.name}")
-                _fb_ref("/").update(atomic_bundle)
+        # [v25.7E] This threshold is unchanged in VALUE, but its MEANING
+        # changed: len(chunk_payload) now counts chunks that failed
+        # after exhausting their own MAX_CHUNK_RETRY_ATTEMPTS retries
+        # (_read_chunk_with_backoff, Layer 2c) — never a chunk that
+        # merely lost a single read collision on its first attempt.
+        # This is the abort-rule fix from guide Section 2.2: previously
+        # every chunk had exactly one attempt, so this same check was
+        # really a first-pass-count check in disguise, and a sharing-
+        # violation storm made it fire on 0/103 instantly. It is now
+        # genuinely a "did too many chunks permanently fail" check.
+        if len(chunk_payload) < max(1, total_chunks * 0.5):
+            log.error(f"[Upload] Too many chunks permanently failed "
+                      f"({len(chunk_payload)}/{total_chunks}, after "
+                      f"per-chunk retries) for {local_path.name}. Aborting.")
+            return
 
-                inv = get_local_inventory(project)
-                inv.setdefault("files", {})[file_uuid] = file_meta
-                save_local_inventory(project, inv)
-                log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
-                # [MultiGate Section 4A.3] feed the rolling throughput-floor
-                # tracker — live in this release: throttle_monitor.py's
-                # _run_tick() reads this every tick (start_monitor() runs
-                # by default from threads.py:81).
-                record_file_completed(chunk_count=total_chunks,
-                                       byte_count=file_meta.get("size_bytes", 0))
-            except Exception as e:
-                log.error(f"[Upload] Atomic push failed: {e}", exc_info=True)
+        file_meta["checksum"] = _sha256(local_path)
+        log.debug(f"[Upload] Final checksum computed for {local_path.name}: "
+                  f"{file_meta['checksum'][:16]}...")
+
+        try:
+            gsid         = _next_gsid(project)
+            atomic_bundle = {
+                f"{inventory_path(project)}/files/{file_uuid}": file_meta,
+                f"{journal_path(project)}/{gsid}": {
+                    "action": "CREATE", "uuid": file_uuid,
+                    "origin": get_device_name(), "timestamp": _now_ts(),
+                    "gsid": gsid, "meta": file_meta,
+                },
+                f"{transfer_path(project)}/{file_uuid}": {
+                    "file_name":     file_meta["name"],
+                    "total_chunks":  total_chunks,
+                    "gsid":          gsid,
+                    "status":        "UPLOAD_COMPLETE",
+                    "sender":        get_device_name(),
+                    "started_at":    _now_ts(),
+                    "chunks":        chunk_payload,
+                    "sync_progress": {s: "PENDING" for s in LIVE_STATE["registered"]
+                                      if s != get_device_name()},
+                },
+            }
+            log.debug(f"[Upload] Pushing atomic bundle (inventory+journal+transfer) "
+                      f"gsid={gsid} for {local_path.name}")
+            _fb_ref("/").update(atomic_bundle)
+
+            inv = get_local_inventory(project)
+            inv.setdefault("files", {})[file_uuid] = file_meta
+            save_local_inventory(project, inv)
+            log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
+            # [MultiGate Section 4A.3] feed the rolling throughput-floor
+            # tracker — live in this release: throttle_monitor.py's
+            # _run_tick() reads this every tick (start_monitor() runs
+            # by default from threads.py:81).
+            record_file_completed(chunk_count=total_chunks,
+                                   byte_count=file_meta.get("size_bytes", 0))
+        except Exception as e:
+            log.error(f"[Upload] Atomic push failed: {e}", exc_info=True)
     finally:
         # FIX 10: Always clear the in-flight mark, on every exit path, so the
         # watcher can process genuine future events for this path again.
