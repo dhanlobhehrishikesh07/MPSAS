@@ -16,13 +16,14 @@ will replace the single static DYNAMIC_MAX_LANES constant
     constructor, record_sample(), and evaluate() are all real now. This is
     "unit test AIMD math in isolation (mock sensors)" — guide Table 17,
     rollout step 2 — see tests/test_gate_section2.py.
-  * Nothing in the project *acts on* a Gate's evaluate() output yet.
-    Calibrating real Gate objects (calibration.py, new in Section 2) and
-    feeding them observational samples (state.py's extended
-    _adjust_velocity) is opt-in and inert until something calls
-    state.initialize_local_gates() — which nothing does by default in this
-    release. Actually resizing TRANSFER_SEMAPHORE from a gate's derived
-    value is Section 4's job (throttle_monitor.py), not Section 2's.
+  * The project does now act on a Gate's evaluate() output. Calibrating
+    real Gate objects (calibration.py) and feeding them observational
+    samples (state.py's extended _adjust_velocity) happens via
+    state.initialize_local_gates() — called from throttle_monitor.py's
+    start_monitor(), which threads.py:81 calls unconditionally on every
+    server start. Resizing TRANSFER_SEMAPHORE from a gate's derived value
+    is throttle_monitor.py's job (Section 4), and it runs every tick once
+    the monitor is started, which is by default.
 
 Per the L0 layering rule (MODULARIZATION.md), this module has no internal
 MPSAS dependencies — stdlib + debug_logger only — so every other layer may

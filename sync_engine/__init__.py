@@ -23,8 +23,13 @@ from .config import (
 )
 from .utils import _now, _now_ts, _sha256, _get_system_headroom
 # MultiGate Section 1 (Design Principles & Gate Contract) — additive only.
-# Gate/GateSpec/GATE_TABLE are not consumed anywhere yet; DYNAMIC_MAX_LANES
-# above remains the live concurrency source until Section 4.
+# GateSpec/GATE_TABLE are still declared but not consumed anywhere (confirmed
+# by grep, not by this comment) — see Phase 4 item 11 of the outstanding
+# work list. DYNAMIC_MAX_LANES above is now only the startup value: once
+# start_monitor() runs (see below — wired into threads.py by default),
+# throttle_monitor.py resizes TRANSFER_SEMAPHORE every tick via
+# state.resize_transfer_semaphore(get_gate4_limit()), so the live
+# concurrency source is Gate 4's derived value, not this constant.
 from .gate import Gate, GateSpec, GATE_TABLE
 
 # ── L1 ───────────────────────────────────────────────────────────────────
@@ -35,27 +40,32 @@ from .state import (
     resize_transfer_semaphore, report_chunk_result,
     record_file_completed, get_recent_completions,
 )
-# MultiGate Section 4A (Integration & Safety Net) — additive only.
-# throttle_monitor's start_monitor()/stop_monitor() are NOT called
-# anywhere by default in this release — see throttle_monitor.py's module
-# docstring "inert by default" section.
+# MultiGate Section 4A (Integration & Safety Net).
+# throttle_monitor's start_monitor() IS called by default now — see
+# threads.py:81 (core.start_monitor(core.FLEET_POOL_KEY), unconditional
+# on every server start). Calibration, the three local AIMD gates, and
+# the Section 3 fleet-lease/heartbeat calls below are therefore all live
+# in this release, not just landed-and-inert.
 from .throttle_monitor import (
     start_monitor, stop_monitor, get_gate4_limit,
     check_throughput_floor, check_mbps_floor,
     MONITOR_TICK_INTERVAL, BASELINE_FILES_PER_HOUR,
 )
-# MultiGate Section 2 (Per-Device Gates & Calibration) — additive only.
-# run_startup_calibration is not called anywhere by default; see state.py's
-# initialize_local_gates() docstring.
+# MultiGate Section 2 (Per-Device Gates & Calibration).
+# run_startup_calibration IS called by default now, via
+# state.initialize_local_gates() <- throttle_monitor.start_monitor() <-
+# threads.py:81. See state.py's initialize_local_gates() docstring.
 from .calibration import run_startup_calibration
 from .firebase_client import (
     init_firebase, firebase_status, get_device_name,
     _fb_ref, _fb_set, _fb_update, _fb_push, _fb_delete, _fb_get,
     _fb_transaction, _fb_server_now_ms,
 )
-# MultiGate Section 3 (Fleet Coordination Layer) — additive only. Nothing
-# calls any of these automatically; Section 4's throttle_monitor.py is the
-# intended caller once it exists. See sync_engine/fleet_client.py.
+# MultiGate Section 3 (Fleet Coordination Layer). throttle_monitor.py now
+# calls several of these automatically every tick (init_fleet_quota,
+# is_global_cooldown_active, try_lease, apply_token_refill, write_heartbeat,
+# reclaim_stale_leases) — live as of Section 4's default wiring into
+# threads.py. See sync_engine/fleet_client.py.
 from .fleet_client import (
     init_fleet_quota, try_lease, apply_token_refill,
     write_global_cooldown, is_global_cooldown_active,

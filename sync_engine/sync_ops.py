@@ -307,8 +307,9 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                 save_local_inventory(project, inv)
                 log.info(f"[Upload] ATOMIC SUCCESS: {local_path.name} (Parallel)")
                 # [MultiGate Section 4A.3] feed the rolling throughput-floor
-                # tracker — inert cost (in-memory deque append) until a
-                # monitor thread is actually reading it.
+                # tracker — live in this release: throttle_monitor.py's
+                # _run_tick() reads this every tick (start_monitor() runs
+                # by default from threads.py:81).
                 record_file_completed(chunk_count=total_chunks,
                                        byte_count=file_meta.get("size_bytes", 0))
             except Exception as e:

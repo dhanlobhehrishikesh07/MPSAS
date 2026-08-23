@@ -1,0 +1,193 @@
+# MultiGate — Current Status & Remaining Work
+
+**Last verified:** direct code inspection, word-by-word against actual call
+sites — not against what any comment or prior changelog claimed. Every
+statement below was confirmed with `grep`/`view` before being written down.
+
+This document exists because the in-code comments and section docstrings
+had drifted from reality: several said "not called anywhere" / "doesn't
+exist yet" about code paths that are now live and running by default.
+Those comments have been corrected in place (see Part 1). This file is the
+single current source of truth for what's actually live vs. actually still
+open — the `CHANGES_v25.X.md` files are left untouched as historical
+changelogs (each was accurate *at that release*; rewriting them would make
+the history wrong, not right).
+
+---
+
+## Part 1 — Stale comments found and fixed (code, this pass)
+
+All nine were the same root pattern: written when `start_monitor()` was
+genuinely opt-in, never updated after `threads.py:81` started calling it
+unconditionally on every server start. Confirmed fixed in place:
+
+| # | File : Line(s) | What was stale |
+|---|---|---|
+| 1 | `sync_engine/state.py:235` | Claimed throttle_monitor.py "doesn't exist until Section 4" |
+| 2 | `sync_engine/state.py:374` | `record_file_completed()` called an "inert hook" |
+| 3 | `sync_engine/calibration.py:15–18` | Claimed calibration "NOT wired into app startup" |
+| 4 | `sync_engine/calibration.py:826` | Claimed `run_startup_calibration()` "NOT called automatically" |
+| 5 | `sync_engine/fleet_client.py:139–140` | Claimed `MONITOR_TICK_INTERVAL` "doesn't exist yet" |
+| 6 | `sync_engine/fleet_client.py:439–441` | Claimed `write_heartbeat()` has no automatic cadence |
+| 7 | `sync_engine/fleet_client.py:465` | Claimed `reclaim_stale_leases()` has no automatic cadence |
+| 8 | `sync_engine/apply_ops.py:635–636` | Called the completion-tracker feed "inert" |
+| 9 | `sync_engine/sync_ops.py:310` | Same "inert" claim |
+
+Also corrected earlier this session (different pass, same root cause):
+`sync_engine/__init__.py` (4 import-block comments), `sync_engine/gate.py`
+(Section 2 discussion), `sync_engine/fleet_client.py` (module docstring +
+`apply_token_refill()` docstring), `sync_engine/throttle_monitor.py`
+(module docstring + `start_monitor()` docstring).
+
+**Net effect:** every "is this actually running" comment in `sync_engine/`
+now matches the real call graph as of this commit.
+
+---
+
+## Part 2 — Genuinely pending work (confirmed still open, marked `PENDING` in code)
+
+These are **not** documentation drift — the described gap is real, verified
+against the code, not the comment. Each is now marked `PENDING` at its
+location so it's visible without cross-referencing this file.
+
+### P1. Fleet quota defaults are still guesses
+**Where:** `sync_engine/fleet_client.py:130–142`
+`DEFAULT_QUOTA_TOKENS_MAX = 1000`, `DEFAULT_QUOTA_REFILL_RATE = 5` are
+conservative placeholders, confirmed still in live use (not just as a
+fallback — `init_fleet_quota()` and `apply_token_refill()` both use them
+directly whenever Firebase doesn't already have a value). Never replaced
+with Drive's real documented per-100s/per-day quota.
+**To close:** look up Drive's actual API quota for this project, hard-code
+it with a comment linking the source doc (guide 2.3 Gate 3's own
+instruction), same treatment `AVG_WORKER_MB_FOOTPRINT_ESTIMATE` still needs
+(see P4).
+
+### P2. `compute_resume_delay()` is dead code
+**Where:** `sync_engine/fleet_client.py:417–437`
+Fully implemented and unit-tested in isolation
+(`tests/test_fleet_section3.py`), but **zero call sites** in
+`throttle_monitor.py` or anywhere outside tests — confirmed by grep. A
+device coming off a shared fleet cooldown currently re-tests its limit
+immediately, with no jitter, which is exactly the small-scale
+thundering-herd risk this function exists to prevent.
+**To close:** in `throttle_monitor.py`'s `_run_tick()`, detect the tick
+where a cooldown this device was honoring has just expired, and call
+`fleet_client.compute_resume_delay(tick_interval)` to delay that device's
+next increase by the returned amount instead of resuming immediately.
+
+### P3. Fleet-cooldown-aware calibration never actually checks fleet cooldown
+**Where:** `sync_engine/calibration.py:332–356` (`_fleet_cooldown_active()`)
+cross-referenced with `sync_engine/state.py:313`
+The wiring is real — `_fleet_cooldown_active(project)` really does call
+`fleet_client.is_global_cooldown_active(project)` when given a project. But
+the only real production call site, `state.py:313`
+(`calibration.run_startup_calibration()`), calls it with **no arguments at
+all**, so `project` defaults to `None` and `_fleet_cooldown_active()`
+always returns `False`. "Don't calibrate under fleet load" (guide 2.4
+caution box) is not enforced in practice.
+**To close:** `state.py:313` needs a real project to pass. Since
+calibration runs once at process start (before any specific project sync
+session is necessarily active), this needs a design decision, not just a
+one-line fix — see Roadmap item R5 below.
+
+### P4. `largest_expected_file_mb` calibration input is still a guess
+**Where:** `sync_engine/calibration.py:822–837` (`run_startup_calibration()`)
+Defaults to `DISK_TEST_MB * 4` (200MB). The one real call site
+(`state.py:313`) never overrides it, so calibration always runs against
+this guess, never a real measured largest-expected-file figure for the
+actual workload.
+**To close:** once real usage data exists (or is estimated from a project's
+existing inventory), pass the real figure through explicitly at the
+`state.py:313` call site.
+
+---
+
+## Part 3 — The pre-existing big gap (unchanged by this pass — still fully open)
+
+This is unrelated to the comment-staleness issue above; it's the actual
+correctness/scaling risk identified earlier and **not touched by this
+session's edits**:
+
+- `sync_engine/sync_ops.py:85` — outbound dispatch is still a raw
+  `threading.Thread` per file, gated only deep inside
+  (`sync_ops.py:246`) — thousands of real OS threads can spawn before any
+  gate limits them.
+- `sync_engine/apply_ops.py:256` — inbound has **zero** concurrency gate —
+  no semaphore, nothing, fully unbounded, contaminating this device's own
+  gate readings while outbound is throttled.
+- `sync_engine/worker_pool.py` / `sync_engine/thread_registry.py` — the
+  proposed fix — **do not exist**, confirmed by `find`.
+- `GateSpec` / `GATE_TABLE` (`sync_engine/gate.py`) — declared, still
+  never consumed anywhere, confirmed by grep.
+- Section 5D (real throughput-floor-breach enforcement action) — no code
+  exists. `ENABLE_THROUGHPUT_FLOOR_ENFORCEMENT` is `False` and flipping it
+  does nothing but log.
+- Section 5E (deeper `fleet_client.py` work) — no code exists, never
+  scoped precisely enough to implement.
+- 7C‑5 (decrease-after-probe logic) — exists, never deliberately exercised
+  on real hardware.
+- Tests #4–8 (low/high-spec, fleet thundering-herd, fault injection, clock
+  skew) — never run; need a 2nd/3rd real device.
+
+---
+
+## Roadmap — full remaining procedure to fully complete the MultiGate engine
+
+Ordered by priority / dependency. This supersedes the earlier draft plan —
+same structure, updated with P1–P4 above folded in at the right points.
+
+### Phase 1 — Close the concurrency-dispatch gap (highest priority, biggest correctness risk)
+1. Build `sync_engine/thread_registry.py` — the substrate `worker_pool.py`
+   depends on.
+2. Build `sync_engine/worker_pool.py` (`ElasticWorkerPool`) — replace
+   `TRANSFER_SEMAPHORE` / `LARGE_PAYLOAD_SEMAPHORE`'s raw thread-per-file
+   spawns with persistent, resizable worker pools on the **outbound** side
+   first (`sync_ops.py:85`, `throttle_monitor.py:954/964`).
+3. Build the **inbound** `download_pool` on the same substrate — the more
+   urgent half, since it's the only completely ungated path today. Size
+   its initial value from `get_gate4_limit()` as a rough proxy; flag for a
+   dedicated Gate later (Phase 2).
+4. Re-run the existing 8-test protocol (unchanged pass conditions) plus new
+   resize-under-load and download-baseline tests.
+
+### Phase 2 — Dedicated inbound Gate (follow-up, not yet scoped)
+5. Once real data exists from Phase 1's download-side baseline, decide
+   whether inbound needs its own AIMD instance and calibration, or whether
+   proxying off admission's ceiling is good enough in practice.
+
+### Phase 3 — Real hardware verification gaps
+6. Get a 2nd/3rd device and run Tests #4–8.
+7. Deliberately exercise 7C‑5 (induce a real failure on the tick
+   immediately after a headroom probe).
+8. Run one full combined 8-test end-to-end pass — never done as a single
+   pass yet.
+
+### Phase 4 — Build what's actually missing (currently zero code)
+9. Design and build **Section 5D** — a real requeue/corrective action for
+   a sustained throughput-floor breach.
+10. Scope and build **Section 5E** — needs a design pass first; never
+    defined precisely enough to implement.
+11. Decide whether `GateSpec` / `GATE_TABLE` should replace the current
+    hardcoded `Gate(...)` construction in `calibration.py`, or be deleted
+    as dead code.
+
+### Phase 5 — Fleet-layer completeness (from Part 2 above — smaller, independent of Phase 1)
+12. **P2**: wire `compute_resume_delay()` into `throttle_monitor.py`'s tick
+    loop at cooldown-expiry detection.
+13. **P1**: replace `DEFAULT_QUOTA_TOKENS_MAX` / `DEFAULT_QUOTA_REFILL_RATE`
+    with Drive's real documented quota.
+14. **P3 / P4**: decide how `run_startup_calibration()` should get a real
+    `project` and a real `largest_expected_file_mb` at its `state.py:313`
+    call site — this needs a design decision (calibration currently runs
+    before any project-specific sync session is necessarily known), not
+    just a one-line argument change.
+
+### Phase 6 — Documentation hygiene
+15. Done this pass for `sync_engine/` module comments (Part 1 above).
+    Re-check after Phase 1–5 land, since new code will need new comments
+    that could themselves go stale the same way.
+
+---
+
+*Want Phase 1 started next? `thread_registry.py` is the dependency root
+for everything else in that phase.*

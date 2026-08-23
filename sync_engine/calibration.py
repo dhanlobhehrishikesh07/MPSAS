@@ -12,15 +12,19 @@ disk_io) from those measurements — never from a hand-picked constant (guide
 (guide 2.3), and Gate 4 (concurrency) is derived, not built here either —
 both stay Section 3/4 work.
 
-NOT wired into app startup by this release. Nothing calls
-run_startup_calibration() automatically — that hook belongs to Section 4's
-throttle_monitor.py ("Runs once per process start, before the monitor loop
-begins" — guide 2.4 — and the monitor loop doesn't exist until Section 4).
-state.py exposes an explicit state.initialize_local_gates() for whoever
-wires that up. This keeps Section 2 "instrumentation only, no behavior
-change" per the guide's own rollout plan (Table 17, step 1) while still
-fully implementing the calibration math (step 2 is gate.py's AIMD unit
-tests; this file is the sensor side of step 1).
+Wired into app startup in this release. run_startup_calibration() is
+called via state.initialize_local_gates(), which throttle_monitor.py's
+start_monitor() calls at the start of every monitor run — and
+threads.py:81 calls start_monitor() unconditionally on every server
+start. So this runs once per process start, before the tick loop's
+first iteration, exactly per guide 2.4's intent.
+
+PENDING (see run_startup_calibration()'s own docstring below): the one
+real production call site, state.py:313, calls run_startup_calibration()
+with no `project` argument, so _fleet_cooldown_active() always evaluates
+with project=None and always returns False in practice — "don't
+calibrate under fleet load" is not actually enforced yet, only wired to
+be enforceable once a caller supplies a real project.
 
 CAUTION — never use an instantaneous reading for a ceiling (guide, Section 2
 caution box): every measurement below is either an idle-window average
@@ -341,13 +345,17 @@ def _fleet_cooldown_active(project: str = None) -> bool:
     startup, before any project context is available, has no single
     project to check. Rather than guess, this stays conservative: if
     `project` isn't supplied, this returns False — IDENTICAL to the old
-    stub's behavior, so nothing about this release's zero-behavior-change
-    guarantee changes. Once Section 4's throttle_monitor.py (an L4 module,
-    which — unlike this L1 module — is allowed to know which project(s) a
-    device is actively syncing) has that context, it can call
-    run_startup_calibration(project=...) to get a real check. Until then,
-    this is functionally the same stub it replaces, but the wiring is real
-    and ready for that one argument to start flowing in.
+    stub's behavior.
+
+    PENDING: the wiring to make this a real check is done (this function
+    really does call fleet_client.is_global_cooldown_active(project) when
+    given one), but nothing supplies `project` yet. throttle_monitor.py
+    (an L4 module, which — unlike this L1 module — is allowed to know
+    which project(s) a device is actively syncing) is the natural future
+    caller of run_startup_calibration(project=...), but state.py:313, the
+    one real production call site, still calls it with no arguments. So
+    in practice this always returns False today — functionally the same
+    stub it replaces, only the plumbing for a real check is in place.
     """
     if not project:
         return False
@@ -823,15 +831,18 @@ def run_startup_calibration(largest_expected_file_mb: float = DISK_TEST_MB * 4,
     the raw measurements, logged at INFO per guide 2.4's "single most
     useful line for diagnosing a 'why is this device slow' report."
 
-    NOT called automatically anywhere in this release — see module
-    docstring. `largest_expected_file_mb` has no guide-specified default;
-    DISK_TEST_MB * 4 (200MB) is a placeholder or caller-supplied value —
-    Section 4 testing should pass the real workload's actual largest
-    expected file size once that's known.
+    Called automatically on every process start — see module docstring.
 
-    `project`: optional, forwarded to _fleet_cooldown_active() (Section 3).
-    Omit it (the default) to get the exact same behavior as before Section
-    3 existed — see _fleet_cooldown_active()'s docstring for why this stays
+    PENDING: `largest_expected_file_mb` has no guide-specified default;
+    DISK_TEST_MB * 4 (200MB) is a placeholder, and the one real call site
+    (state.py:313) never overrides it, so this is always the 200MB guess
+    in practice, never a real measured workload figure. A future caller
+    should pass the real workload's actual largest expected file size
+    once that's known.
+
+    PENDING: `project` is optional, forwarded to _fleet_cooldown_active()
+    (Section 3), but the one real call site (state.py:313) never supplies
+    it — see _fleet_cooldown_active()'s docstring for why this stays
     opt-in rather than this function guessing a project on the caller's
     behalf.
     """

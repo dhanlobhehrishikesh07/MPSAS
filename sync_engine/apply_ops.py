@@ -633,7 +633,9 @@ def _download_file_chunks(project: str, file_uuid: str, staging_path: Path,
                 mark_transfer_server_done(project, file_uuid, get_device_name())
                 _adjust_velocity(True)
                 # [MultiGate Section 4A.3] feed the rolling throughput-floor
-                # tracker — inert cost until a monitor thread reads it.
+                # tracker — live in this release: throttle_monitor.py's
+                # _run_tick() reads this every tick (start_monitor() runs
+                # by default from threads.py:81).
                 try:
                     byte_count = local_path.stat().st_size
                 except OSError:

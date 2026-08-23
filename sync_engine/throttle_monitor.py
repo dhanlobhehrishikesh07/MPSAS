@@ -30,20 +30,19 @@ start_monitor() at all.
                        events the same way reconciliation is independent
                        of them.
 
-── Inert-by-default discipline (guide, end of 4A) ──────────────────────────
-Nothing in this release calls start_monitor() automatically — same "land
-the code, don't flip it on for real traffic until it's tested" pattern
-v25.1-v25.3 used for gate.py/calibration.py/fleet_client.py. Section 4B
-is expected to call start_monitor() explicitly from a test harness against
-real hardware; wiring it into the app's normal startup path (threads.py)
-is a 4C rollout step (guide 4C.1, step 3 "Wire Gates 0-3 via
-throttle_monitor.py"), not this module's job.
+── Live as of this release ──────────────────────────────────────────────────
+The 4C rollout step this module's docstring used to describe as future work
+has happened: threads.py:81 calls core.start_monitor(core.FLEET_POOL_KEY)
+unconditionally on every server start, so this monitor thread, calibration,
+the three local AIMD gates, and the Section 3 fleet-lease/heartbeat calls
+are all live in this release, not opt-in test-harness-only.
 
-report_chunk_result() and record_file_completed() are separately inert:
-both are no-ops whenever their target gate/counter hasn't been populated
-yet (i.e. whenever start_monitor() hasn't run), so wiring the *call sites*
-into sync_ops.py/apply_ops.py in this same release adds no observable
-behavior change by itself — only starting the monitor thread does.
+report_chunk_result() and record_file_completed() are correspondingly live
+too: sync_ops.py and apply_ops.py call them on the outbound/inbound chunk
+paths, and since start_monitor() now runs by default, their target gates/
+counters are populated from process start — they are not no-ops in
+practice, only in the hypothetical case where start_monitor() was never
+called.
 
 ── JUDGMENT CALLS flagged for review ───────────────────────────────────────
 1. guide 4A.2 says "Replace the static DYNAMIC_MAX_LANES import in
@@ -544,8 +543,10 @@ def start_monitor(project: str, tick_interval: float = MONITOR_TICK_INTERVAL):
     second call while already running is a no-op (same convention as
     state.initialize_local_gates()).
 
-    NOT called anywhere by default in this release (see module docstring's
-    "inert by default" section) — this is 4B's / 4C's entry point.
+    Called by default in this release: threads.py:81 calls
+    core.start_monitor(core.FLEET_POOL_KEY) unconditionally on every
+    server start (see module docstring's "Live as of this release"
+    section).
     """
     global _monitor_thread
     with _monitor_lock:

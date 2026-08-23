@@ -27,19 +27,26 @@ Implements, exactly as scoped by the guide:
     already established by RETRY_WAIT_SECONDS (config.py) per the guide's
     own instruction not to invent a second timeout convention.
 
-This section is purely additive — per the guide's own framing ("does not
-touch the existing ProjectSync/* Firebase paths") and this project's
-zero-behavior-change convention (CHANGES_v25.1.md, CHANGES_v25.2.md):
-nothing in this module is called automatically by anything else in this
-release. `calibration._fleet_cooldown_active()` gains the ability to call
-`is_global_cooldown_active()` (see calibration.py's updated docstring/
-CHANGES_v25.3.md), but only when a caller explicitly supplies a `project`
-— which nothing does by default yet, so `run_startup_calibration()`'s
-observable behavior is unchanged unless a future Section 4 caller opts in.
-Gate 4's `min(local_derived_limit, tokens_granted)` wiring (guide 3.3
-caution box, 4.7) — i.e. actually calling `try_lease()` from a real
-concurrency decision — is Section 4's job (`throttle_monitor.py`), not
-this module's.
+This section was additive when it landed, per the guide's own framing
+("does not touch the existing ProjectSync/* Firebase paths") and this
+project's zero-behavior-change convention (CHANGES_v25.1.md,
+CHANGES_v25.2.md). That is no longer the current state: Section 4's
+throttle_monitor.py now calls several of these functions automatically
+every tick — init_fleet_quota() (on start_monitor()), is_global_cooldown_
+active(), try_lease(), apply_token_refill(), write_heartbeat(), and
+reclaim_stale_leases() — and start_monitor() itself runs by default from
+threads.py:81 on every server start. Gate 4's
+`min(local_derived_limit, tokens_granted)` wiring (guide 3.3 caution box,
+4.7) is live, not pending.
+
+PENDING, still open in this release (see each function's own docstring
+for detail):
+  * 3.5 — `compute_resume_delay()` is implemented and unit-tested in
+    isolation, but never called from throttle_monitor.py's tick loop —
+    confirmed dead code by grep. A device coming off a shared cooldown
+    does not currently get resume jitter.
+  * DEFAULT_QUOTA_TOKENS_MAX / DEFAULT_QUOTA_REFILL_RATE below are still
+    conservative placeholders, not Drive's real documented quota.
 
 ── Firebase schema (guide 3.2, additive) ───────────────────────────────────
 Fleet/
@@ -129,21 +136,24 @@ from .firebase_client import (
 # (set once by whoever administers the project, "from Drive's documented
 # quota"), not as hardcoded Python constants. These are only the values
 # used the very first time a project's Fleet/ tree is initialized —
-# init_fleet_quota() never overwrites an existing value. TODO(Section 4):
-# replace with Drive's real documented per-100s/per-day quota (guide 2.3
-# Gate 3 — "looked up and hard-coded with a comment linking the source
-# doc"); these are conservative placeholders, not measurements, same
-# caveat as calibration.AVG_WORKER_MB_FOOTPRINT_ESTIMATE.
-DEFAULT_QUOTA_TOKENS_MAX  = 1000   # TODO(Section 4): real Drive/Firebase quota
-DEFAULT_QUOTA_REFILL_RATE = 5      # tokens/sec — TODO(Section 4): real measurement
+# init_fleet_quota() never overwrites an existing value.
+#
+# PENDING: still conservative guesses, not real measurements. Replace with
+# Drive's real documented per-100s/per-day quota (guide 2.3 Gate 3 —
+# "looked up and hard-coded with a comment linking the source doc"); same
+# caveat as calibration.AVG_WORKER_MB_FOOTPRINT_ESTIMATE (also pending).
+# Confirmed still in live use, unreplaced, at init_fleet_quota() and
+# apply_token_refill()'s fallback paths below.
+DEFAULT_QUOTA_TOKENS_MAX  = 1000   # PENDING: real Drive/Firebase quota
+DEFAULT_QUOTA_REFILL_RATE = 5      # tokens/sec — PENDING: real measurement
 
 # guide 3.6: "older than 2 x MONITOR_TICK_INTERVAL is treated as dead".
-# MONITOR_TICK_INTERVAL doesn't exist yet — it's owned by Section 4's
-# throttle_monitor.py (the monitor loop that doesn't exist until then).
-# DEFAULT_TICK_INTERVAL_SECONDS is a placeholder so this module's functions
-# have a sane default when called standalone/under test; Section 4 should
-# pass the real MONITOR_TICK_INTERVAL through explicitly once it exists
-# rather than relying on this fallback. TODO(Section 4).
+# throttle_monitor.py's real MONITOR_TICK_INTERVAL (=5, throttle_monitor.
+# py:288) is passed through explicitly by every real caller in this
+# release (see throttle_monitor.py:979's reclaim_stale_leases(project,
+# tick_interval=tick_interval) call). DEFAULT_TICK_INTERVAL_SECONDS below
+# only backs this module's functions when called standalone/under test,
+# not in the real tick loop.
 DEFAULT_TICK_INTERVAL_SECONDS = 5
 HEARTBEAT_STALE_MULTIPLIER    = 2   # "2 x MONITOR_TICK_INTERVAL" (guide 3.6)
 
@@ -322,9 +332,9 @@ def apply_token_refill(project: str, elapsed_seconds: float,
                         quota_tokens_max: int = None) -> int:
     """guide 3.2's `quota_refill_rate: tokens/sec added back`. Adds
     `elapsed_seconds * quota_refill_rate` tokens back into the shared pool,
-    capped at `quota_tokens_max`. Not called automatically by anything in
-    this release — Section 4's throttle_monitor.py owns the tick loop that
-    would call this once per tick with that tick's real elapsed_seconds.
+    capped at `quota_tokens_max`. Called automatically now — Section 4's
+    throttle_monitor.py owns the tick loop and calls this once per tick
+    with that tick's real elapsed_seconds (see throttle_monitor.py:969).
 
     If quota_refill_rate/quota_tokens_max aren't supplied, reads them from
     Firebase (the guide's schema stores them there, not as Python
@@ -424,9 +434,15 @@ def compute_resume_delay(base_tick_interval: float,
     device — so every server that received the same cooldown signal doesn't
     re-test the limit at the exact same instant (a smaller, faster repeat
     of the thundering-herd problem this whole layer exists to prevent).
-    Not called automatically anywhere in this release — Section 4's
-    throttle_monitor.py is the intended caller, at the tick where it
-    notices a cooldown it was honoring has just expired.
+
+    PENDING: this function is fully implemented and unit-tested in
+    isolation (tests/test_fleet_section3.py), but is dead code in
+    production — confirmed by grep, throttle_monitor.py never calls it.
+    The intended call site is the tick where _run_tick() notices a
+    cooldown it was honoring has just expired; that check/call does not
+    exist yet. Until it's added, a device coming off a shared cooldown
+    re-tests its limit immediately rather than with jitter, which is
+    exactly the thundering-herd risk this function exists to prevent.
     """
     return base_tick_interval * (1 + random.uniform(0, jitter_max_pct))
 
@@ -438,9 +454,9 @@ def compute_resume_delay(base_tick_interval: float,
 def write_heartbeat(project: str, files_per_hour: float = None,
                      success_rate: float = None) -> None:
     """Writes this device's Fleet/<project>/fleet_metrics/<device> entry
-    (guide 3.2 schema) with a server timestamp. Not called on any automatic
-    cadence in this release — Section 4's throttle_monitor.py owns the tick
-    loop that would call this once per tick (or once per N ticks).
+    (guide 3.2 schema) with a server timestamp. Called automatically in
+    this release — throttle_monitor.py's _run_tick() calls this once per
+    FLEET_UPKEEP_EVERY_N_TICKS ticks (throttle_monitor.py:974).
     """
     device = get_device_name()
     payload = {"last_heartbeat": _sv_timestamp()}
@@ -464,7 +480,10 @@ def reclaim_stale_leases(project: str,
     invent a second timeout convention for the same idea.
 
     Returns (reclaimed_devices: list[str], reclaimed_tokens: int).
-    Not called on any automatic cadence in this release.
+    Called automatically in this release — throttle_monitor.py's
+    _run_tick() calls this once per FLEET_UPKEEP_EVERY_N_TICKS ticks,
+    passing the real tick_interval through explicitly
+    (throttle_monitor.py:979).
 
     Idempotence/race-safety: reclaiming a device's lease is a two-step
     transaction — first atomically zero that device's own `leases/<device>`

@@ -229,18 +229,16 @@ def resize_large_payload_semaphore(new_limit: int) -> int:
 # MultiGate Section 2 — Per-Device Gates & Calibration
 # ═══════════════════════════════════════════════════════════════════════════
 # LOCAL_GATES holds the three calibrated local AIMD gates (admission,
-# bandwidth, disk_io) once initialize_local_gates() has been called. It is
-# deliberately empty by default: per guide 2.4, calibration is meant to run
-# "once per process start, before the monitor loop begins" — but the monitor
-# loop (throttle_monitor.py) doesn't exist until Section 4, and this file
-# must not perform real Drive network calls as a side effect of merely being
-# imported (nearly every module in the app transitively imports state.py).
-# Section 4's throttle_monitor.py is the intended caller of
-# initialize_local_gates(), at the point the real monitor loop starts.
-#
-# Until that call happens, LOCAL_GATES stays empty and _adjust_velocity()
-# below behaves exactly as it did before this section (verified via the
-# zero-behavior-change check in CHANGES_v25.2.md).
+# bandwidth, disk_io) once initialize_local_gates() has been called. It
+# starts empty at import time only because this module must not perform
+# real Drive network calls as a side effect of merely being imported
+# (nearly every module in the app transitively imports state.py) —
+# calibration has to be triggered by an explicit call, not module load.
+# That call happens by default in this release: throttle_monitor.py's
+# start_monitor() calls initialize_local_gates() at the start of every
+# monitor run, and threads.py:81 calls start_monitor() unconditionally on
+# every server start. So LOCAL_GATES is empty only in the brief window
+# between process start and that first call completing, not permanently.
 LOCAL_GATES: dict = {}
 _local_gates_lock = threading.Lock()
 
@@ -371,10 +369,12 @@ _COMPLETION_HISTORY_SECONDS  = 3600   # prune anything older than any tick windo
 
 
 def record_file_completed(chunk_count: int = 1, byte_count: int = 0) -> None:
-    """Inert hook, called once per successfully-completed file transfer
-    (guide 4A.3's rolling files/hour needs a source of truth for
-    "completed" — this is it). No-op cost when the monitor isn't running:
-    just appends to an in-memory deque, pruned lazily on read.
+    """Called once per successfully-completed file transfer (guide 4A.3's
+    rolling files/hour needs a source of truth for "completed" — this is
+    it). Live in this release: throttle_monitor.py's _run_tick() reads
+    this data every tick via get_recent_completions() (see
+    _rolling_window_stats()), since start_monitor() runs by default.
+    Appends to an in-memory deque, pruned lazily on read.
     """
     now = time.monotonic()
     with _completion_lock:
