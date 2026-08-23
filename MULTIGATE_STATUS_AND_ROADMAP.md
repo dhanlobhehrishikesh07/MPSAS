@@ -1,5 +1,26 @@
 # MultiGate — Current Status & Remaining Work
 
+> **v25.8C update:** Phase 1, Section 1F is now LIVE — see
+> `CHANGES_v25.8C.md` and `MPSAS_Phase1_Developer_Guide.docx` §Section 1F.
+> `sync_engine/apply_ops.py`'s `_apply_create_file_body()` no longer opens
+> a bare, fully-unbounded `threading.Thread(target=_download_file_chunks,
+> ...)` per incoming file (Part 3's second bullet below, "Inbound dispatch
+> ... fully unbounded," is now stale as of this release — left in place
+> rather than silently deleted, per this file's own Part 1 precedent; see
+> the corrected note right after it). Every inbound file CREATE is now
+> dispatched through a new `DOWNLOAD_POOL.submit()` call — a third
+> `ElasticWorkerPool` instance, this one living in `apply_ops.py`'s own
+> module rather than `state.py` (see `CHANGES_v25.8C.md`'s "Design
+> decision" section for why — a genuine import-cycle risk with
+> `throttle_monitor.py`, not just a style choice), initially sized off
+> `throttle_monitor.get_gate4_limit()` as a rough proxy. **Inbound now has
+> a real concurrency ceiling for the first time** — the single
+> highest-priority gap this whole roadmap document opens with is closed
+> on both directions as of this release. Not yet resized on an ongoing
+> basis by `throttle_monitor.py`'s tick (that's Section 1G, next); the
+> pool's size is currently fixed at whatever `get_gate4_limit()` returned
+> at server-start time.
+
 > **v25.8B update:** Phase 1, Section 1E is now LIVE — see
 > `CHANGES_v25.8B.md` and `MPSAS_Phase1_Developer_Guide.docx` §Section 1E.
 > `sync_engine/sync_ops.py`'s `_upload_file_chunks()` no longer opens
@@ -153,7 +174,17 @@ session's edits**:
   this file's own Part 1 policy.]**
 - `sync_engine/apply_ops.py:256` — inbound has **zero** concurrency gate —
   no semaphore, nothing, fully unbounded, contaminating this device's own
-  gate readings while outbound is throttled.
+  gate readings while outbound is throttled. **[STALE as of v25.8C — the
+  bare `threading.Thread(target=_download_file_chunks, ...)` at this line
+  is gone. `_apply_create_file_body()` now dispatches every inbound file
+  through a new `DOWNLOAD_POOL.submit()` call — a third `ElasticWorkerPool`
+  instance, living in `apply_ops.py`'s own module (a deliberate, documented
+  departure from `TRANSFER_SEMAPHORE`/`LARGE_PAYLOAD_SEMAPHORE`'s `state.py`
+  home — see `CHANGES_v25.8C.md`'s "Design decision" section for the
+  import-cycle reasoning), initially sized off `get_gate4_limit()`. Not
+  yet resized on an ongoing basis — that's Section 1G. See the update note
+  at the top of this file and `CHANGES_v25.8C.md`. Kept here unedited,
+  same as this file's own Part 1 policy.]**
 - `sync_engine/worker_pool.py` / `sync_engine/thread_registry.py` — the
   proposed fix — **do not exist**, confirmed by `find`. **[STALE as of
   v25.8A — both now exist, see the update note at the top of this file
@@ -199,13 +230,25 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
      50%-failure abort threshold, chunk_payload assembly) is unchanged.
      `sync_ops.py:85`'s outer per-file `threading.Thread` is unchanged —
      out of this section's scope, see Part 3's corrected note above.
-3. ⬜ **NEXT — Section 1F**: Build the **inbound** `download_pool` on the
-   same substrate (Guide Section 1F) — the more urgent half, since it's
-   still the only completely ungated path today (`apply_ops.py:256`
-   unchanged). Size its initial value from `get_gate4_limit()` as a rough
-   proxy; flag for a dedicated Gate later (Phase 2).
-   - ⬜ Section 1G: wire the new download_pool into `throttle_monitor.py`'s
-     tick-end resize block.
+   - ✅ **DONE (v25.8C)** — **Section 1F**: inbound `download_pool`
+     cutover — `apply_ops.py`'s `_apply_create_file_body()` no longer
+     opens a bare, unbounded `threading.Thread(target=
+     _download_file_chunks, ...)` per file; every inbound CREATE now
+     dispatches via a new `DOWNLOAD_POOL.submit()` call, a third
+     `ElasticWorkerPool` instance living in `apply_ops.py`'s own module
+     (not `state.py` — see `CHANGES_v25.8C.md`'s design-decision note),
+     initially sized off `get_gate4_limit()`. The ready-event-before-
+     dispatch ordering guarantee (Surgery 1) is preserved. Inbound now
+     has a real concurrency ceiling for the first time — see Part 3's
+     corrected note above.
+3. ⬜ **NEXT — Section 1G**: wire the new `download_pool` into
+   `throttle_monitor.py`'s tick-end resize block, alongside the existing
+   `resize_transfer_semaphore(get_gate4_limit())` and
+   `resize_large_payload_semaphore(large_target)` calls — turning 1F's
+   one-time `get_gate4_limit()` proxy into an ongoing per-tick resize.
+   Per `CHANGES_v25.8C.md`, import `DOWNLOAD_POOL` *from* `apply_ops.py`
+   into `throttle_monitor.py`, not the reverse, to avoid reintroducing
+   the import-cycle risk 1F's design specifically avoided.
 4. ⬜ Re-run the existing 8-test protocol (unchanged pass conditions) plus
    new resize-under-load and download-baseline tests. (Guide Section 1H.)
 

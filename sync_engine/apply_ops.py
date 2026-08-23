@@ -33,6 +33,7 @@ from .config import (
     CHUNK_SIZE, RETRY_WAIT_SECONDS,
     MAX_CHUNK_RETRY_ATTEMPTS, CHUNK_RETRY_BASE_DELAY_SECONDS,
     CHUNK_RETRY_MAX_DELAY_SECONDS, STAGING_FILE_SUFFIX,
+    DYNAMIC_MAX_LANES,
 )
 from .utils import _now_ts, _sha256, _get_system_headroom
 from .state import (
@@ -50,6 +51,7 @@ from .inventory import (
     _uuid_to_local_path_from_inv, _collect_recursive_uuids,
 )
 from .transfer import mark_transfer_server_done
+from .worker_pool import ElasticWorkerPool
 
 # ── Socket batching (download side only — mirrors the original code, which
 # only ever throttled this on the receiver's download loop, never on upload).
@@ -59,6 +61,86 @@ from .transfer import mark_transfer_server_done
 socket_counter = 0
 socket_lock    = threading.Lock()
 BATCH_LIMIT    = 200
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MultiGate Phase 1, Section 1F — inbound download_pool
+# ═══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Phase1_Developer_Guide.docx, Section 1F. Roadmap:
+# MultiGate_Status_and_Roadmap.docx, Phase 1, Step 3 ("the more urgent
+# half, since it's the only completely ungated path today").
+#
+# Before this section, _apply_create_file_body() spawned one bare,
+# completely unbounded threading.Thread(target=_download_file_chunks,
+# ...) per incoming file (apply_ops.py:256 in the pre-1F source) — the
+# exact "zero concurrency gate of any kind" gap MultiGate_Status_and_
+# Roadmap.docx §1.2 names as the single highest-priority remaining item.
+# A burst of N simultaneous inbound CREATE journal entries meant N raw
+# OS threads, unconditionally, no matter how many were already running.
+#
+# DOWNLOAD_POOL below closes that gap the same way Sections 1C-1E already
+# closed it on the outbound side: a single, persistent, live-resizable
+# sync_engine.worker_pool.ElasticWorkerPool. Unlike TRANSFER_SEMAPHORE /
+# LARGE_PAYLOAD_SEMAPHORE, this pool never had a pre-Phase-1
+# semaphore-shaped call site to stay backward compatible with — this
+# module never used a semaphore at all — so it goes straight to
+# submit(), no acquire()/release()/`with:` shim needed (see
+# worker_pool.py's own module docstring, "Two independent gating
+# surfaces", for that explicit call-out).
+#
+# JUDGMENT CALL — lives in apply_ops.py's own module, not state.py.
+# The guide explicitly leaves this open ("decide and document which,
+# matching the L1-ownership convention noted in state.py's own
+# docstring"). TRANSFER_SEMAPHORE / LARGE_PAYLOAD_SEMAPHORE live in
+# state.py because state.py is L1 and BOTH sync_ops.py (submits) AND
+# throttle_monitor.py (resizes) need to reach them, with neither
+# importing the other. DOWNLOAD_POOL's two callers will be apply_ops.py
+# (submits, this section) and throttle_monitor.py (resizes, Section 1G,
+# not yet built) — same shape, but state.py cannot be the home this
+# time: throttle_monitor.py already imports FROM state.py (LOCAL_GATES,
+# resize_transfer_semaphore, ...), so state.py importing throttle_
+# monitor.get_gate4_limit() at DOWNLOAD_POOL's own construction time
+# would be a genuine import cycle, not just an awkward one. apply_ops.py
+# has no such problem: throttle_monitor.py does not import apply_ops.py
+# (confirmed by grep), and sync_engine/__init__.py's own import order
+# already loads throttle_monitor.py before apply_ops.py, so `from
+# .throttle_monitor import get_gate4_limit` below resolves against an
+# already-fully-loaded module on every real startup path. When Section
+# 1G adds throttle_monitor.py's resize call for this pool, it should
+# import DOWNLOAD_POOL (or a resize_download_pool() wrapper) FROM
+# apply_ops.py — not the other way around — to keep this a one-way
+# edge (apply_ops -> throttle_monitor), the same shape sync_ops.py
+# already has with state.py's resize functions.
+
+def _initial_download_pool_limit() -> int:
+    """Roadmap Phase 1, Step 3: "size initial value off get_gate4_limit()
+    as a rough proxy" — a placeholder, not a dedicated inbound gate
+    (Phase 2 decides that once real download-side baseline data exists).
+    Defensive try/except: get_gate4_limit() itself already returns
+    config.DYNAMIC_MAX_LANES until the monitor's first tick (see that
+    function's own docstring in throttle_monitor.py), so falling back to
+    that same constant here degrades a startup-ordering surprise into
+    "identical starting number, fetched a different way" instead of a
+    crash. Per the import-order reasoning in the block comment above,
+    this should never actually hit the except branch — kept anyway
+    because it costs nothing and this is exactly the kind of assumption
+    that's cheap to guard and expensive to debug blind.
+    """
+    try:
+        from .throttle_monitor import get_gate4_limit
+        return get_gate4_limit()
+    except ImportError as e:
+        log.warning(f"[Apply:DownloadPool] could not import get_gate4_limit() "
+                    f"at startup ({e}) — falling back to DYNAMIC_MAX_LANES "
+                    f"({DYNAMIC_MAX_LANES}) for download_pool's initial size.")
+        return DYNAMIC_MAX_LANES
+
+
+DOWNLOAD_POOL = ElasticWorkerPool("download_pool", _initial_download_pool_limit())
+log.info(f"[Apply] DOWNLOAD_POOL (ElasticWorkerPool) initialised with "
+         f"{DOWNLOAD_POOL.current_limit} worker(s) — get_gate4_limit() proxy, "
+         f"Section 1F. Not yet resized by throttle_monitor.py's tick "
+         f"(that wiring is Section 1G).")
+
 
 def _apply_create_folder(project: str, folder_uuid: str, meta: dict):
     log.debug(f"[Apply:CREATE_FOLDER] project={project} uuid={folder_uuid} "
@@ -250,16 +332,26 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
     # this same Event object later once the Transfer entry actually merges.
     get_or_create_ready_event(file_uuid)
 
-    log.info(f"[Apply:CREATE] Starting background download thread for {local_path.name} "
+    # [Section 1F] Submitted through DOWNLOAD_POOL instead of a bare
+    # threading.Thread(...).start() — see this module's Section 1F block
+    # above. get_or_create_ready_event(file_uuid) two lines up already
+    # ran before this point, so the "ready-event exists before the
+    # download work is scheduled" ordering guarantee (Surgery 1) holds
+    # exactly as it did with the raw thread: submit() enqueues the work
+    # but never blocks or reorders relative to the caller, so there is
+    # still no window where the event could be asked for before it
+    # exists. A pool queueing delay (all workers busy) only delays when
+    # _download_file_chunks itself starts running — it cannot reopen the
+    # race, since the event was already created before this call.
+    log.info(f"[Apply:CREATE] Submitting download for {local_path.name} "
              f"({file_meta['total_chunks']} chunk(s), uuid={file_uuid}, "
-             f"staging={staging_path.name})")
-    threading.Thread(
-        target=_download_file_chunks,
-        args=(project, file_uuid, staging_path, local_path,
-              file_meta["total_chunks"], file_meta["checksum"], gsid, meta),
-        daemon=True,
-        name=f"Download-{file_uuid[:8]}",
-    ).start()
+             f"staging={staging_path.name}) to download_pool "
+             f"(current_limit={DOWNLOAD_POOL.current_limit})")
+    DOWNLOAD_POOL.submit(
+        _download_file_chunks,
+        project, file_uuid, staging_path, local_path,
+        file_meta["total_chunks"], file_meta["checksum"], gsid, meta,
+    )
     return True
 
 
