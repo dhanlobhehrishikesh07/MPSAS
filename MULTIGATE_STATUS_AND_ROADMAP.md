@@ -1,5 +1,19 @@
 # MultiGate — Current Status & Remaining Work
 
+> **v25.8A update:** Phase 1, Sections 1A–1D are now LIVE — see
+> `CHANGES_v25.8A.md` and `MPSAS_Phase1_Developer_Guide.docx`.
+> `sync_engine/thread_registry.py` and `sync_engine/worker_pool.py` now
+> exist and are unit-tested (Part 3's bullet below calling them "does not
+> exist" is now stale as of this release — left in place rather than
+> silently deleted, per this file's own Part 1 precedent of correcting
+> stale claims explicitly rather than rewriting history; see the
+> corrected note right after that bullet). `TRANSFER_SEMAPHORE` and
+> `LARGE_PAYLOAD_SEMAPHORE` (`state.py`) are now backed by
+> `ElasticWorkerPool` internally, with their external contract fully
+> preserved. **`sync_ops.py` and `apply_ops.py` are still untouched** —
+> the actual dispatch-site cutover is Sections 1E/1F, not yet done. Next
+> action: Section 1E (outbound cutover, `sync_ops.py`).
+
 **Last verified:** direct code inspection, word-by-word against actual call
 sites — not against what any comment or prior changelog claimed. Every
 statement below was confirmed with `grep`/`view` before being written down.
@@ -116,7 +130,10 @@ session's edits**:
   no semaphore, nothing, fully unbounded, contaminating this device's own
   gate readings while outbound is throttled.
 - `sync_engine/worker_pool.py` / `sync_engine/thread_registry.py` — the
-  proposed fix — **do not exist**, confirmed by `find`.
+  proposed fix — **do not exist**, confirmed by `find`. **[STALE as of
+  v25.8A — both now exist, see the update note at the top of this file
+  and `CHANGES_v25.8A.md`. Kept here unedited, same as this file's own
+  Part 1 policy: corrected via an explicit note, not a silent rewrite.]**
 - `GateSpec` / `GATE_TABLE` (`sync_engine/gate.py`) — declared, still
   never consumed anywhere, confirmed by grep.
 - Section 5D (real throughput-floor-breach enforcement action) — no code
@@ -137,18 +154,31 @@ Ordered by priority / dependency. This supersedes the earlier draft plan —
 same structure, updated with P1–P4 above folded in at the right points.
 
 ### Phase 1 — Close the concurrency-dispatch gap (highest priority, biggest correctness risk)
-1. Build `sync_engine/thread_registry.py` — the substrate `worker_pool.py`
-   depends on.
-2. Build `sync_engine/worker_pool.py` (`ElasticWorkerPool`) — replace
-   `TRANSFER_SEMAPHORE` / `LARGE_PAYLOAD_SEMAPHORE`'s raw thread-per-file
-   spawns with persistent, resizable worker pools on the **outbound** side
-   first (`sync_ops.py:85`, `throttle_monitor.py:954/964`).
-3. Build the **inbound** `download_pool` on the same substrate — the more
-   urgent half, since it's the only completely ungated path today. Size
-   its initial value from `get_gate4_limit()` as a rough proxy; flag for a
+Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
+
+1. ✅ **DONE (v25.8A)** — Build `sync_engine/thread_registry.py` — the
+   substrate `worker_pool.py` depends on. (Guide Section 1A.)
+2. ✅ **DONE (v25.8A)** — Build `sync_engine/worker_pool.py`
+   (`ElasticWorkerPool`), and wire it behind both `TRANSFER_SEMAPHORE` and
+   `LARGE_PAYLOAD_SEMAPHORE` in `state.py` (Guide Sections 1B, 1C, 1D).
+   `resize_transfer_semaphore()` / `resize_large_payload_semaphore()`
+   keep their exact external contract — no other module needed to change.
+   **`sync_ops.py:85` itself is still untouched** — it still opens a raw
+   `ThreadPoolExecutor(max_workers=5)` per file; only what's *underneath*
+   `with transfer_pool:` changed. That cutover is next:
+   - ⬜ **NEXT — Section 1E**: outbound dispatch cutover — replace
+     `sync_ops.py`'s inline `ThreadPoolExecutor` with real
+     `TRANSFER_SEMAPHORE.submit()` / `LARGE_PAYLOAD_SEMAPHORE.submit()`
+     calls.
+3. ⬜ Build the **inbound** `download_pool` on the same substrate (Guide
+   Section 1F) — the more urgent half, since it's still the only
+   completely ungated path today (`apply_ops.py:256` unchanged). Size its
+   initial value from `get_gate4_limit()` as a rough proxy; flag for a
    dedicated Gate later (Phase 2).
-4. Re-run the existing 8-test protocol (unchanged pass conditions) plus new
-   resize-under-load and download-baseline tests.
+   - ⬜ Section 1G: wire the new download_pool into `throttle_monitor.py`'s
+     tick-end resize block.
+4. ⬜ Re-run the existing 8-test protocol (unchanged pass conditions) plus
+   new resize-under-load and download-baseline tests. (Guide Section 1H.)
 
 ### Phase 2 — Dedicated inbound Gate (follow-up, not yet scoped)
 5. Once real data exists from Phase 1's download-side baseline, decide
@@ -189,5 +219,6 @@ same structure, updated with P1–P4 above folded in at the right points.
 
 ---
 
-*Want Phase 1 started next? `thread_registry.py` is the dependency root
-for everything else in that phase.*
+*Phase 1 is underway — Sections 1A–1D landed in v25.8A
+(`CHANGES_v25.8A.md`). Next up: Section 1E, the outbound dispatch cutover
+in `sync_ops.py`.*

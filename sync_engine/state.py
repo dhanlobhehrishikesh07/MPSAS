@@ -64,75 +64,124 @@ import debug_logger as log
 from .config import DYNAMIC_MAX_LANES
 from .utils import _get_system_headroom
 from .gate import Gate
+from .worker_pool import ElasticWorkerPool
 
-TRANSFER_SEMAPHORE = threading.Semaphore(DYNAMIC_MAX_LANES)
-log.info(f"[State] TRANSFER_SEMAPHORE initialised with {DYNAMIC_MAX_LANES} permits")
+# ═══════════════════════════════════════════════════════════════════════════
+# MultiGate Phase 1, Section 1C — TRANSFER_SEMAPHORE on ElasticWorkerPool
+# ═══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Phase1_Developer_Guide.docx, Section 1C.
+#
+# TRANSFER_SEMAPHORE's INTERNALS are now an sync_engine.worker_pool.
+# ElasticWorkerPool (Section 1B) instead of a bare threading.Semaphore —
+# the "replace TRANSFER_SEMAPHORE's raw thread-per-file spawns with a
+# persistent, resizable worker pool" step from MultiGate_Status_and_
+# Roadmap.docx, Phase 1, Step 2. resize_transfer_semaphore()'s external
+# name, signature, and return-value contract are all UNCHANGED from the
+# pre-1C version above (still returns the new lane count, still never
+# resizes below 1) — see that function's own docstring below.
+#
+# JUDGMENT CALL — TRANSFER_SEMAPHORE is kept as a compatibility shim, not
+# removed outright. The guide explicitly asks 1C to decide this: sync_ops.
+# py is NOT touched until Section 1E, and until then it still does
+# `with transfer_pool:` around its own, separately-managed
+# ThreadPoolExecutor(max_workers=5) — see sync_ops.py:246. Removing
+# TRANSFER_SEMAPHORE's semaphore-compatible surface here would break that
+# unmodified call site immediately. ElasticWorkerPool exposes
+# acquire()/release()/`with:` for exactly this reason (see worker_pool.py's
+# module docstring, "Two independent gating surfaces") — TRANSFER_SEMAPHORE
+# now IS an ElasticWorkerPool instance, and `with TRANSFER_SEMAPHORE:`
+# keeps working unchanged because ElasticWorkerPool.__enter__/__exit__
+# delegate to that same surface. The pool's submit()-based dispatch (its
+# persistent workers) exists and is fully resizable from this session
+# onward, but nothing calls submit() on it yet — that first real caller is
+# Section 1E, which is also the session that should delete this shim
+# comment once `with TRANSFER_SEMAPHORE:` has no remaining call sites.
+TRANSFER_SEMAPHORE = ElasticWorkerPool("TRANSFER_SEMAPHORE", DYNAMIC_MAX_LANES)
+log.info(f"[State] TRANSFER_SEMAPHORE (ElasticWorkerPool) initialised with "
+         f"{DYNAMIC_MAX_LANES} permits/workers")
 
 MIN_DELAY          = 0.05
 MAX_DELAY          = 2.0
 current_wait_delay = 0.5
 
 velocity_lock  = threading.Lock()
+# _current_lanes is kept as a plain module-level int, updated by
+# resize_transfer_semaphore() below, in lockstep with TRANSFER_SEMAPHORE.
+# current_limit — this is NOT redundant bookkeeping: existing callers
+# (including tests/test_pool_split_section5c_i.py, whose Section 1C
+# Acceptance Check requires it keep passing UNMODIFIED) read
+# state._current_lanes directly, so this name and its behavior are frozen
+# regardless of what backs TRANSFER_SEMAPHORE internally.
 _current_lanes = DYNAMIC_MAX_LANES
 _lane_lock     = threading.Lock()
 
 
 def resize_transfer_semaphore(new_limit: int) -> int:
-    """[MultiGate Section 4A] Resizes TRANSFER_SEMAPHORE's effective permit
-    count to new_limit. This is the "wire Gate 4's derived value into the
-    real thread pool" half of guide 4A.2 — see throttle_monitor.py's
-    module docstring (JUDGMENT CALL 1) for why this function lives here
-    (state.py, the module that has always owned TRANSFER_SEMAPHORE/
-    _current_lanes/_lane_lock) rather than in transfer.py as the guide's
-    prose literally says.
+    """[MultiGate Section 4A; internals replaced in Section 1C] Resizes
+    TRANSFER_SEMAPHORE's effective permit/worker count to new_limit. This
+    is the "wire Gate 4's derived value into the real thread pool" half of
+    guide 4A.2 — see throttle_monitor.py's module docstring (JUDGMENT
+    CALL 1) for why this function lives here (state.py, the module that
+    has always owned TRANSFER_SEMAPHORE/_current_lanes/_lane_lock) rather
+    than in transfer.py as the 4A guide's prose literally says.
 
-    threading.Semaphore has no native resize/set operation, only
-    acquire()/release(), so growing and shrinking are handled differently:
+    [Section 1C] As of this release, TRANSFER_SEMAPHORE is an
+    ElasticWorkerPool (worker_pool.py, Section 1B), not a bare
+    threading.Semaphore — this function's external name, signature,
+    return value, and grow/shrink behavior are all UNCHANGED from the
+    pre-1C version; only what's on the other side of the call changed:
 
-      * Growing (new_limit > current): release() the difference immediately
-        — safe, non-blocking, and makes the new permits available to the
-        very next acquire() (sync_ops.py's `with TRANSFER_SEMAPHORE:`).
-      * Shrinking (new_limit < current): acquire() the difference to
-        permanently "absorb" that many permits out of circulation. This
-        can legitimately block until enough in-flight transfers release
-        their permits, so it's done on a short-lived daemon thread instead
-        of the monitor thread's own tick — a shrink must never stall
-        throttle_monitor's next tick (fleet lease/cooldown checks) while
-        waiting for a slow transfer to finish.
+      * Growing (new_limit > current): TRANSFER_SEMAPHORE.resize() spawns
+        the new persistent worker(s) AND releases the matching permit(s)
+        immediately — safe, non-blocking, available to the very next
+        `with TRANSFER_SEMAPHORE:` (sync_ops.py, until Section 1E) or,
+        from this session onward, the very next TRANSFER_SEMAPHORE.
+        submit() once something starts calling it.
+      * Shrinking (new_limit < current): TRANSFER_SEMAPHORE.resize()
+        absorbs the difference on its own short-lived daemon thread — a
+        shrink must never stall throttle_monitor's next tick (fleet
+        lease/cooldown checks) while waiting for a slow transfer to
+        finish. Same non-blocking-caller contract as before 1C.
 
-    Never resizes to 0 or fewer permits — a fully-starved semaphore would
+    Never resizes to 0 or fewer permits — a fully-starved pool would
     permanently stall every future upload/download, which is a worse
-    failure than the throughput floor this same section adds (4A.3) is
-    meant to catch. Callers wanting "as slow as possible" should pass 1,
-    not 0.
+    failure than the throughput floor 4A.3 is meant to catch. Callers
+    wanting "as slow as possible" should pass 1, not 0.
     """
     global _current_lanes
     new_limit = max(1, int(new_limit))
     with _lane_lock:
-        delta = new_limit - _current_lanes
-        if delta > 0:
-            for _ in range(delta):
-                TRANSFER_SEMAPHORE.release()
+        if new_limit > _current_lanes:
             log.debug(f"[State] resize_transfer_semaphore: {_current_lanes} -> "
-                      f"{new_limit} (+{delta}, released immediately)")
-        elif delta < 0:
-            shrink_by = -delta
-            def _shrink(n):
-                for _ in range(n):
-                    TRANSFER_SEMAPHORE.acquire()
-                log.debug(f"[State] resize_transfer_semaphore: absorbed {n} "
-                          f"permit(s) in background (shrink to {new_limit} complete)")
-            threading.Thread(target=_shrink, args=(shrink_by,),
-                              name="LaneShrink", daemon=True).start()
+                      f"{new_limit} (+{new_limit - _current_lanes}, spawned/"
+                      f"released immediately)")
+        elif new_limit < _current_lanes:
             log.debug(f"[State] resize_transfer_semaphore: {_current_lanes} -> "
-                      f"{new_limit} (-{shrink_by}, absorbing in background — "
-                      f"may lag until in-flight transfers release)")
+                      f"{new_limit} (-{_current_lanes - new_limit}, absorbing "
+                      f"in background — may lag until in-flight transfers "
+                      f"release)")
         else:
             log.debug(f"[State] resize_transfer_semaphore: no change ({new_limit})")
-        _current_lanes = new_limit
+        _current_lanes = TRANSFER_SEMAPHORE.resize(new_limit)
     return _current_lanes
 
 
+# ═══════════════════════════════════════════════════════════════════════════
+# MultiGate Phase 1, Section 1D — LARGE_PAYLOAD_SEMAPHORE on ElasticWorkerPool
+# ═══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Phase1_Developer_Guide.docx, Section 1D. Same treatment
+# as Section 1C immediately above, applied to LARGE_PAYLOAD_SEMAPHORE /
+# resize_large_payload_semaphore() — done as its own session/its own diff
+# rather than folded into 1C, because it is a second, independently-locked
+# pool (own _large_lane_lock, own ElasticWorkerPool instance, own
+# background shrink) and mixing both swaps into one review risks
+# conflating the two pools' bugs, per the guide's own scoping for this
+# section. See Section 1C's block above for the full "why a compatibility
+# shim, why now, who removes it" reasoning — identical here, substituting
+# "LARGE_PAYLOAD_SEMAPHORE" for "TRANSFER_SEMAPHORE" and "Section 1F" for
+# "Section 1E" (apply_ops.py never used a semaphore in the first place, so
+# LARGE_PAYLOAD_SEMAPHORE's shim only has to outlive sync_ops.py's
+# unmodified `with transfer_pool:` call site, same as 1C, until 1E).
 # ═══════════════════════════════════════════════════════════════════════════
 # Section 5C‑i (v25.5C‑i) — Large-Payload Dedicated Pool
 # ═══════════════════════════════════════════════════════════════════════════
@@ -169,27 +218,39 @@ def resize_transfer_semaphore(new_limit: int) -> int:
 # resize_transfer_semaphore rule, extended here to the new pool for the
 # same reason: a fully-starved semaphore is a worse failure than a slow
 # first transfer).
-LARGE_PAYLOAD_SEMAPHORE = threading.Semaphore(1)
-log.info("[State] LARGE_PAYLOAD_SEMAPHORE initialised with 1 permit "
-         "(inert floor — Section 5C‑i's throttle_monitor tick resizes this "
-         "to a real, BASELINE_MBPS_LARGE-derived value)")
+LARGE_PAYLOAD_SEMAPHORE = ElasticWorkerPool("LARGE_PAYLOAD_SEMAPHORE", 1)
+log.info("[State] LARGE_PAYLOAD_SEMAPHORE (ElasticWorkerPool) initialised "
+         "with 1 permit/worker (inert floor — Section 5C‑i's throttle_"
+         "monitor tick resizes this to a real, BASELINE_MBPS_LARGE-derived "
+         "value)")
 
+# Kept in lockstep with LARGE_PAYLOAD_SEMAPHORE.current_limit by
+# resize_large_payload_semaphore() below — same reason _current_lanes is
+# kept as a plain int in Section 1C above: existing direct readers
+# (tests/test_pool_split_section5c_i.py's
+# state._current_large_lanes assertions) must keep working unmodified.
 _current_large_lanes = 1
 _large_lane_lock      = threading.Lock()
 
 
 def resize_large_payload_semaphore(new_limit: int) -> int:
-    """[Section 5C‑i] LARGE_PAYLOAD_SEMAPHORE's own resize function — same
-    grow-releases-immediately / shrink-absorbs-in-background shape as
-    resize_transfer_semaphore() above (see that function's docstring for
-    the full reasoning on why a threading.Semaphore needs this pattern at
-    all). Deliberately a SEPARATE function with its own lock
-    (_large_lane_lock) and own background-shrink thread, not a shared/
+    """[Section 5C‑i; internals replaced in Section 1D] LARGE_PAYLOAD_
+    SEMAPHORE's own resize function — same grow-immediate /
+    shrink-absorbs-in-background shape as resize_transfer_semaphore()
+    above (see that function's docstring, and its own Section 1C block,
+    for the full reasoning). Deliberately a SEPARATE function with its
+    own lock (_large_lane_lock), calling a SEPARATE ElasticWorkerPool
+    instance (LARGE_PAYLOAD_SEMAPHORE, independent of TRANSFER_
+    SEMAPHORE's own pool/lock/background-shrink-thread) — not a shared/
     parameterized helper with resize_transfer_semaphore() — a shrink of
-    one pool blocking on in-flight large transfers must never contend for
-    the same lock a same-tick resize of the OTHER pool needs, which a
-    single shared lock would introduce as an unnecessary coupling between
-    two pools 5C‑i's whole point is to make independent.
+    one pool blocking on in-flight large transfers must never contend
+    for the same lock a same-tick resize of the OTHER pool needs, which
+    a single shared lock would introduce as an unnecessary coupling
+    between two pools 5C‑i's whole point is to make independent. This
+    reasoning is unchanged by Section 1D — it now also means the two
+    pools' ElasticWorkerPool instances (and their internal persistent
+    worker sets) are as fully independent of each other as their old
+    bare threading.Semaphore objects were.
 
     Never resizes to 0 or fewer permits, same rule and same reason as
     resize_transfer_semaphore().
@@ -197,31 +258,21 @@ def resize_large_payload_semaphore(new_limit: int) -> int:
     global _current_large_lanes
     new_limit = max(1, int(new_limit))
     with _large_lane_lock:
-        delta = new_limit - _current_large_lanes
-        if delta > 0:
-            for _ in range(delta):
-                LARGE_PAYLOAD_SEMAPHORE.release()
+        if new_limit > _current_large_lanes:
             log.debug(f"[State] resize_large_payload_semaphore: "
                       f"{_current_large_lanes} -> {new_limit} "
-                      f"(+{delta}, released immediately)")
-        elif delta < 0:
-            shrink_by = -delta
-            def _shrink(n):
-                for _ in range(n):
-                    LARGE_PAYLOAD_SEMAPHORE.acquire()
-                log.debug(f"[State] resize_large_payload_semaphore: absorbed "
-                          f"{n} permit(s) in background (shrink to "
-                          f"{new_limit} complete)")
-            threading.Thread(target=_shrink, args=(shrink_by,),
-                              name="LargePayloadLaneShrink", daemon=True).start()
+                      f"(+{new_limit - _current_large_lanes}, spawned/"
+                      f"released immediately)")
+        elif new_limit < _current_large_lanes:
             log.debug(f"[State] resize_large_payload_semaphore: "
-                      f"{_current_large_lanes} -> {new_limit} (-{shrink_by}, "
-                      f"absorbing in background — may lag until in-flight "
-                      f"large transfers release)")
+                      f"{_current_large_lanes} -> {new_limit} "
+                      f"(-{_current_large_lanes - new_limit}, absorbing in "
+                      f"background — may lag until in-flight large "
+                      f"transfers release)")
         else:
             log.debug(f"[State] resize_large_payload_semaphore: no change "
                       f"({new_limit})")
-        _current_large_lanes = new_limit
+        _current_large_lanes = LARGE_PAYLOAD_SEMAPHORE.resize(new_limit)
     return _current_large_lanes
 
 
