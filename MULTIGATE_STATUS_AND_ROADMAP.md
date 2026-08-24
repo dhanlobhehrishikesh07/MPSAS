@@ -1,5 +1,29 @@
 # MultiGate — Current Status & Remaining Work
 
+> **v25.8E update — Phase 1 is COMPLETE.** Section 1H (re-run + extend
+> the 8-test protocol) is now LIVE — see `CHANGES_v25.8E.md` and
+> `MPSAS_Phase1_Developer_Guide.docx` §Section 1H. No `sync_engine/`
+> source file changed in this release; 1H is verification only. The
+> pre-existing 8-test protocol (`tests/test_throttle_monitor_section4b.py`,
+> tests 1–8) was re-run end-to-end against the full Section 1A–1G code
+> with unchanged pass conditions — 8/8 passed. Two new test categories
+> the roadmap named explicitly were added: **resize-under-load**
+> (`tests/test_phase1_resize_under_load.py` — real uploads/downloads
+> driven through real dispatch code while a real tick resizes all three
+> pools mid-flight; 3/3 passed) and **download-baseline**
+> (`tests/test_phase1_download_baseline.py` — the first-ever measured
+> inbound throughput/concurrency numbers for `DOWNLOAD_POOL`, since none
+> existed before Phase 1; 3/3 passed, ~4.5× throughput scaling observed
+> from pool limit 1 → 12 in-process). The full pre-existing regression
+> suite was re-run in full alongside these — zero regressions; see
+> `CHANGES_v25.8E.md` for the complete per-file breakdown. **Both
+> outbound (`sync_ops.py`) and inbound (`apply_ops.py`) dispatch now
+> have real, live-resizable concurrency ceilings, verified under load —
+> the single highest-priority gap this document originally opened with
+> is closed.** Next up: Phase 2, Step 5 (dedicated inbound Gate
+> decision) and Phase 3 (real hardware verification) — see the roadmap
+> below.
+
 > **v25.8D update:** Phase 1, Section 1G is now LIVE — see
 > `CHANGES_v25.8D.md` and `MPSAS_Phase1_Developer_Guide.docx` §Section 1G.
 > `sync_engine/throttle_monitor.py`'s `_run_tick()` now resizes **three**
@@ -211,8 +235,14 @@ session's edits**:
   `apply_ops.resize_download_pool(get_gate4_limit())` every tick,
   alongside the existing `resize_transfer_semaphore()` /
   `resize_large_payload_semaphore()` calls. See the update note at the
-  top of this file and `CHANGES_v25.8D.md`.]** Kept here unedited, same
-  as this file's own Part 1 policy.]**
+  top of this file and `CHANGES_v25.8D.md`.]** **[VERIFIED as of
+  v25.8E — Section 1H drove real uploads/downloads through both
+  dispatch paths simultaneously while a real tick resized all three
+  pools mid-flight (`tests/test_phase1_resize_under_load.py`) and
+  established the first-ever inbound throughput/concurrency baseline
+  (`tests/test_phase1_download_baseline.py`). Both directions confirmed
+  under load, not just at rest. See `CHANGES_v25.8E.md`.]** Kept here
+  unedited, same as this file's own Part 1 policy.]**
 - `sync_engine/worker_pool.py` / `sync_engine/thread_registry.py` — the
   proposed fix — **do not exist**, confirmed by `find`. **[STALE as of
   v25.8A — both now exist, see the update note at the top of this file
@@ -280,9 +310,16 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
    is done lazily (function-local, inside `_run_tick()`) rather than at
    `throttle_monitor.py`'s module top level, so the one-way edge holds
    regardless of `sync_engine/__init__.py`'s import order.
-4. ⬜ **NEXT** — Re-run the existing 8-test protocol (unchanged pass
-   conditions) plus new resize-under-load and download-baseline tests.
-   (Guide Section 1H.)
+4. ✅ **DONE (v25.8E)** — **Section 1H**: re-ran the existing 8-test
+   protocol (`tests/test_throttle_monitor_section4b.py`, unchanged pass
+   conditions) — 8/8 passed — and added the two new test categories:
+   resize-under-load (`tests/test_phase1_resize_under_load.py`, 3/3 —
+   real dispatch code driven under a real tick-loop resize on all three
+   pools simultaneously) and download-baseline
+   (`tests/test_phase1_download_baseline.py`, 3/3 — first-ever inbound
+   throughput/concurrency numbers for `DOWNLOAD_POOL`). Full
+   pre-existing regression suite re-run in full alongside these: zero
+   regressions. **Phase 1 is complete.**
 
 ### Phase 2 — Dedicated inbound Gate (follow-up, not yet scoped)
 5. Once real data exists from Phase 1's download-side baseline, decide
@@ -323,9 +360,10 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
 
 ---
 
-*Phase 1 is underway — Sections 1A–1D landed in v25.8A
+*Phase 1 is complete — Sections 1A–1D landed in v25.8A
 (`CHANGES_v25.8A.md`), Section 1E landed in v25.8B (`CHANGES_v25.8B.md`),
 Section 1F landed in v25.8C (`CHANGES_v25.8C.md`), Section 1G landed in
-v25.8D (`CHANGES_v25.8D.md`). Next up: Section 1H — re-run + extend the
-8-test protocol (resize-under-load, download-baseline), the last
-session in Phase 1.*
+v25.8D (`CHANGES_v25.8D.md`), and Section 1H — re-run + extend the
+8-test protocol (resize-under-load, download-baseline) — landed in
+v25.8E (`CHANGES_v25.8E.md`). Next up: Phase 2, Step 5 (dedicated
+inbound Gate decision) and Phase 3 (real hardware verification gaps).*

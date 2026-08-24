@@ -3,13 +3,14 @@
 > **MultiGate Adaptive Throttling Engine:** `sync_engine/` now ships
 > MultiGate, the five-gate (admission / bandwidth / disk_io / api_quota /
 > concurrency) throttling system that replaced the old static
-> `DYNAMIC_MAX_LANES` constant. Current status is v25.8D — Phase 1
-> ("close the concurrency-dispatch gap") is through Section 1G of 1H;
-> see `MULTIGATE_STATUS_AND_ROADMAP.md` for what's live vs. still open,
-> and `CHANGES_v25.8D.md` (and the `CHANGES_v25.*.md` files before it)
-> for the release-by-release history. `MODULARIZATION.md` documents the
-> module layering (`sync_engine/`'s L0–L4 layers) the throttling engine
-> and the rest of the sync path both follow.
+> `DYNAMIC_MAX_LANES` constant. Current status is v25.8E — **Phase 1
+> ("close the concurrency-dispatch gap") is complete**, Sections 1A–1H
+> all landed; see `MULTIGATE_STATUS_AND_ROADMAP.md` for what's live vs.
+> still open (Phases 2–6 remain), and `CHANGES_v25.8E.md` (and the
+> `CHANGES_v25.*.md` files before it) for the release-by-release
+> history. `MODULARIZATION.md` documents the module layering
+> (`sync_engine/`'s L0–L4 layers) the throttling engine and the rest of
+> the sync path both follow.
 
 ## What was fixed
 
