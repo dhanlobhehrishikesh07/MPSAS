@@ -110,6 +110,11 @@ BATCH_LIMIT    = 200
 # apply_ops.py — not the other way around — to keep this a one-way
 # edge (apply_ops -> throttle_monitor), the same shape sync_ops.py
 # already has with state.py's resize functions.
+#
+# [Section 1G — DONE] Landed: resize_download_pool() below, imported
+# lazily from throttle_monitor.py's _run_tick() every tick, exactly the
+# one-way shape described above. See throttle_monitor.py's own Section
+# 1G block comment for the resize call site.
 
 def _initial_download_pool_limit() -> int:
     """Roadmap Phase 1, Step 3: "size initial value off get_gate4_limit()
@@ -138,8 +143,32 @@ def _initial_download_pool_limit() -> int:
 DOWNLOAD_POOL = ElasticWorkerPool("download_pool", _initial_download_pool_limit())
 log.info(f"[Apply] DOWNLOAD_POOL (ElasticWorkerPool) initialised with "
          f"{DOWNLOAD_POOL.current_limit} worker(s) — get_gate4_limit() proxy, "
-         f"Section 1F. Not yet resized by throttle_monitor.py's tick "
-         f"(that wiring is Section 1G).")
+         f"Section 1F. Resized every tick by throttle_monitor.py as of "
+         f"Section 1G (see resize_download_pool() below).")
+
+
+def resize_download_pool(new_limit: int) -> int:
+    """[Section 1G] Thin wrapper around DOWNLOAD_POOL.resize(), named and
+    shaped to match state.resize_transfer_semaphore() /
+    state.resize_large_payload_semaphore() — the same "returns the new
+    lane count, never resizes below 1" contract, satisfied here simply
+    by forwarding to ElasticWorkerPool.resize() itself (worker_pool.py
+    already enforces the max(1, ...) floor internally).
+
+    Exists as a named function — rather than throttle_monitor.py calling
+    DOWNLOAD_POOL.resize() directly — purely so Section 1G's import can
+    read `from .apply_ops import resize_download_pool`, the same shape
+    as its existing `from .state import resize_transfer_semaphore,
+    resize_large_payload_semaphore` import, per this module's own
+    Section 1F design-decision note above: the edge between these two
+    modules must stay one-way (apply_ops -> throttle_monitor), never the
+    reverse, to avoid reintroducing the import-cycle risk 1F's
+    apply_ops.py-not-state.py placement was specifically chosen to avoid.
+    See throttle_monitor.py's Section 1G block for why that import is
+    also done lazily (inside _run_tick(), not at module top) rather than
+    relying on this one-way shape alone.
+    """
+    return DOWNLOAD_POOL.resize(new_limit)
 
 
 def _apply_create_folder(project: str, folder_uuid: str, meta: dict):

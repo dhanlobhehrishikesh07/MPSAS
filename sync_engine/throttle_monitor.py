@@ -44,6 +44,27 @@ counters are populated from process start — they are not no-ops in
 practice, only in the hypothetical case where start_monitor() was never
 called.
 
+── Section 1G (this release) ────────────────────────────────────────────────
+_run_tick() now resizes THREE pools every tick, not two: the existing
+resize_transfer_semaphore(get_gate4_limit()) and
+resize_large_payload_semaphore(large_target) calls (state.py) are joined
+by a third, apply_ops.resize_download_pool(get_gate4_limit()) — turning
+Section 1F's one-time, server-start-only get_gate4_limit() proxy into an
+ongoing, live resize. The import is deliberately LAZY (inside _run_tick(),
+not this module's top-level import block) rather than added alongside the
+state.py imports above — apply_ops.py already does
+`from .throttle_monitor import get_gate4_limit` (lazily, inside its own
+_initial_download_pool_limit(), for the same reason) to size DOWNLOAD_POOL
+at construction time; a top-level `from .apply_ops import
+resize_download_pool` here would make that a genuine load-time cycle
+(throttle_monitor -> apply_ops -> throttle_monitor) the moment
+sync_engine/__init__.py's import order changed, not just an awkward one.
+Deferring the import to call time (well after both modules have finished
+loading, since a tick only ever fires once start_monitor()'s background
+thread is running) keeps the one-way edge apply_ops -> throttle_monitor
+that Section 1F's own design-decision note (CHANGES_v25.8C.md) called
+for, without relying on import order alone to make it safe.
+
 ── JUDGMENT CALLS flagged for review ───────────────────────────────────────
 1. guide 4A.2 says "Replace the static DYNAMIC_MAX_LANES import in
    transfer.py with a live read of throttle_monitor.get_gate4_limit(),
@@ -787,6 +808,9 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
       2b. [5C‑i] proportional cap of both pools against Gate 0's ceiling
       3. resize the real thread pool from Gate 4's derived value (4A.2)
       3b. [5C‑i] resize LARGE_PAYLOAD_SEMAPHORE from its own derived value
+      3c. [Section 1G] resize DOWNLOAD_POOL (apply_ops.py) from the same
+          get_gate4_limit() proxy Section 1F used for its one-time
+          initial size — now an ongoing, per-tick resize
     """
     # disk_io's lane count for this tick, captured below so 5C‑i's
     # large-payload pool sizing can reuse it instead of recomputing —
@@ -964,6 +988,29 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
         large_share_ceiling=large_share_ceiling)
     resize_large_payload_semaphore(large_target)
 
+    # ── 3c. Section 1G: resize DOWNLOAD_POOL (apply_ops.py) every tick,
+    #      using the SAME get_gate4_limit() proxy Section 1F already used
+    #      for the pool's one-time initial size — this call is what turns
+    #      that one-time proxy into an ongoing, live resize, per the
+    #      roadmap's Phase 1 Step 3 note ("size initial value off
+    #      get_gate4_limit() as a rough proxy") now paired with Step 4's
+    #      tick-driven upkeep. Deliberately NOT a dedicated inbound gate
+    #      (calibration, its own AIMD instance) — that decision is Phase
+    #      2, Step 5, once real download-side baseline data exists from
+    #      running with this proxy in place.
+    #
+    #      Import is LAZY (function-local, not this module's top-level
+    #      import block) — see this module's own docstring, "Section 1G
+    #      (this release)", for why: apply_ops.py -> throttle_monitor.py
+    #      must stay the only load-time edge between these two modules,
+    #      and a top-level import here in the reverse direction would
+    #      reintroduce the exact import-cycle risk Section 1F's
+    #      apply_ops.py-not-state.py placement was chosen to avoid. This
+    #      import resolves cheaply (module already fully loaded, pulled
+    #      from sys.modules) — it is not a per-tick disk/network cost. ──
+    from .apply_ops import resize_download_pool
+    resize_download_pool(get_gate4_limit())
+
     # ── Periodic fleet upkeep (heartbeat, refill, stale-lease reclaim) ──
     if tick_num % FLEET_UPKEEP_EVERY_N_TICKS == 0:
         try:
@@ -986,4 +1033,5 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
               f"[5C‑i] admission_ceiling={admission_ceiling:.2f} "
               f"small_share_ceiling={small_share_ceiling} "
               f"large_share_ceiling={large_share_ceiling} "
-              f"large_target={large_target}")
+              f"large_target={large_target} | "
+              f"[Section 1G] download_pool_target={get_gate4_limit()}")

@@ -1,5 +1,28 @@
 # MultiGate — Current Status & Remaining Work
 
+> **v25.8D update:** Phase 1, Section 1G is now LIVE — see
+> `CHANGES_v25.8D.md` and `MPSAS_Phase1_Developer_Guide.docx` §Section 1G.
+> `sync_engine/throttle_monitor.py`'s `_run_tick()` now resizes **three**
+> pools every tick, not two: the existing
+> `resize_transfer_semaphore(get_gate4_limit())` and
+> `resize_large_payload_semaphore(large_target)` calls are joined by
+> `apply_ops.resize_download_pool(get_gate4_limit())` — turning Section
+> 1F's one-time, server-start-only sizing of `DOWNLOAD_POOL` into an
+> ongoing, live resize on the same `get_gate4_limit()` proxy. The
+> `resize_download_pool()` import is deliberately lazy (function-local,
+> inside `_run_tick()`, not this module's top-level import block) so the
+> one-way edge `apply_ops.py` → `throttle_monitor.py` (Section 1F's own
+> design-decision note) stays load-order-independent rather than merely
+> conventional — see `CHANGES_v25.8D.md`'s "Design decision" section.
+> **`DOWNLOAD_POOL` now tracks the live gate state exactly like
+> `TRANSFER_SEMAPHORE`/`LARGE_PAYLOAD_SEMAPHORE` already did** — Phase
+> 1's Step 3 ("size initial value off `get_gate4_limit()` as a rough
+> proxy") is now paired with Step 4's ongoing per-tick upkeep. This is
+> still the `get_gate4_limit()` proxy, not a dedicated inbound gate —
+> that decision is Phase 2, Step 5, once real download-side baseline
+> data exists. Next action: Section 1H (re-run + extend the 8-test
+> protocol).
+
 > **v25.8C update:** Phase 1, Section 1F is now LIVE — see
 > `CHANGES_v25.8C.md` and `MPSAS_Phase1_Developer_Guide.docx` §Section 1F.
 > `sync_engine/apply_ops.py`'s `_apply_create_file_body()` no longer opens
@@ -182,9 +205,14 @@ session's edits**:
   departure from `TRANSFER_SEMAPHORE`/`LARGE_PAYLOAD_SEMAPHORE`'s `state.py`
   home — see `CHANGES_v25.8C.md`'s "Design decision" section for the
   import-cycle reasoning), initially sized off `get_gate4_limit()`. Not
-  yet resized on an ongoing basis — that's Section 1G. See the update note
-  at the top of this file and `CHANGES_v25.8C.md`. Kept here unedited,
-  same as this file's own Part 1 policy.]**
+  yet resized on an ongoing basis — that was Section 1G.
+  **[FURTHER UPDATED as of v25.8D — now resized on an ongoing basis
+  too: `throttle_monitor.py`'s `_run_tick()` calls
+  `apply_ops.resize_download_pool(get_gate4_limit())` every tick,
+  alongside the existing `resize_transfer_semaphore()` /
+  `resize_large_payload_semaphore()` calls. See the update note at the
+  top of this file and `CHANGES_v25.8D.md`.]** Kept here unedited, same
+  as this file's own Part 1 policy.]**
 - `sync_engine/worker_pool.py` / `sync_engine/thread_registry.py` — the
   proposed fix — **do not exist**, confirmed by `find`. **[STALE as of
   v25.8A — both now exist, see the update note at the top of this file
@@ -241,16 +269,20 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
      dispatch ordering guarantee (Surgery 1) is preserved. Inbound now
      has a real concurrency ceiling for the first time — see Part 3's
      corrected note above.
-3. ⬜ **NEXT — Section 1G**: wire the new `download_pool` into
-   `throttle_monitor.py`'s tick-end resize block, alongside the existing
-   `resize_transfer_semaphore(get_gate4_limit())` and
+3. ✅ **DONE (v25.8D)** — **Section 1G**: wired `resize_download_pool()`
+   into `throttle_monitor.py`'s tick-end resize block, alongside the
+   existing `resize_transfer_semaphore(get_gate4_limit())` and
    `resize_large_payload_semaphore(large_target)` calls — turning 1F's
    one-time `get_gate4_limit()` proxy into an ongoing per-tick resize.
-   Per `CHANGES_v25.8C.md`, import `DOWNLOAD_POOL` *from* `apply_ops.py`
-   into `throttle_monitor.py`, not the reverse, to avoid reintroducing
-   the import-cycle risk 1F's design specifically avoided.
-4. ⬜ Re-run the existing 8-test protocol (unchanged pass conditions) plus
-   new resize-under-load and download-baseline tests. (Guide Section 1H.)
+   Per `CHANGES_v25.8C.md`'s note, `resize_download_pool` is imported
+   *from* `apply_ops.py` into `throttle_monitor.py`, not the reverse —
+   and, per `CHANGES_v25.8D.md`'s own design-decision note, that import
+   is done lazily (function-local, inside `_run_tick()`) rather than at
+   `throttle_monitor.py`'s module top level, so the one-way edge holds
+   regardless of `sync_engine/__init__.py`'s import order.
+4. ⬜ **NEXT** — Re-run the existing 8-test protocol (unchanged pass
+   conditions) plus new resize-under-load and download-baseline tests.
+   (Guide Section 1H.)
 
 ### Phase 2 — Dedicated inbound Gate (follow-up, not yet scoped)
 5. Once real data exists from Phase 1's download-side baseline, decide
@@ -292,6 +324,8 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
 ---
 
 *Phase 1 is underway — Sections 1A–1D landed in v25.8A
-(`CHANGES_v25.8A.md`), Section 1E landed in v25.8B (`CHANGES_v25.8B.md`).
-Next up: Section 1F, the inbound `download_pool` cutover in
-`apply_ops.py`.*
+(`CHANGES_v25.8A.md`), Section 1E landed in v25.8B (`CHANGES_v25.8B.md`),
+Section 1F landed in v25.8C (`CHANGES_v25.8C.md`), Section 1G landed in
+v25.8D (`CHANGES_v25.8D.md`). Next up: Section 1H — re-run + extend the
+8-test protocol (resize-under-load, download-baseline), the last
+session in Phase 1.*
