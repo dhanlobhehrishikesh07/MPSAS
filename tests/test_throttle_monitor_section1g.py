@@ -23,10 +23,19 @@ test below:
      "shrink absorbs in the background" contract promises
      (test_download_pool_resize_does_not_block_tick).
 
-A fourth test locks in the guide's explicit import-direction
+A fourth test (test_download_chunk_pool_resized_every_tick) covers the
+Section 1I addition — DOWNLOAD_CHUNK_POOL (apply_ops.py) is a FOURTH
+pool resized every tick, same shape as DOWNLOAD_POOL, added when 1I
+closed the gap 1F left open (DOWNLOAD_POOL alone only bounded per-FILE
+concurrency; DOWNLOAD_CHUNK_POOL bounds per-CHUNK concurrency, which 1F
+never gated at all — see apply_ops.py's own Section 1I block comment).
+
+A fifth test locks in the guide's explicit import-direction
 requirement — apply_ops.py -> throttle_monitor.py stays the only
 load-time edge between the two modules, checked structurally rather
-than just by convention (test_no_top_level_apply_ops_import_in_throttle_monitor).
+than just by convention (test_no_top_level_apply_ops_import_in_throttle_monitor);
+this one now also confirms Section 1I's resize_download_chunk_pool
+import is the same lazy shape.
 
 Same conventions as the rest of this suite: real
 sync_engine.throttle_monitor._run_tick() driven directly (the same
@@ -285,7 +294,47 @@ def test_download_pool_resize_does_not_block_tick():
 
 
 # ══════════════════════════════════════════════════════════════════════════
-# 4. Import direction stays one-way: apply_ops.py -> throttle_monitor.py
+# 4. [Section 1I] DOWNLOAD_CHUNK_POOL is ALSO resized on every tick
+# ══════════════════════════════════════════════════════════════════════════
+
+def test_download_chunk_pool_resized_every_tick():
+    """Section 1I companion to test_download_pool_resized_every_tick()
+    above: throttle_monitor._run_tick() must resize FOUR pools now, not
+    three — DOWNLOAD_CHUNK_POOL (apply_ops.py, Section 1I) joins
+    TRANSFER_SEMAPHORE, LARGE_PAYLOAD_SEMAPHORE, and DOWNLOAD_POOL. Same
+    spy-substitution shape as test 1 above, applied to the new pool."""
+    gates = _fresh_gates()
+    patch, restore = _patch_fleet()
+    patch()
+    real_pool = apply_ops.DOWNLOAD_CHUNK_POOL
+    spy = _SpyPool(initial_limit=5)
+    apply_ops.DOWNLOAD_CHUNK_POOL = spy
+    try:
+        for name, gate in gates.items():
+            _fill_clean_window(gate)
+        tm._run_tick("TestProject1I", tick_num=1, tick_interval=5.0)
+
+        assert len(spy.resize_calls) == 1, (
+            f"expected exactly 1 DOWNLOAD_CHUNK_POOL.resize() call per "
+            f"tick, got {len(spy.resize_calls)}: {spy.resize_calls}")
+        assert spy.resize_calls[0] == tm.get_gate4_limit(), (
+            f"DOWNLOAD_CHUNK_POOL.resize() should be called with "
+            f"get_gate4_limit()'s value ({tm.get_gate4_limit()}), "
+            f"got {spy.resize_calls[0]}")
+
+        for name, gate in gates.items():
+            _fill_clean_window(gate)
+        tm._run_tick("TestProject1I", tick_num=2, tick_interval=5.0)
+        assert len(spy.resize_calls) == 2, (
+            "DOWNLOAD_CHUNK_POOL.resize() must be called again on tick 2 "
+            "— ongoing, not one-shot")
+    finally:
+        apply_ops.DOWNLOAD_CHUNK_POOL = real_pool
+        restore()
+
+
+# ══════════════════════════════════════════════════════════════════════════
+# 5. Import direction stays one-way: apply_ops.py -> throttle_monitor.py
 # ══════════════════════════════════════════════════════════════════════════
 
 def test_no_top_level_apply_ops_import_in_throttle_monitor():
@@ -337,12 +386,19 @@ def test_no_top_level_apply_ops_import_in_throttle_monitor():
         "expected a lazy `from .apply_ops import resize_download_pool` "
         "import somewhere in throttle_monitor.py (inside _run_tick()) — "
         "not found at all")
+    # [Section 1I] Same requirement, same reasoning, for the new pool's
+    # resize wrapper.
+    assert "from .apply_ops import resize_download_chunk_pool" in source, (
+        "expected a lazy `from .apply_ops import resize_download_chunk_pool` "
+        "import somewhere in throttle_monitor.py (inside _run_tick()) — "
+        "not found at all (Section 1I)")
 
 
 TESTS = [
     test_download_pool_resized_every_tick,
     test_shrinking_tick_resizes_all_three_pools,
     test_download_pool_resize_does_not_block_tick,
+    test_download_chunk_pool_resized_every_tick,
     test_no_top_level_apply_ops_import_in_throttle_monitor,
 ]
 

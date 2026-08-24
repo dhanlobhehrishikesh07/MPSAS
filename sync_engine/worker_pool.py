@@ -68,9 +68,14 @@ own rollout:
      shim since it never used a semaphore at all — Section 1F wires it
      straight to submit()). This is the "compatibility shim" the guide
      explicitly asks 1C to decide on and document — see state.py's
-     Section 1C/1D block for that decision. This surface is expected
-     to become dead code and be deleted once Section 1E lands (tracked
-     there, not here).
+     Section 1C/1D block for that decision. [STALE CLAIM, CORRECTED
+     post-1F] This surface was expected to become dead code once
+     Section 1E landed — 1E has since landed, sync_ops.py no longer has
+     a `with transfer_pool:` call site anywhere, so this surface IS now
+     dead code, exactly as predicted. It has not yet been deleted (see
+     state.py's own Section 1C block for the up-to-date note on this)
+     — tracked as cleanup, not urgent, since leaving unused code in
+     place is a smell, not a bug.
 
   A resize() call moves BOTH surfaces together — the persistent worker
   count AND the semaphore-style gate's permit count — so whichever

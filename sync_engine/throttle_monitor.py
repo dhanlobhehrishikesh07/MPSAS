@@ -65,6 +65,20 @@ thread is running) keeps the one-way edge apply_ops -> throttle_monitor
 that Section 1F's own design-decision note (CHANGES_v25.8C.md) called
 for, without relying on import order alone to make it safe.
 
+── Section 1I (post-1F correction) ──────────────────────────────────────────
+_run_tick() now resizes FOUR pools every tick, not three: Section 1G's
+apply_ops.resize_download_pool(get_gate4_limit()) call is joined by a
+fourth, apply_ops.resize_download_chunk_pool(get_gate4_limit()) — same
+lazy-import shape, same reasoning, immediately below it in the tick.
+This closes a gap Section 1F left open: DOWNLOAD_POOL only ever bounded
+how many FILES download at once, never how many CHUNKS download at
+once — each DOWNLOAD_POOL worker's own per-batch chunk fan-out was still
+a hardcoded ThreadPoolExecutor(max_workers=5) inside apply_ops.py's
+_download_file_chunks(), untouched by any gate through v25.8E. See
+apply_ops.py's own Section 1I block comment for the full account of
+what was wrong and why a second, independent pool (not a shared one
+with DOWNLOAD_POOL) is the fix.
+
 ── JUDGMENT CALLS flagged for review ───────────────────────────────────────
 1. guide 4A.2 says "Replace the static DYNAMIC_MAX_LANES import in
    transfer.py with a live read of throttle_monitor.get_gate4_limit(),
@@ -1011,6 +1025,21 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
     from .apply_ops import resize_download_pool
     resize_download_pool(get_gate4_limit())
 
+    # ── 3d. Section 1I: resize DOWNLOAD_CHUNK_POOL (apply_ops.py) every
+    #      tick, same get_gate4_limit() proxy and same lazy-import
+    #      reasoning as 3c immediately above — see apply_ops.py's own
+    #      Section 1I block comment for why this is a SECOND, independent
+    #      pool rather than reusing DOWNLOAD_POOL for chunk work too
+    #      (short version: a DOWNLOAD_POOL worker is itself the caller
+    #      waiting on this pool's chunk work to finish — sharing one pool
+    #      for both risks a self-deadlock at DOWNLOAD_POOL's own limit).
+    #      This closes the gap left open through v25.8E: DOWNLOAD_POOL
+    #      alone bounded how many FILES download at once, but each file's
+    #      own chunk batch still fanned out through a hardcoded
+    #      ThreadPoolExecutor(max_workers=5), untouched by any gate. ──
+    from .apply_ops import resize_download_chunk_pool
+    resize_download_chunk_pool(get_gate4_limit())
+
     # ── Periodic fleet upkeep (heartbeat, refill, stale-lease reclaim) ──
     if tick_num % FLEET_UPKEEP_EVERY_N_TICKS == 0:
         try:
@@ -1034,4 +1063,5 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
               f"small_share_ceiling={small_share_ceiling} "
               f"large_share_ceiling={large_share_ceiling} "
               f"large_target={large_target} | "
-              f"[Section 1G] download_pool_target={get_gate4_limit()}")
+              f"[Section 1G] download_pool_target={get_gate4_limit()} | "
+              f"[Section 1I] download_chunk_pool_target={get_gate4_limit()}")

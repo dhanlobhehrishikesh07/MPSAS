@@ -303,12 +303,16 @@ DYNAMIC_MAX_LANES  = max(4, min(16, CPU_CORES * 2))
 
 # ── Section 1 — Dynamic Multi-Gate Throttling: vocabulary & hard rules ─────
 # Per MPSAS_Dynamic_MultiGate_Developer_Guide.docx, Section 1. This block
-# introduces ONLY the shared vocabulary/constants that Sections 2-4 will
-# build on. It changes NO runtime behavior: DYNAMIC_MAX_LANES above remains
-# the live value read by state.py's TRANSFER_SEMAPHORE until Section 4
-# wires throttle_monitor.get_gate4_limit() in as its replacement. Nothing
-# in this file (or the new sync_engine/gate.py module) is imported by any
-# other module yet.
+# introduces ONLY the shared vocabulary/constants that Sections 2-4 build
+# on. [STALE COMMENT, CORRECTED] Originally said DYNAMIC_MAX_LANES above
+# "remains the live value ... until Section 4 wires
+# throttle_monitor.get_gate4_limit() in as its replacement" — Section 4
+# has since landed (see sync_engine/__init__.py's own comment: "DYNAMIC_
+# MAX_LANES above is now only the startup value ... the live concurrency
+# source is Gate 4's derived value"). DYNAMIC_MAX_LANES below is now only
+# state.py's initial TRANSFER_SEMAPHORE size at import time, before the
+# monitor's first tick overwrites it via resize_transfer_semaphore(
+# get_gate4_limit()) — not the ongoing live value.
 #
 # GATE_NAMES is the canonical, ordered vocabulary for the five-gate chain
 # (guide 1.4/1.5). Order matters: it is the evaluation order, cheapest/
@@ -379,8 +383,10 @@ log.info(f"[Config] CPU_CORES(physical)={CPU_CORES}  LOGICAL_CORES={LOGICAL_CORE
          f"DYNAMIC_MAX_LANES={DYNAMIC_MAX_LANES}")
 log.info(f"[Config] RETRY_WAIT_SECONDS={RETRY_WAIT_SECONDS}  "
          f"TRANSFER_QUEUE_WORKERS={TRANSFER_QUEUE_WORKERS}  (Issue 1 fix)")
-log.info(f"[Config] GATE_NAMES={GATE_NAMES}  (MultiGate Section 1 — vocabulary only, "
-         f"DYNAMIC_MAX_LANES still authoritative until Section 4)")
+log.info(f"[Config] GATE_NAMES={GATE_NAMES}  (MultiGate Section 1 — vocabulary; "
+         f"live concurrency source is Gate 4's derived value via "
+         f"get_gate4_limit(), not DYNAMIC_MAX_LANES — Section 4 landed, "
+         f"see sync_engine/__init__.py)")
 log.info(f"[Config] LARGE_PAYLOAD_CALIBRATION_MB={LARGE_PAYLOAD_CALIBRATION_MB}  "
          f"ROLLING_LARGE_BASELINE_WINDOW_SECONDS={ROLLING_LARGE_BASELINE_WINDOW_SECONDS}  "
          f"(Section 5C‑ii)")

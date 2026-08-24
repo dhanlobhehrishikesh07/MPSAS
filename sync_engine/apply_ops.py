@@ -25,8 +25,8 @@ import time
 import shutil
 import uuid
 import hashlib
+import queue
 from pathlib import Path
-from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import debug_logger as log
 from .config import (
@@ -77,15 +77,40 @@ BATCH_LIMIT    = 200
 # A burst of N simultaneous inbound CREATE journal entries meant N raw
 # OS threads, unconditionally, no matter how many were already running.
 #
-# DOWNLOAD_POOL below closes that gap the same way Sections 1C-1E already
-# closed it on the outbound side: a single, persistent, live-resizable
-# sync_engine.worker_pool.ElasticWorkerPool. Unlike TRANSFER_SEMAPHORE /
-# LARGE_PAYLOAD_SEMAPHORE, this pool never had a pre-Phase-1
-# semaphore-shaped call site to stay backward compatible with — this
-# module never used a semaphore at all — so it goes straight to
-# submit(), no acquire()/release()/`with:` shim needed (see
+# DOWNLOAD_POOL below closes HALF of that gap: the per-FILE dispatch —
+# one persistent, live-resizable sync_engine.worker_pool.ElasticWorkerPool
+# in place of the old unbounded threading.Thread-per-file. Unlike
+# TRANSFER_SEMAPHORE / LARGE_PAYLOAD_SEMAPHORE, this pool never had a
+# pre-Phase-1 semaphore-shaped call site to stay backward compatible
+# with — this module never used a semaphore at all — so it goes straight
+# to submit(), no acquire()/release()/`with:` shim needed (see
 # worker_pool.py's own module docstring, "Two independent gating
 # surfaces", for that explicit call-out).
+#
+# [Section 1I — post-1F correction] DOWNLOAD_POOL on its own did NOT
+# fully close the roadmap's "inbound has zero concurrency gate" gap, and
+# the original text of this comment (through v25.8E) incorrectly claimed
+# it did. The gap was real at two separate levels of this code, and 1F
+# only closed one of them:
+#   1. Per-FILE dispatch (_apply_create_file_body -> _download_file_chunks)
+#      — closed by 1F, above. DOWNLOAD_POOL bounds how many files are
+#      being downloaded at once.
+#   2. Per-CHUNK dispatch, *inside* _download_file_chunks — NOT touched
+#      by 1F. That function (the single task body one DOWNLOAD_POOL
+#      worker runs) still opened its own private
+#      `ThreadPoolExecutor(max_workers=5)` for every batch of ready
+#      chunks — a second, completely independent burst of raw OS
+#      threads, gated by nothing, that a DOWNLOAD_POOL limit of even 1
+#      does not constrain. Verified directly: with DOWNLOAD_POOL resized
+#      to limit=1, a single 20-chunk file still produced 5 concurrent
+#      raw chunk-download threads. This is the exact "5 raw OS threads
+#      per unit of work, unconditionally" shape Section 1E closed on the
+#      outbound side (sync_ops.py) — 1F never applied the equivalent fix
+#      at the chunk level on the inbound side, it only fixed the
+#      file-level wrapper around it.
+#
+# DOWNLOAD_CHUNK_POOL (below, Section 1I) is the second, independent
+# ElasticWorkerPool that closes gap #2 — see its own block comment.
 #
 # JUDGMENT CALL — lives in apply_ops.py's own module, not state.py.
 # The guide explicitly leaves this open ("decide and document which,
@@ -93,9 +118,9 @@ BATCH_LIMIT    = 200
 # docstring"). TRANSFER_SEMAPHORE / LARGE_PAYLOAD_SEMAPHORE live in
 # state.py because state.py is L1 and BOTH sync_ops.py (submits) AND
 # throttle_monitor.py (resizes) need to reach them, with neither
-# importing the other. DOWNLOAD_POOL's two callers will be apply_ops.py
-# (submits, this section) and throttle_monitor.py (resizes, Section 1G,
-# not yet built) — same shape, but state.py cannot be the home this
+# importing the other. DOWNLOAD_POOL's two callers are apply_ops.py
+# (submits, this section) and throttle_monitor.py (resizes — landed in
+# Section 1G, v25.8D) — same shape, but state.py cannot be the home this
 # time: throttle_monitor.py already imports FROM state.py (LOCAL_GATES,
 # resize_transfer_semaphore, ...), so state.py importing throttle_
 # monitor.get_gate4_limit() at DOWNLOAD_POOL's own construction time
@@ -169,6 +194,62 @@ def resize_download_pool(new_limit: int) -> int:
     relying on this one-way shape alone.
     """
     return DOWNLOAD_POOL.resize(new_limit)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MultiGate Phase 1, Section 1I — inbound download_chunk_pool
+#   (post-1F correction: closes the gap 1F left open — see the Section 1F
+#   block comment above, "[Section 1I — post-1F correction]", for the
+#   full "what was wrong and how it was found" account.)
+# ═══════════════════════════════════════════════════════════════════════════
+# DOWNLOAD_POOL (Section 1F, above) bounds how many FILES download at
+# once. It does NOT bound how many CHUNKS download at once — each
+# DOWNLOAD_POOL worker, while running _download_file_chunks() for one
+# file, used to open its own private `ThreadPoolExecutor(max_workers=5)`
+# for every batch of ready chunks, completely independent of any gate.
+#
+# DOWNLOAD_CHUNK_POOL is a SECOND, independent ElasticWorkerPool — same
+# relationship to DOWNLOAD_POOL as LARGE_PAYLOAD_SEMAPHORE has to
+# TRANSFER_SEMAPHORE in state.py (Section 1D): two separate pools, two
+# separate resize functions, no shared lock, because a shrink of one
+# must never block on the other.
+#
+# JUDGMENT CALL — why a second pool, not just resizing DOWNLOAD_POOL and
+# reusing it for chunks too: _download_file_chunks() is itself the task
+# body that a DOWNLOAD_POOL worker is currently executing — it already
+# occupies one of DOWNLOAD_POOL's own slots while it waits for its
+# chunks to finish. If chunk work were submitted back into that SAME
+# pool, a DOWNLOAD_POOL at its limit could deadlock: every worker slot
+# occupied by a file that is blocked waiting on chunk work that can
+# never be scheduled, because no worker slot is free to run it. Two
+# independent pools — one for "how many files are in flight," one for
+# "how many chunk transfers are in flight, across all of them" — avoids
+# this entirely, the same reason 1D gave two pools instead of one
+# shared one for small vs. large payloads.
+#
+# JUDGMENT CALL — initial size: 5, matching the exact hardcoded
+# `ThreadPoolExecutor(max_workers=5)` value this pool replaces, so the
+# very first tick's behavior (before throttle_monitor.py's resize hook,
+# below, gets a chance to run) is identical to pre-1I behavior — no
+# startup regression, only "the 5 is now a live, resizable floor instead
+# of a permanent hardcoded ceiling."
+DOWNLOAD_CHUNK_POOL = ElasticWorkerPool("download_chunk_pool", 5)
+log.info("[Apply] DOWNLOAD_CHUNK_POOL (ElasticWorkerPool) initialised with "
+         "5 worker(s) — matches the old ThreadPoolExecutor(max_workers=5) "
+         "starting point, Section 1I. Resized every tick by "
+         "throttle_monitor.py (see resize_download_chunk_pool() below).")
+
+
+def resize_download_chunk_pool(new_limit: int) -> int:
+    """[Section 1I] Thin wrapper around DOWNLOAD_CHUNK_POOL.resize() —
+    same named-wrapper shape as resize_download_pool() immediately
+    above, for the same reason: throttle_monitor.py's tick imports this
+    by name (`from .apply_ops import resize_download_chunk_pool`),
+    keeping the one-way edge (apply_ops -> throttle_monitor) that
+    Section 1F's design-decision note established. Never resizes below
+    1 (ElasticWorkerPool.resize() enforces this internally already).
+    """
+    return DOWNLOAD_CHUNK_POOL.resize(new_limit)
 
 
 def _apply_create_folder(project: str, folder_uuid: str, meta: dict):
@@ -714,14 +795,37 @@ def _download_file_chunks(project: str, file_uuid: str, staging_path: Path,
                         abandoned_indices.add(idx)
                     return None
 
-                with ThreadPoolExecutor(max_workers=5) as executor:
-                    futures = [executor.submit(download_worker, i, g, h)
-                               for i, g, h in ready_to_download]
-                    for future in as_completed(futures):
-                        res = future.result()
-                        if res is not None:
-                            processed_indices.add(res)
-                            downloaded_count += 1
+                # [Section 1I] Route this batch's chunk work through the
+                # persistent, gate-resizable DOWNLOAD_CHUNK_POOL instead of
+                # a fresh `ThreadPoolExecutor(max_workers=5)` per batch (5
+                # new OS threads, every batch, every file, unconditionally
+                # — the exact per-unit-of-work thread explosion Section 1E
+                # already closed on the outbound side). Concurrency is now
+                # bounded by DOWNLOAD_CHUNK_POOL.current_limit, shared
+                # across every chunk from every file currently downloading
+                # through this pool, not by a fixed max_workers=5
+                # re-created fresh per batch.
+                #
+                # ElasticWorkerPool.submit() is fire-and-forget (queue, not
+                # a Future) — same reason sync_ops.py's _upload_file_chunks
+                # (1E) uses a plain queue.Queue for completion signalling
+                # instead of as_completed(futures): this call blocks on
+                # chunk_done.get() exactly len(ready_to_download) times,
+                # matching the old as_completed(futures) loop's net effect
+                # for the caller — this batch does not proceed until every
+                # chunk in it has been attempted exactly once.
+                chunk_done: queue.Queue = queue.Queue()
+
+                def _dispatch_chunk(idx, g_id, c_hash):
+                    chunk_done.put(download_worker(idx, g_id, c_hash))
+
+                for i, g, h in ready_to_download:
+                    DOWNLOAD_CHUNK_POOL.submit(_dispatch_chunk, i, g, h)
+                for _ in range(len(ready_to_download)):
+                    res = chunk_done.get()
+                    if res is not None:
+                        processed_indices.add(res)
+                        downloaded_count += 1
 
             if downloaded_count < total_chunks:
                 headroom      = _get_system_headroom()

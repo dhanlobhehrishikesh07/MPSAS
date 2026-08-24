@@ -1,5 +1,35 @@
 # MultiGate — Current Status & Remaining Work
 
+> **v25.8F update — CORRECTION to v25.8E's completion claim. Phase 1 is
+> NOW genuinely complete; it was not, as of v25.8E.** See
+> `CHANGES_v25.8F.md` for the full account. An external code audit
+> (verifying against source, not against this document's own prior
+> claims — the same method this document has insisted on since the
+> original v25.7F comment-staleness pass) found that Section 1F only
+> closed HALF of the inbound dispatch gap: it replaced the per-FILE
+> `threading.Thread` with `DOWNLOAD_POOL.submit()` correctly, but
+> `_download_file_chunks()` — the function each `DOWNLOAD_POOL` worker
+> runs — still opened its own hardcoded
+> `ThreadPoolExecutor(max_workers=5)` per batch of chunks, completely
+> ungated. Verified directly: with `DOWNLOAD_POOL` resized to limit=1, a
+> single multi-chunk file still produced 5 concurrent raw download
+> threads. `tests/test_apply_ops_section1f.py` never caught this because
+> its only test file used exactly 1 chunk per file. **This release
+> (Section 1I, new) adds a second, independent pool —
+> `DOWNLOAD_CHUNK_POOL` — closing the chunk-level gap the same way
+> Section 1E closed it on the outbound side, with a new test
+> (`tests/test_apply_ops_section1i.py`) confirmed to fail against the
+> pre-fix code and pass against the fix.** Three additional stale
+> comments (in `apply_ops.py`, `state.py`, `worker_pool.py`) that made
+> claims true when written but false once a later section landed —
+> without being updated — were also corrected this release; see
+> `CHANGES_v25.8F.md`'s "Stale/incorrect comments corrected" section.
+> **The v25.8E banner immediately below this one is now known-incorrect
+> on the specific claim it makes about the inbound gap being fully
+> closed — left in place, unedited, as the historical record of what
+> was claimed and when, per this document's own "keep documentation and
+> code in the same commit" principle; do not treat it as current.**
+
 > **v25.8E update — Phase 1 is COMPLETE.** Section 1H (re-run + extend
 > the 8-test protocol) is now LIVE — see `CHANGES_v25.8E.md` and
 > `MPSAS_Phase1_Developer_Guide.docx` §Section 1H. No `sync_engine/`
@@ -241,7 +271,27 @@ session's edits**:
   pools mid-flight (`tests/test_phase1_resize_under_load.py`) and
   established the first-ever inbound throughput/concurrency baseline
   (`tests/test_phase1_download_baseline.py`). Both directions confirmed
-  under load, not just at rest. See `CHANGES_v25.8E.md`.]** Kept here
+  under load, not just at rest. See `CHANGES_v25.8E.md`.]** **[WRONG as
+  of v25.8E — the "Both directions confirmed" claim two sentences above
+  is incomplete. `DOWNLOAD_POOL.submit()` genuinely bounds how many
+  FILES download at once, but every `DOWNLOAD_POOL` worker still ran
+  `_download_file_chunks()`, which contained its OWN hardcoded
+  `ThreadPoolExecutor(max_workers=5)` for every batch of ready chunks —
+  a second, completely independent burst of raw OS threads that a
+  `DOWNLOAD_POOL` limit of even 1 did not constrain. Confirmed directly:
+  `DOWNLOAD_POOL` at limit=1, single multi-chunk file, 5 concurrent
+  chunk-download threads observed anyway.
+  `tests/test_apply_ops_section1f.py` never caught this because its
+  only test file uses 1 chunk per file. **[CORRECTED as of v25.8F — a
+  second, independent `ElasticWorkerPool`, `DOWNLOAD_CHUNK_POOL`, now
+  gates the chunk-level dispatch too, the same way `TRANSFER_SEMAPHORE`
+  and `LARGE_PAYLOAD_SEMAPHORE` are two separate pools rather than one
+  shared one. The hardcoded `ThreadPoolExecutor(max_workers=5)` is gone
+  from `apply_ops.py` entirely. New test
+  `tests/test_apply_ops_section1i.py` confirmed to fail against the
+  pre-fix code and pass against the fix. See `CHANGES_v25.8F.md`.
+  Inbound now genuinely has a real concurrency ceiling at both the file
+  and chunk level.]**]** Kept here
   unedited, same as this file's own Part 1 policy.]**
 - `sync_engine/worker_pool.py` / `sync_engine/thread_registry.py` — the
   proposed fix — **do not exist**, confirmed by `find`. **[STALE as of
@@ -288,17 +338,37 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
      50%-failure abort threshold, chunk_payload assembly) is unchanged.
      `sync_ops.py:85`'s outer per-file `threading.Thread` is unchanged —
      out of this section's scope, see Part 3's corrected note above.
-   - ✅ **DONE (v25.8C)** — **Section 1F**: inbound `download_pool`
-     cutover — `apply_ops.py`'s `_apply_create_file_body()` no longer
-     opens a bare, unbounded `threading.Thread(target=
+   - ⚠️ **DONE (v25.8C), but INCOMPLETE — corrected v25.8F** —
+     **Section 1F**: inbound `download_pool` cutover —
+     `apply_ops.py`'s `_apply_create_file_body()` no longer opens a
+     bare, unbounded `threading.Thread(target=
      _download_file_chunks, ...)` per file; every inbound CREATE now
      dispatches via a new `DOWNLOAD_POOL.submit()` call, a third
      `ElasticWorkerPool` instance living in `apply_ops.py`'s own module
      (not `state.py` — see `CHANGES_v25.8C.md`'s design-decision note),
      initially sized off `get_gate4_limit()`. The ready-event-before-
-     dispatch ordering guarantee (Surgery 1) is preserved. Inbound now
-     has a real concurrency ceiling for the first time — see Part 3's
-     corrected note above.
+     dispatch ordering guarantee (Surgery 1) is preserved. **This only
+     closed the per-FILE half of the inbound gap.** The per-CHUNK half
+     — a hardcoded `ThreadPoolExecutor(max_workers=5)` inside
+     `_download_file_chunks()` itself, gated by nothing — was left open
+     and incorrectly described (both here and in `CHANGES_v25.8C.md`)
+     as closed. See Section 1I, immediately below, for the correction.
+   - ✅ **DONE (v25.8F)** — **Section 1I** (new — not in the original
+     1A–1H breakdown; added to fix what 1F left open): a second,
+     independent `ElasticWorkerPool` — `DOWNLOAD_CHUNK_POOL` — now
+     gates the chunk-level dispatch inside `_download_file_chunks()`
+     the same way Section 1E gated it on the outbound side. The
+     hardcoded `ThreadPoolExecutor(max_workers=5)` is gone from
+     `apply_ops.py` entirely (confirmed: the module no longer imports
+     `ThreadPoolExecutor` or `as_completed` at all). Verified with a
+     proof-of-concept before the fix (`DOWNLOAD_POOL` at limit=1 still
+     produced 5 concurrent chunk-download threads) and a regression test
+     after (`tests/test_apply_ops_section1i.py`, 4/4 — confirmed to
+     fail against the pre-fix code, confirmed to pass against the fix).
+     See `CHANGES_v25.8F.md` for the full account, including three
+     stale comments corrected in the same pass. **Inbound now genuinely
+     has a real concurrency ceiling at both the file and chunk level —
+     the claim v25.8C/v25.8E made prematurely.**
 3. ✅ **DONE (v25.8D)** — **Section 1G**: wired `resize_download_pool()`
    into `throttle_monitor.py`'s tick-end resize block, alongside the
    existing `resize_transfer_semaphore(get_gate4_limit())` and
@@ -319,7 +389,14 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
    (`tests/test_phase1_download_baseline.py`, 3/3 — first-ever inbound
    throughput/concurrency numbers for `DOWNLOAD_POOL`). Full
    pre-existing regression suite re-run in full alongside these: zero
-   regressions. **Phase 1 is complete.**
+   regressions. Declared "Phase 1 complete" — **premature; see Section
+   1I below.**
+5. ✅ **DONE (v25.8F)** — **Section 1I**: closes the chunk-level gap
+   Section 1F left open (see item 2's corrected sub-bullets above).
+   **Phase 1 is now genuinely complete** — both the outbound and
+   inbound dispatch gaps this roadmap opened with are closed, at both
+   the file level and the chunk level, with a regression test proven to
+   catch the specific failure mode that slipped through the first time.
 
 ### Phase 2 — Dedicated inbound Gate (follow-up, not yet scoped)
 5. Once real data exists from Phase 1's download-side baseline, decide
@@ -362,8 +439,12 @@ Sub-sessions per `MPSAS_Phase1_Developer_Guide.docx` §2 (1A–1H):
 
 *Phase 1 is complete — Sections 1A–1D landed in v25.8A
 (`CHANGES_v25.8A.md`), Section 1E landed in v25.8B (`CHANGES_v25.8B.md`),
-Section 1F landed in v25.8C (`CHANGES_v25.8C.md`), Section 1G landed in
-v25.8D (`CHANGES_v25.8D.md`), and Section 1H — re-run + extend the
-8-test protocol (resize-under-load, download-baseline) — landed in
-v25.8E (`CHANGES_v25.8E.md`). Next up: Phase 2, Step 5 (dedicated
-inbound Gate decision) and Phase 3 (real hardware verification gaps).*
+Section 1F landed in v25.8C (`CHANGES_v25.8C.md`) but only closed half
+of the inbound gap, Section 1G landed in v25.8D (`CHANGES_v25.8D.md`),
+Section 1H — re-run + extend the 8-test protocol (resize-under-load,
+download-baseline) — landed in v25.8E (`CHANGES_v25.8E.md`) and
+prematurely declared Phase 1 complete, and Section 1I — the correction
+that closes the chunk-level half of the inbound gap 1F left open —
+landed in v25.8F (`CHANGES_v25.8F.md`). **Phase 1 is now genuinely
+complete as of v25.8F.** Next up: Phase 2, Step 5 (dedicated inbound
+Gate decision) and Phase 3 (real hardware verification gaps).*

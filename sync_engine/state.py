@@ -80,22 +80,21 @@ from .worker_pool import ElasticWorkerPool
 # pre-1C version above (still returns the new lane count, still never
 # resizes below 1) — see that function's own docstring below.
 #
-# JUDGMENT CALL — TRANSFER_SEMAPHORE is kept as a compatibility shim, not
-# removed outright. The guide explicitly asks 1C to decide this: sync_ops.
-# py is NOT touched until Section 1E, and until then it still does
-# `with transfer_pool:` around its own, separately-managed
-# ThreadPoolExecutor(max_workers=5) — see sync_ops.py:246. Removing
-# TRANSFER_SEMAPHORE's semaphore-compatible surface here would break that
-# unmodified call site immediately. ElasticWorkerPool exposes
-# acquire()/release()/`with:` for exactly this reason (see worker_pool.py's
-# module docstring, "Two independent gating surfaces") — TRANSFER_SEMAPHORE
-# now IS an ElasticWorkerPool instance, and `with TRANSFER_SEMAPHORE:`
-# keeps working unchanged because ElasticWorkerPool.__enter__/__exit__
-# delegate to that same surface. The pool's submit()-based dispatch (its
-# persistent workers) exists and is fully resizable from this session
-# onward, but nothing calls submit() on it yet — that first real caller is
-# Section 1E, which is also the session that should delete this shim
-# comment once `with TRANSFER_SEMAPHORE:` has no remaining call sites.
+# [STALE COMMENT, CORRECTED post-1F] This block originally (through
+# v25.8E) said the acquire()/release()/`with:` surface below was needed
+# because sync_ops.py "is NOT touched until Section 1E, and until then
+# it still does `with transfer_pool:`". Section 1E has since landed —
+# sync_ops.py no longer has a `with transfer_pool:` call site anywhere
+# (confirmed by grep as of this pass); it calls transfer_pool.submit()
+# instead. The semaphore-compatible surface (acquire/release/`with:`) is
+# therefore genuinely unused dead code as of this release, kept only
+# because nothing has actively broken by leaving it — not because
+# anything still depends on it. Left in place rather than deleted in
+# this pass (deleting it is a clean, independent, low-risk cleanup with
+# no test-behavior implications; out of scope for the Section 1I fix
+# this release actually shipped) but should be removed the next time
+# this file is touched. See worker_pool.py's own module docstring for
+# the matching correction.
 TRANSFER_SEMAPHORE = ElasticWorkerPool("TRANSFER_SEMAPHORE", DYNAMIC_MAX_LANES)
 log.info(f"[State] TRANSFER_SEMAPHORE (ElasticWorkerPool) initialised with "
          f"{DYNAMIC_MAX_LANES} permits/workers")
