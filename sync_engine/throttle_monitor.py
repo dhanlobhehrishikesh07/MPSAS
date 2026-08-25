@@ -299,7 +299,7 @@ from .config import (
 from .gate import bdp_lanes, rate_to_bytes_per_sec, RATE_UNIT_MB_PER_SEC
 from .state import (
     LOCAL_GATES, initialize_local_gates, resize_transfer_semaphore,
-    resize_large_payload_semaphore,
+    resize_large_payload_semaphore, resize_sync_dispatch_pool,
     report_chunk_result, record_file_completed, get_recent_completions,
     get_local_baseline_mbps_large,
 )
@@ -1040,6 +1040,45 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
     from .apply_ops import resize_download_chunk_pool
     resize_download_chunk_pool(get_gate4_limit())
 
+    # ── 3e. Subsection 1J‑3: resize SYNC_DISPATCH_POOL (state.py) every
+    #      tick — the fifth resize call, same get_gate4_limit() proxy as
+    #      the four above ("reuse as-is ... do not design a dedicated
+    #      outbound-file-level target in this subsection," per
+    #      MPSAS_Phase1_DevGuide_Section1J_Subsections.docx, Subsection
+    #      1J‑3; that decision is Phase 2, Step 5, out of scope for 1J
+    #      entirely — see MPSAS_Phase1_DevGuide_Section1J_Addendum.docx's
+    #      closing "Next Action").
+    #
+    #      Depends on 1J‑1 (resize_sync_dispatch_pool() existing) and
+    #      1J‑2 (SYNC_DISPATCH_POOL actually being in sync_create_file()'s
+    #      dispatch path) both having already landed — before this tick,
+    #      the pool existed but nothing resized it past its
+    #      get_gate4_limit()-proxied startup value; this call is what
+    #      turns that one-time proxy into an ongoing, live resize, the
+    #      same shape 3c/3d already did for DOWNLOAD_POOL/DOWNLOAD_CHUNK_
+    #      POOL in Sections 1G/1I.
+    #
+    #      Import is a TOP-LEVEL import (this module's own import block
+    #      above), not a lazy function-local one like 3c/3d's apply_ops
+    #      imports — no cycle risk here: state.py does not import FROM
+    #      throttle_monitor.py at its own top level (it only reaches
+    #      get_gate4_limit() via a lazy, function-scoped import inside
+    #      state._initial_sync_dispatch_pool_limit(), purely for
+    #      SYNC_DISPATCH_POOL's one-time startup size — see that
+    #      function's own docstring), so throttle_monitor.py importing
+    #      resize_sync_dispatch_pool FROM state.py at its top level is
+    #      the same safe, already-established direction
+    #      resize_transfer_semaphore / resize_large_payload_semaphore
+    #      already use above, not a new edge.
+    #
+    #      Same non-blocking-tick contract as the other four: a shrink
+    #      absorbs on SYNC_DISPATCH_POOL's own short-lived daemon thread
+    #      (worker_pool.py, Section 1B) — this call itself never blocks
+    #      waiting on an in-flight file upload to finish, so it cannot
+    #      stall this tick's own 5-second cadence or the fleet lease/
+    #      cooldown checks below it. ──────────────────────────────────
+    resize_sync_dispatch_pool(get_gate4_limit())
+
     # ── Periodic fleet upkeep (heartbeat, refill, stale-lease reclaim) ──
     if tick_num % FLEET_UPKEEP_EVERY_N_TICKS == 0:
         try:
@@ -1064,4 +1103,5 @@ def _run_tick(project: str, tick_num: int, tick_interval: float):
               f"large_share_ceiling={large_share_ceiling} "
               f"large_target={large_target} | "
               f"[Section 1G] download_pool_target={get_gate4_limit()} | "
-              f"[Section 1I] download_chunk_pool_target={get_gate4_limit()}")
+              f"[Section 1I] download_chunk_pool_target={get_gate4_limit()} | "
+              f"[Subsection 1J‑3] sync_dispatch_pool_target={get_gate4_limit()}")

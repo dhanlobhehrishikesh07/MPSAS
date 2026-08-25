@@ -13,7 +13,16 @@ re-create loop between two devices.
 import uuid
 import shutil
 import hashlib
-import threading
+import threading  # [Section 1J‑2] no longer used by this module now that
+                   # sync_create_file()'s threading.Thread(...).start() call
+                   # (line 85, pre-1J‑2) has been replaced by
+                   # SYNC_DISPATCH_POOL.submit() — kept in place rather than
+                   # removed in this pass, same "flag it, don't silently
+                   # clean it up outside this session's stated scope"
+                   # convention state.py's own Section 1C block already
+                   # uses for TRANSFER_SEMAPHORE's dead acquire/release
+                   # surface. Safe, independent, low-risk cleanup for a
+                   # future session.
 import time
 import queue
 from pathlib import Path
@@ -27,6 +36,7 @@ from .config import (
 from .utils import _now_ts, _sha256
 from .state import (
     LIVE_STATE, TRANSFER_SEMAPHORE, LARGE_PAYLOAD_SEMAPHORE,
+    SYNC_DISPATCH_POOL,
     _unmark_sender_uploading,
     report_chunk_result, record_file_completed,
 )
@@ -78,15 +88,35 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
 
     # FIX 6: Use > 0 not > 1; and always record in local inventory
     if len(LIVE_STATE["registered"]) > 0:
-        # FIX 10: _upload_file_chunks now owns clearing the in-flight mark
+        # FIX 10: _upload_file_chunks still owns clearing the in-flight mark
         # (in its own try/finally) once the upload actually completes.
+        # SYNC_DISPATCH_POOL.submit() being fire-and-forget — same as the
+        # threading.Thread(...).start() it replaces — does not change who
+        # owns that; see _upload_file_chunks()'s own docstring/try-finally.
+        #
+        # [Section 1J‑2] Was a raw, unbounded threading.Thread(...).start()
+        # per file — zero pool, zero registry entry, zero gate (the bug
+        # MPSAS_Phase1_DevGuide_Section1J_Addendum.docx §1.1 documents).
+        # Now routed through SYNC_DISPATCH_POOL (state.py, Subsection
+        # 1J‑1) instead, the same "persistent, resizable worker pool"
+        # dispatch mechanism Section 1E already gave the chunk level
+        # inside _upload_file_chunks() — this closes the file-level half
+        # of that same gap on the outbound side. Concurrency is now
+        # bounded by SYNC_DISPATCH_POOL.current_limit (live, resized every
+        # 5s by throttle_monitor.py once Subsection 1J‑3 wires that hook
+        # in — until then, a fixed get_gate4_limit()-proxied ceiling, not
+        # unbounded) instead of scaling 1:1 with the number of files in
+        # flight. _upload_file_chunks() itself, and its own internal
+        # transfer_pool.submit() call (Section 1E, chunk level), are
+        # untouched — only how this file-level call gets dispatched
+        # changes here.
         log.info(f"[Sync:CREATE] {len(LIVE_STATE['registered'])} device(s) registered — "
-                 f"starting background upload thread for {local_path.name} (uuid={file_uuid})")
-        threading.Thread(
-            target=_upload_file_chunks,
-            args=(project, file_uuid, local_path, total_chunks, meta, path_key),
-            daemon=True, name=f"Upload-{file_uuid[:8]}"
-        ).start()
+                 f"dispatching upload for {local_path.name} (uuid={file_uuid}) through "
+                 f"SYNC_DISPATCH_POOL (current_limit={SYNC_DISPATCH_POOL.current_limit})")
+        SYNC_DISPATCH_POOL.submit(
+            _upload_file_chunks,
+            project, file_uuid, local_path, total_chunks, meta, path_key,
+        )
     else:
         log.info(f"[Sync:CREATE] No other devices registered — recording {local_path.name} "
                  f"(uuid={file_uuid}) inventory-only, no upload needed")

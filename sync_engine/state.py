@@ -23,6 +23,14 @@ Owns:
     of the two pools config.is_huge_payload() routes a transfer to;
     throttle_monitor.py resizes both every tick, proportionally capped
     against Gate 0's admission ceiling so neither can starve the other.
+  • SYNC_DISPATCH_POOL — [Section 1J‑1] a third, independent
+    ElasticWorkerPool that will gate sync_create_file()'s per-file
+    (not per-chunk) dispatch — the outbound gap the Section 1J Addendum
+    describes. As of this subsection it is purely additive: constructed
+    here, resizable via resize_sync_dispatch_pool() below, but nothing
+    submits to it yet (sync_ops.py's raw threading.Thread(...) call is
+    untouched until Subsection 1J‑2) and nothing resizes it on a tick yet
+    (throttle_monitor.py's fifth resize call is Subsection 1J‑3).
   • _active_listeners — the list of live Firebase stream handles. Shared
     between infra_stream.py (infrastructure streams) and stream_bridge.py
     (per-project streams) because both append to the same list and
@@ -273,6 +281,148 @@ def resize_large_payload_semaphore(new_limit: int) -> int:
                       f"({new_limit})")
         _current_large_lanes = LARGE_PAYLOAD_SEMAPHORE.resize(new_limit)
     return _current_large_lanes
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# MultiGate Phase 1, Section 1J‑1 — SYNC_DISPATCH_POOL (outbound file level)
+# ═══════════════════════════════════════════════════════════════════════════
+# Companion: MPSAS_Phase1_DevGuide_Section1J_Subsections.docx, Subsection
+# 1J‑1; MPSAS_Phase1_DevGuide_Section1J_Addendum.docx, §2.1 (pool half —
+# §2.1's cutover half is Subsection 1J‑2, a separate, later session).
+#
+# Third, independent ElasticWorkerPool instance in this file, alongside
+# TRANSFER_SEMAPHORE (Section 1C) and LARGE_PAYLOAD_SEMAPHORE (Section 1D)
+# above — built from the exact same ElasticWorkerPool class (Section 1B,
+# worker_pool.py), no new substrate work. Lives here rather than
+# sync_ops.py for the identical L1-ownership reason TRANSFER_SEMAPHORE /
+# LARGE_PAYLOAD_SEMAPHORE already do (see resize_transfer_semaphore()'s
+# docstring, JUDGMENT CALL 1, above): sync_ops.py (L3, the eventual
+# submitter — Subsection 1J‑2) and throttle_monitor.py (L4, the eventual
+# resizer — Subsection 1J‑3) both need to reach this pool, with neither
+# importing the other.
+#
+# Kept as a THIRD, separate pool rather than reusing TRANSFER_SEMAPHORE or
+# LARGE_PAYLOAD_SEMAPHORE directly — same self-deadlock reason Section 1I
+# gave for keeping DOWNLOAD_CHUNK_POOL separate from DOWNLOAD_POOL (see
+# apply_ops.py's Section 1I block): once 1J‑2 lands, every SYNC_DISPATCH_
+# POOL worker's task body is _upload_file_chunks(), which itself calls
+# transfer_pool.submit() (TRANSFER_SEMAPHORE or LARGE_PAYLOAD_SEMAPHORE,
+# Section 1E) and blocks waiting on that chunk work to finish. If file-
+# level dispatch shared a pool with chunk-level dispatch, every worker
+# slot could end up occupied by a file blocked on chunk work that can
+# never be scheduled — a structural deadlock, not just contention.
+#
+# ADDITIVE ONLY, as of this subsection — nothing calls SYNC_DISPATCH_POOL
+# yet. sync_ops.py's raw threading.Thread(...) call site (sync_ops.py:85)
+# is untouched and still live; that cutover is Subsection 1J‑2, a
+# separate later session, per the guide's "do not start subsection N+1
+# until subsection N's Acceptance Check passes" rule. This file does not
+# import or reference sync_ops.py — the dependency direction stays
+# one-way (sync_ops -> state), same as the existing two pools.
+#
+# JUDGMENT CALL — initial size: get_gate4_limit() proxy, per the guide
+# ("reuse as-is, the same proxy convention 1F used for DOWNLOAD_POOL —
+# do not design a new target metric in this subsection"). That proxy
+# function lives in throttle_monitor.py (L4), and throttle_monitor.py
+# already imports FROM this module at its own top level (LOCAL_GATES,
+# resize_transfer_semaphore, resize_large_payload_semaphore, ...) — a
+# top-level `from .throttle_monitor import get_gate4_limit` here would
+# therefore be a genuine load-time import cycle (state -> throttle_
+# monitor -> state), not the merely-awkward kind. apply_ops.py hit this
+# exact problem sizing DOWNLOAD_POOL (Section 1F) and solved it with a
+# lazy, function-scoped import plus a DYNAMIC_MAX_LANES fallback (see
+# apply_ops._initial_download_pool_limit()) — reused verbatim below
+# rather than inventing a second solution, since the guide calls this
+# "the same proxy convention," not merely the same target value.
+def _initial_sync_dispatch_pool_limit() -> int:
+    """[Section 1J‑1] Sizes SYNC_DISPATCH_POOL's starting worker count off
+    get_gate4_limit(), the same proxy Section 1F used for DOWNLOAD_POOL's
+    initial size (apply_ops._initial_download_pool_limit()) — see this
+    block's own comment above for why the import has to be lazy and
+    function-scoped rather than a top-level import.
+
+    Defensive try/except, identical reasoning to the DOWNLOAD_POOL
+    version: get_gate4_limit() itself already returns config.
+    DYNAMIC_MAX_LANES until throttle_monitor's first tick has run, so
+    falling back to that same constant here degrades any startup-
+    ordering surprise into "identical starting number, fetched a
+    different way" instead of a crash. Per sync_engine/__init__.py's
+    real import order this should never actually hit the except branch —
+    kept anyway because it costs nothing and this is exactly the kind of
+    assumption that's cheap to guard and expensive to debug blind.
+    """
+    try:
+        from .throttle_monitor import get_gate4_limit
+        return get_gate4_limit()
+    except ImportError as e:
+        log.warning(f"[State][SyncDispatchPool] could not import "
+                    f"get_gate4_limit() at startup ({e}) — falling back to "
+                    f"DYNAMIC_MAX_LANES ({DYNAMIC_MAX_LANES}) for "
+                    f"SYNC_DISPATCH_POOL's initial size.")
+        return DYNAMIC_MAX_LANES
+
+
+SYNC_DISPATCH_POOL = ElasticWorkerPool("SYNC_DISPATCH_POOL",
+                                        _initial_sync_dispatch_pool_limit())
+log.info(f"[State] SYNC_DISPATCH_POOL (ElasticWorkerPool) initialised with "
+         f"{SYNC_DISPATCH_POOL.current_limit} worker(s) — get_gate4_limit() "
+         f"proxy, Section 1J‑1. Nothing submits to it yet (sync_ops.py's "
+         f"per-file dispatch cuts over to it in Subsection 1J‑2); not "
+         f"resized by throttle_monitor.py's tick yet (Subsection 1J‑3).")
+
+# Kept in lockstep with SYNC_DISPATCH_POOL.current_limit by
+# resize_sync_dispatch_pool() below — same reason _current_lanes /
+# _current_large_lanes are kept as plain module-level ints above: a
+# stable, directly-readable name for tests (and any future direct
+# caller) regardless of what backs SYNC_DISPATCH_POOL internally.
+_current_sync_dispatch_lanes = SYNC_DISPATCH_POOL.current_limit
+_sync_dispatch_lane_lock     = threading.Lock()
+
+
+def resize_sync_dispatch_pool(new_limit: int) -> int:
+    """[Section 1J‑1] SYNC_DISPATCH_POOL's own resize function — same
+    grow-immediate / shrink-absorbs-in-background shape, same
+    never-resize-to-0 floor, and same "own separate lock, own separate
+    ElasticWorkerPool instance, not a shared/parameterized helper across
+    pools" design as resize_transfer_semaphore() / resize_large_payload_
+    semaphore() above. See resize_transfer_semaphore()'s own docstring
+    for the full reasoning behind that shape — identical here,
+    substituting "SYNC_DISPATCH_POOL" for "TRANSFER_SEMAPHORE": a shrink
+    of one pool blocking on in-flight work must never contend for a lock
+    a same-tick resize of a different pool also needs.
+
+    Safe to call at any time, including before sync_create_file() has
+    ever dispatched a file through this pool (that wiring is Subsection
+    1J‑2) or before throttle_monitor.py's tick has ever resized it
+    (Subsection 1J‑3) — SYNC_DISPATCH_POOL exists, fully constructed, at
+    this module's import time, exactly like TRANSFER_SEMAPHORE /
+    LARGE_PAYLOAD_SEMAPHORE do.
+
+    Never resizes to 0 or fewer permits/workers, same rule and same
+    reason as resize_transfer_semaphore() / resize_large_payload_
+    semaphore(): a fully-starved pool would permanently stall every
+    future file dispatch once 1J‑2 wires it into sync_create_file(),
+    which is a worse failure than a throughput floor.
+    """
+    global _current_sync_dispatch_lanes
+    new_limit = max(1, int(new_limit))
+    with _sync_dispatch_lane_lock:
+        if new_limit > _current_sync_dispatch_lanes:
+            log.debug(f"[State] resize_sync_dispatch_pool: "
+                      f"{_current_sync_dispatch_lanes} -> {new_limit} "
+                      f"(+{new_limit - _current_sync_dispatch_lanes}, spawned/"
+                      f"released immediately)")
+        elif new_limit < _current_sync_dispatch_lanes:
+            log.debug(f"[State] resize_sync_dispatch_pool: "
+                      f"{_current_sync_dispatch_lanes} -> {new_limit} "
+                      f"(-{_current_sync_dispatch_lanes - new_limit}, "
+                      f"absorbing in background — may lag until in-flight "
+                      f"file dispatches release)")
+        else:
+            log.debug(f"[State] resize_sync_dispatch_pool: no change "
+                      f"({new_limit})")
+        _current_sync_dispatch_lanes = SYNC_DISPATCH_POOL.resize(new_limit)
+    return _current_sync_dispatch_lanes
 
 
 # ═══════════════════════════════════════════════════════════════════════════
