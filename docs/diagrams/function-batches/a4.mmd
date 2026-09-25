@@ -1,0 +1,82 @@
+flowchart TD
+
+  subgraph SG1["inventory.py — path helpers & per-project locking"]
+    PL1["inventory_path(project)<br/>line 39<br/>out: 'ProjectSync/&lt;project&gt;/inventory' (Firebase path)"]
+    PL2["local_inventory_path(project)<br/>line 43<br/>out: SERVER_DIR/&lt;project&gt;/.inventory_cache.json"]
+    PL3["_project_lock(project)<br/>line 75<br/>lazily creates/returns per-project RLock<br/>⚠ subtle double-checked-locking, easy to break"]
+    PL4["_make_indexed_type(project, item_type)<br/>line 88<br/>out: one IndexedDict 'smart shelf'"]
+  end
+  PL3 --> PL4
+
+  subgraph SG2["inventory.py — RAM-first load & async flush-to-disk pipeline"]
+    FL1["find_uuid_by_name(project, type, parent_id, name)<br/>line 98<br/>O(1) reverse lookup via _name_index"]
+    FL2["_load_inventory_from_disk(project)<br/>line 105<br/>⚠ corrupted cache → silently starts fresh"]
+    FL3["get_local_inventory(project)<br/>line 124<br/>THE central accessor — RAM-first, cold-loads once<br/>⚠ meta-lock closes a real prior race"]
+    FL4["_ensure_flush_thread_running()<br/>line 195<br/>lazily starts single 'InventoryFlusher' daemon thread"]
+    FL5["_flush_loop()<br/>line 207<br/>the 'librarian' thread body, infinite loop, debounced 2s<br/>⚠ no exit condition; unhandled exception could kill it silently"]
+    FL6["_snapshot_inventory(project)<br/>line 234<br/>freezes plain-dict copy under project lock<br/>fixes prior 'dict changed size during iteration'"]
+    FL7["_flush_one(project)<br/>line 249<br/>writes JSON to disk<br/>⚠ failure re-queues forever, no backoff/give-up"]
+    FL8["flush_inventory_now(project, timeout)<br/>line 270<br/>synchronous blocking flush<br/>⚠ timeout param accepted but never used"]
+    FL9["_flush_all_on_exit()<br/>line 280<br/>atexit best-effort durability net<br/>⚠ only fires on normal exit, not SIGKILL"]
+    FL10["save_local_inventory(project)<br/>line 290<br/>updates RAM, marks dirty, enqueues flush<br/>⚠ returns before disk write — 'save' ≠ durable yet"]
+  end
+  FL1 --> FL3
+  FL3 --> FL2
+  FL3 --> PL4
+  FL3 --> PL3
+  FL10 --> FL4
+  FL4 -- "starts" --> FL5
+  FL10 -- "enqueues project" --> FL5
+  FL5 --> FL7
+  FL6 --> PL3
+  FL7 --> FL6
+  FL8 --> FL7
+  FL9 --> FL7
+  FL2 --> PL2
+  FL7 --> PL2
+
+  subgraph SG3["inventory.py — CRUD, path resolution & recursive delete support"]
+    CR1["add_to_inventory(project, item_uuid, meta)<br/>line 301<br/>⚠ local write + Firebase write NOT atomic together"]
+    CR2["remove_from_inventory(project, item_uuid)<br/>line 315<br/>⚠ same local/Firebase non-atomicity as add"]
+    CR3["get_inventory_item(project, item_uuid)<br/>line 328<br/>out: metadata or None<br/>⚠ 'or' chain mis-treats falsy-but-present {} as not-found"]
+    CR4["uuid_to_local_path(project, item_uuid)<br/>line 336<br/>public entry point, delegates to CR5"]
+    CR5["_uuid_to_local_path_from_inv(inv, item_uuid)<br/>line 344<br/>walks parent_id chain to build Path<br/>⚠ cycle/missing-parent → silently TRUNCATED path, not failure"]
+    CR6["find_children_uuids(project, folder_uuid)<br/>line 375<br/>scans merged files+folders snapshot<br/>⚠ {**files,**folders} could let a same-uuid collision silently overwrite"]
+    CR7["uuid_to_local_path_from_meta(project, item_uuid, meta)<br/>line 388<br/>resolves path for not-yet-saved item<br/>⚠ same truncation caveat as CR5"]
+    CR8["_get_or_create_folder_uuid(project, parent_id, name)<br/>line 415<br/>atomic find-or-create via shelf.get_or_create()<br/>closes a real prior duplicate-folder race"]
+    CR9["_factory() [nested in CR8]<br/>line 428<br/>builds new folder uuid+metadata<br/>⚠ must never acquire the shelf's own lock"]
+    CR10["_collect_recursive_uuids(project, folder_uuid)<br/>line 452<br/>recursively collects folder + all descendants<br/>⚠ NO cycle/depth guard — can stack-overflow if a cycle exists"]
+  end
+  CR1 --> FL3
+  CR1 --> FL10
+  CR2 --> FL3
+  CR2 --> FL10
+  CR4 --> CR5
+  CR6 --> CR10
+  CR8 --> CR9
+  CR8 --> FL10
+  CR10 --> CR6
+  EXT_FBSET(["firebase_client._fb_set() — batch A2"]) 
+  EXT_FBDEL(["firebase_client._fb_delete() — batch A2"])
+  CR1 --> EXT_FBSET
+  CR2 --> EXT_FBDEL
+  CR8 --> EXT_FBSET
+  EXT_APPLYOPS3(["apply_ops.py: _apply_move/_apply_copy/_apply_delete — batch A1"]) --> CR4
+  EXT_APPLYOPS4(["apply_ops.py: _apply_create_file_body() — batch A1"]) --> CR7
+  EXT_APPLYOPS5(["apply_ops.py: _apply_delete() — batch A1"]) --> CR10
+
+  subgraph SG4["janitor.py — periodic per-project maintenance"]
+    JN1["run_janitor(project)<br/>line 39<br/>reap → reconcile → process ≤500 transfer entries → prune<br/>⚠ each stage isolated; a persistently-failing stage silently never progresses"]
+    JN2["_janitor_process_entry(project, entry, service)<br/>line 90<br/>per Transfer-index entry: timeout→FAILED, or consensus-check→cleanup<br/>⚠ consensus check misses late-joining servers"]
+    JN3["_prune_journal(project)<br/>line 170<br/>computes provably-safe min_safe gsid, deletes older Journal entries<br/>⚠ ONE missing publisher blocks the ENTIRE prune cycle"]
+  end
+  JN1 --> JN2
+  JN1 --> JN3
+  JN1 -- "calls" --> EXT_REAP(["state._reap_stale_sender_marks() — batch A6"])
+  JN1 -- "calls" --> EXT_RECON(["reconciliation.run_reconciliation() — batch A5"])
+  JN2 -- "calls" --> EXT_DRIVE2(["drive_client.get_drive_service()/drive_delete_file() — batch A2"])
+  JN2 -- "calls" --> EXT_FBDEL
+  JN2 -- "calls" --> EXT_GETDEV2(["firebase_client.get_device_name() — batch A2"])
+  JN3 -- "calls" --> EXT_JOURNAL2(["journal.publish_safe_checkpoint() — batch A5"])
+  JN3 -- "calls" --> EXT_FBGET(["firebase_client._fb_get() — batch A2"])
+  JN3 -- "calls" --> EXT_FBDEL
