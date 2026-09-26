@@ -416,8 +416,8 @@ flowchart TD
   C7 -- "report_chunk_result() — bandwidth leg" --> EXT_STATE
   C9 -- "report_chunk_result() — disk_io leg" --> EXT_STATE
   EXT_STATE -- "_adjust_velocity() → Gate.record_sample()" --> G6
-  EXT_STATE -- "_fire_gui_update()" -.-> IE1
-  EXT_STATE -- "_reap_stale_sender_marks()" -.-> JN1
+  EXT_STATE -. "_fire_gui_update()" .-> IE1
+  EXT_STATE -. "_reap_stale_sender_marks()" .-> JN1
 
   EXT_SO -- "real chunk upload" --> DR2
   D9 --- EXT_SO
