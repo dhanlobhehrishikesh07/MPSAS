@@ -8,15 +8,13 @@ flowchart TD
 %% function node. Shape: subroutine [[ ]]. Color: gold (see classDef).
 %% =====================================================================
 
-%% NOTE: these GLOBAL STATE nodes are intentionally NOT wrapped in a subgraph.
-%% Mermaid/dagre's layout engine cannot handle a cycle BETWEEN two subgraph
-%% clusters (as opposed to a cycle between individual nodes), and functions
-%% both read-from and write-to this state, so a "GLOBALS" cluster would have
-%% edges running both GLOBALS→(function cluster) and (function cluster)→GLOBALS
-%% — a cluster-level cycle that crashes the renderer ("Cannot set properties
-%% of undefined (setting 'order')"). Declaring them first (so they render at
-%% the top) plus the gold color + double-border shape below still makes them
-%% visually a distinct panel without needing a literal subgraph boundary.
+%% GLOBAL STATE is wrapped in a real subgraph here. This is safe from the
+%% cluster-cycle crash (see Rule 7's "GLOBALS exception" in the plan doc)
+%% ONLY because every edge touching a global runs Function→Global, in both
+%% directions' worth of meaning (reads AND writes), never Global→Function.
+%% Direction here means "this function touches this global," not "which way
+%% the data moves" — the reads:/writes:/submits-task: label carries that.
+  subgraph GLOBALS["GLOBAL STATE — apply_ops.py / calibration.py / config.py / drive_client.py / firebase_client.py / fleet_client.py module level"]
     G1[["DOWNLOAD_POOL<br/>(ElasticWorkerPool instance)<br/>apply_ops.py module global<br/>— file-level download concurrency"]]
     G2[["DOWNLOAD_CHUNK_POOL<br/>(ElasticWorkerPool instance)<br/>apply_ops.py module global<br/>— chunk-level concurrency, separate pool to avoid self-deadlock"]]
     G3[["_APPLYING_UUIDS<br/>(set, lock-guarded)<br/>apply_ops.py module global<br/>— in-flight file_uuids currently being applied"]]
@@ -41,6 +39,7 @@ flowchart TD
     G22[["CLOCK_SKEW_REFRESH_SECONDS = 30<br/>fleet_client.py constant"]]
     G23[["DEFAULT_QUOTA_TOKENS_MAX<br/>fleet_client.py constant"]]
     G24[["DEFAULT_QUOTA_REFILL_RATE<br/>fleet_client.py constant"]]
+  end
 
 %% =====================================================================
 %% BATCH A1 — apply_ops.py, calibration.py, config.py (34 functions)
@@ -253,51 +252,51 @@ flowchart TD
 %% Dispatch (submit to a pool) gets its own verb, not read/write.
 %% =====================================================================
 
-  G13 -- "reads: fallback lane count" --> P1
-  P1 -- "return value used to construct" --> G1
+  P1 -- "reads: fallback lane count" --> G13
+  P1 -- "writes: return value constructs" --> G1
   P2 -- "writes: resize(new_limit)" --> G1
-  G1 -- "reads: returns new lane count" --> P2
+  P2 -- "reads: returns new lane count" --> G1
   P3 -- "writes: resize(new_limit)" --> G2
-  G2 -- "reads: returns new lane count" --> P3
+  P3 -- "reads: returns new lane count" --> G2
   C2 -- "writes: adds file_uuid" --> G3
   C11 -- "writes: removes file_uuid" --> G3
-  G4 -- "reads: suffix string" --> C4
-  G7 -- "reads: max attempts" --> C9
-  G6 -- "reads: max retries" --> C10
+  C4 -- "reads: suffix string" --> G4
+  C9 -- "reads: max attempts" --> G7
+  C10 -- "reads: max retries" --> G6
   C10 -- "writes: increments retry count" --> G6
-  G8 -- "reads: chunk/transfer state" --> C6
+  C6 -- "reads: chunk/transfer state" --> G8
   C6 -- "writes: marks chunk done" --> G8
-  G5 -- "reads: timeout threshold" --> C6
+  C6 -- "reads: timeout threshold" --> G5
   C3 -- "submits task" --> G1
-  G1 -- "dispatches to worker thread" --> C6
+  C6 -- "invoked via worker-thread dispatch" --> G1
   C6 -- "submits chunk tasks" --> G2
-  G2 -- "dispatches to worker thread" --> C8
-  G9 -- "reads: CHUNK_SIZE" --> S1
-  G10 -- "reads: FIREBASE_URL" --> D8
+  C8 -- "invoked via worker-thread dispatch" --> G2
+  S1 -- "reads: CHUNK_SIZE" --> G9
+  D8 -- "reads: FIREBASE_URL" --> G10
   D8 -- "writes: sets FLEET_POOL_KEY" --> G11
-  G12 -- "reads: threshold" --> D9
+  D9 -- "reads: threshold" --> G12
 
-  G14 -- "reads: cached token" --> DR1
+  DR1 -- "reads: cached token" --> G14
   DR1 -- "writes: refreshed/new token" --> G14
-  G15 -- "reads: target folder id" --> DR2
-  G16 -- "reads: max retry count" --> DR2
-  G16 -- "reads: max retry count" --> DR3
+  DR2 -- "reads: target folder id" --> G15
+  DR2 -- "reads: max retry count" --> G16
+  DR3 -- "reads: max retry count" --> G16
   FB1 -- "writes: sets ready flag" --> G17
   FB1 -- "writes: sets error msg (on failure)" --> G18
-  G17 -- "reads: ready flag" --> FB2
-  G18 -- "reads: error msg" --> FB2
-  G17 -- "reads: ready flag (gate check)" --> FB3
-  G19 -- "reads: reserved key set" --> ID2
+  FB2 -- "reads: ready flag" --> G17
+  FB2 -- "reads: error msg" --> G18
+  FB3 -- "reads: ready flag (gate check)" --> G17
+  ID2 -- "reads: reserved key set" --> G19
   ID1 -- "writes: caches device name" --> G20
-  G20 -- "reads: cached name (after first call)" --> ID1
+  ID1 -- "reads: cached name (after first call)" --> G20
   CQ1 -- "writes: updates skew cache" --> G21
-  G22 -- "reads: TTL seconds" --> CQ1
-  G21 -- "reads: cached skew + validity" --> CQ2
-  G23 -- "reads: fallback max (bootstrap defaults)" --> CQ3
-  G24 -- "reads: fallback refill rate (bootstrap default)" --> CQ3
-  G23 -- "reads: fallback if pool unset" --> TL2
-  G23 -- "reads: fallback if Firebase has neither" --> TL6
-  G24 -- "reads: fallback if Firebase has neither" --> TL6
+  CQ1 -- "reads: TTL seconds" --> G22
+  CQ2 -- "reads: cached skew + validity" --> G21
+  CQ3 -- "reads: fallback max (bootstrap defaults)" --> G23
+  CQ3 -- "reads: fallback refill rate (bootstrap default)" --> G24
+  TL2 -- "reads: fallback if pool unset" --> G23
+  TL6 -- "reads: fallback if Firebase has neither" --> G23
+  TL6 -- "reads: fallback if Firebase has neither" --> G24
 
 %% =====================================================================
 %% EXTERNAL DEPENDENCIES — outside A1 scope (not yet analyzed/drawn).
