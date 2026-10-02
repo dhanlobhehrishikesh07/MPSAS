@@ -327,7 +327,7 @@ flowchart TD
   P5 -- "op metadata" --> EXT_STATE
   P7 -- "item_uuid" --> EXT_STATE
 
-  D9 --- EXT_SO
+  EXT_SO -- "calls: chunk_count" --> D9
   EXT_SO -- "real chunk upload" --> DR2
 
   D3 -. "seeds Gate.seed_bootstrap()" .-> EXT_GATE
