@@ -8,7 +8,15 @@ flowchart TD
 %% function node. Shape: subroutine [[ ]]. Color: gold (see classDef).
 %% =====================================================================
 
-  subgraph GLOBALS["GLOBAL STATE — apply_ops.py / calibration.py / config.py module level"]
+%% NOTE: these GLOBAL STATE nodes are intentionally NOT wrapped in a subgraph.
+%% Mermaid/dagre's layout engine cannot handle a cycle BETWEEN two subgraph
+%% clusters (as opposed to a cycle between individual nodes), and functions
+%% both read-from and write-to this state, so a "GLOBALS" cluster would have
+%% edges running both GLOBALS→(function cluster) and (function cluster)→GLOBALS
+%% — a cluster-level cycle that crashes the renderer ("Cannot set properties
+%% of undefined (setting 'order')"). Declaring them first (so they render at
+%% the top) plus the gold color + double-border shape below still makes them
+%% visually a distinct panel without needing a literal subgraph boundary.
     G1[["DOWNLOAD_POOL<br/>(ElasticWorkerPool instance)<br/>apply_ops.py module global<br/>— file-level download concurrency"]]
     G2[["DOWNLOAD_CHUNK_POOL<br/>(ElasticWorkerPool instance)<br/>apply_ops.py module global<br/>— chunk-level concurrency, separate pool to avoid self-deadlock"]]
     G3[["_APPLYING_UUIDS<br/>(set, lock-guarded)<br/>apply_ops.py module global<br/>— in-flight file_uuids currently being applied"]]
@@ -33,7 +41,6 @@ flowchart TD
     G22[["CLOCK_SKEW_REFRESH_SECONDS = 30<br/>fleet_client.py constant"]]
     G23[["DEFAULT_QUOTA_TOKENS_MAX<br/>fleet_client.py constant"]]
     G24[["DEFAULT_QUOTA_REFILL_RATE<br/>fleet_client.py constant"]]
-  end
 
 %% =====================================================================
 %% BATCH A1 — apply_ops.py, calibration.py, config.py (34 functions)
