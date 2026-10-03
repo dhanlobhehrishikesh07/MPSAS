@@ -43,6 +43,13 @@ flowchart TD
     G26[["LIVE_STATE<br/>(module global dict)<br/>infra_stream.py<br/>— registered/online/offline/projects"]]
     G27[["_active_listeners<br/>(module global list)<br/>infra_stream.py<br/>— shared with stream_bridge.py"]]
     G28[["SERVER_DIR + APP_DIR<br/>infra_stream.py constants"]]
+    G29[["_inventory_ram<br/>(module global dict)<br/>inventory.py<br/>— RAM-first cache per project"]]
+    G30[["_flush_queue<br/>(module global Queue)<br/>inventory.py"]]
+    G31[["INVENTORY_FILE_LOCK<br/>(module global lock)<br/>inventory.py"]]
+    G32[["FLUSH_DEBOUNCE_SECONDS = 2<br/>inventory.py constant"]]
+    G33[["_name_index<br/>(module global dict)<br/>inventory.py<br/>— shared reverse-lookup, wired into IndexedDict shelves"]]
+    G34[["_project_locks<br/>(module global dict of RLocks)<br/>inventory.py"]]
+    G35[["TRANSFER_TIMEOUT<br/>janitor.py constant"]]
   end
 
 %% =====================================================================
@@ -319,6 +326,106 @@ flowchart TD
   IR7 -- "new project flows back through" --> IE3
 
 %% =====================================================================
+%% BATCH A4 — inventory.py, janitor.py (27 functions)
+%% =====================================================================
+
+  subgraph SG16["A4 · inventory.py — path helpers & per-project locking"]
+    PL1["<b>inventory_path(project)</b><br/>inventory.py:39<br/>────────<br/>IN: project: str<br/>OUT: str — Firebase path"]
+    PL2["<b>local_inventory_path(project)</b><br/>inventory.py:43<br/>────────<br/>IN: project: str<br/>OUT: Path — local cache path"]
+    PL3["<b>_project_lock(project)</b><br/>inventory.py:75<br/>────────<br/>IN: project: str<br/>OUT: RLock — per-project lock<br/>────────<br/>⚠ subtle double-checked-locking, easy to break"]
+    PL4["<b>_make_indexed_type(project, item_type)</b><br/>inventory.py:88<br/>────────<br/>IN: project: str, item_type: str<br/>OUT: IndexedDict instance"]
+  end
+  PL3 --> PL4
+  PL4 -- "constructs" --> IX1
+
+  subgraph SG17["A4 · inventory.py — RAM-first load & async flush-to-disk pipeline"]
+    FL1["<b>find_uuid_by_name(project, item_type, parent_id, name)</b><br/>inventory.py:98<br/>────────<br/>IN: project, item_type, parent_id, name: str<br/>OUT: str uuid | None"]
+    FL2["<b>_load_inventory_from_disk(project)</b><br/>inventory.py:105<br/>────────<br/>IN: project: str<br/>OUT: dict {files:{}, folders:{}}<br/>────────<br/>⚠ corrupted cache → silently starts fresh"]
+    FL3["<b>get_local_inventory(project)</b><br/>inventory.py:124<br/>────────<br/>IN: project: str<br/>OUT: dict — RAM inventory (files_shelf, folders_shelf)<br/>────────<br/>THE central accessor · ⚠ meta-lock closes a real prior race"]
+    FL4["<b>_ensure_flush_thread_running()</b><br/>inventory.py:195<br/>────────<br/>IN: (none)<br/>OUT: None"]
+    FL5["<b>_flush_loop()</b><br/>inventory.py:207<br/>────────<br/>IN: (none)<br/>OUT: None — infinite loop, never returns<br/>────────<br/>⚠ no exit condition; unhandled exception could kill it silently"]
+    FL6["<b>_snapshot_inventory(project)</b><br/>inventory.py:234<br/>────────<br/>IN: project: str<br/>OUT: dict — plain-dict snapshot"]
+    FL7["<b>_flush_one(project)</b><br/>inventory.py:249<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ failure re-queues forever, no backoff/give-up"]
+    FL8["<b>flush_inventory_now(project, timeout)</b><br/>inventory.py:270<br/>────────<br/>IN: project: str|None, timeout: float (unused)<br/>OUT: None<br/>────────<br/>⚠ timeout param accepted but never used"]
+    FL9["<b>_flush_all_on_exit()</b><br/>inventory.py:280<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ only fires on normal exit, not SIGKILL"]
+    FL10["<b>save_local_inventory(project)</b><br/>inventory.py:290<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ returns before disk write — 'save' ≠ durable yet"]
+  end
+  FL1 --> FL3
+  FL3 --> FL2
+  FL3 --> PL4
+  FL3 --> PL3
+  FL10 --> FL4
+  FL4 -- "starts" --> FL5
+  FL10 -- "enqueues project" --> FL5
+  FL5 --> FL7
+  FL6 --> PL3
+  FL7 --> FL6
+  FL8 --> FL7
+  FL9 --> FL7
+  FL2 --> PL2
+  FL7 --> PL2
+
+  subgraph SG18["A4 · inventory.py — CRUD, path resolution & recursive delete support"]
+    CR1["<b>add_to_inventory(project, item_uuid, meta)</b><br/>inventory.py:301<br/>────────<br/>IN: project: str, item_uuid: str, meta: dict<br/>OUT: None<br/>────────<br/>⚠ local write + Firebase write NOT atomic together"]
+    CR2["<b>remove_from_inventory(project, item_uuid)</b><br/>inventory.py:315<br/>────────<br/>IN: project: str, item_uuid: str<br/>OUT: None<br/>────────<br/>⚠ same local/Firebase non-atomicity as add"]
+    CR3["<b>get_inventory_item(project, item_uuid)</b><br/>inventory.py:328<br/>────────<br/>IN: project: str, item_uuid: str<br/>OUT: dict | None<br/>────────<br/>⚠ 'or' chain mis-treats falsy-but-present {} as not-found"]
+    CR4["<b>uuid_to_local_path(project, item_uuid)</b><br/>inventory.py:336<br/>────────<br/>IN: project: str, item_uuid: str<br/>OUT: Path | None"]
+    CR5["<b>_uuid_to_local_path_from_inv(inv, item_uuid)</b><br/>inventory.py:344<br/>────────<br/>IN: inv: dict, item_uuid: str<br/>OUT: Path | None<br/>────────<br/>⚠ cycle/missing-parent → silently TRUNCATED path, not failure"]
+    CR6["<b>find_children_uuids(project, folder_uuid)</b><br/>inventory.py:375<br/>────────<br/>IN: project: str, folder_uuid: str<br/>OUT: list[str] — child uuids<br/>────────<br/>⚠ {**files,**folders} could let a same-uuid collision silently overwrite"]
+    CR7["<b>uuid_to_local_path_from_meta(project, item_uuid, meta)</b><br/>inventory.py:388<br/>────────<br/>IN: project: str, item_uuid: str, meta: dict<br/>OUT: Path | None<br/>────────<br/>⚠ same truncation caveat as CR5"]
+    CR8["<b>_get_or_create_folder_uuid(project, parent_id, name)</b><br/>inventory.py:415<br/>────────<br/>IN: project: str, parent_id: str, name: str<br/>OUT: str — folder uuid<br/>────────<br/>closes a real prior duplicate-folder race"]
+    CR9["<b>_factory() [nested]</b><br/>inventory.py:428<br/>────────<br/>IN: name, parent_id (via closure)<br/>OUT: (uuid, metadata dict)<br/>────────<br/>⚠ must never acquire the shelf's own lock"]
+    CR10["<b>_collect_recursive_uuids(project, folder_uuid)</b><br/>inventory.py:452<br/>────────<br/>IN: project: str, folder_uuid: str<br/>OUT: list[str] — all descendant uuids<br/>────────<br/>⚠ NO cycle/depth guard — can stack-overflow if a cycle exists"]
+  end
+  CR1 --> FL3
+  CR1 --> FL10
+  CR2 --> FL3
+  CR2 --> FL10
+  CR4 --> CR5
+  CR6 --> CR10
+  CR8 -. "defines (nested scope)" .-> CR9
+  CR8 --> FL10
+  CR8 -- "calls, passing _factory (CR9) as callback" --> IX9
+  CR10 --> CR6
+  CR1 --> FB4
+  CR2 --> FB7
+  CR8 --> FB4
+
+  subgraph SG19["A4 · janitor.py — periodic per-project maintenance"]
+    JN1["<b>run_janitor(project)</b><br/>janitor.py:39<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>reap → reconcile → process ≤500 transfer entries → prune · ⚠ each stage isolated, a stuck stage never surfaces beyond a log"]
+    JN2["<b>_janitor_process_entry(project, entry, service)</b><br/>janitor.py:90<br/>────────<br/>IN: project: str, entry: dict, service: Any|None<br/>OUT: None<br/>────────<br/>⚠ consensus check misses late-joining servers"]
+    JN3["<b>_prune_journal(project)</b><br/>janitor.py:170<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ ONE missing publisher blocks the ENTIRE prune cycle"]
+  end
+  JN1 --> JN2
+  JN1 --> JN3
+  JN2 -- "calls" --> DR1
+  JN2 -- "calls" --> DR4
+  JN2 -- "calls" --> FB7
+  JN2 -- "calls" --> ID1
+  JN3 -- "calls" --> FB9
+  JN3 -- "calls" --> FB7
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS (A1 ↔ A4) — resolving A1's EXT_INV stub, plus
+%% new real connections found while reading A4's Connections text.
+%% =====================================================================
+
+  P4 -- "get/save local inventory" --> FL3
+  P4 --> FL10
+  P5 --> FL3
+  P5 --> FL10
+  P5 --> CR4
+  P6 --> FL3
+  P6 --> FL10
+  P6 --> CR3
+  P6 --> CR4
+  P7 --> FL3
+  P7 --> FL10
+  P7 --> CR4
+  P7 --> CR10
+  C3 --> CR7
+
+%% =====================================================================
 %% CROSS-BATCH CONNECTIONS (A1/A2 ↔ A3) — resolving A1's EXT_GATE stub,
 %% plus new real connections found while reading A3's Connections text.
 %% =====================================================================
@@ -413,6 +520,23 @@ flowchart TD
   IE5 -- "reads: SERVER_DIR path" --> G28
   IR8 -- "reads: SERVER_DIR path" --> G28
 
+  FL3 -- "reads+writes: cache entry" --> G29
+  FL10 -- "writes: updates cache entry" --> G29
+  FL5 -- "reads: iterates pending projects" --> G29
+  FL6 -- "reads: copies shelves" --> G29
+  FL9 -- "reads: iterates all projects" --> G29
+  FL8 -- "reads: iterates all projects (if none named)" --> G29
+  FL10 -- "writes: enqueues project" --> G30
+  FL5 -- "reads+writes: dequeues, drains queue" --> G30
+  FL2 -- "reads: file lock" --> G31
+  FL7 -- "reads: file lock" --> G31
+  FL5 -- "reads: debounce timeout" --> G32
+  FL1 -- "reads: reverse lookup" --> G33
+  PL4 -- "writes: wires shelf to shared index" --> G33
+  PL3 -- "reads+writes: lazy-create per-project lock" --> G34
+  JN2 -- "reads: stale threshold" --> G35
+  JN2 -- "reads: registered_servers" --> G26
+
 %% =====================================================================
 %% EXTERNAL DEPENDENCIES — outside A1 scope (not yet analyzed/drawn).
 %% One consolidated node per external file; rewired to real nodes as
@@ -422,10 +546,10 @@ flowchart TD
   EXT_TM(["throttle_monitor.py<br/>— not yet drawn"])
   EXT_STATE(["state.py<br/>— not yet drawn"])
   EXT_SO(["sync_ops.py<br/>— not yet drawn"])
-  EXT_INV(["inventory.py<br/>— not yet drawn"])
   EXT_SETUP(["setup.py / GUI first run<br/>— not yet drawn"])
   EXT_STREAMBRIDGE(["stream_bridge.py<br/>— batch A7, not yet drawn"])
   EXT_JOURNAL(["journal.py<br/>— batch A5, text done, not yet drawn"])
+  EXT_RECON(["reconciliation.py<br/>— batch A5, text done, not yet drawn"])
 
   EXT_TM -- "every tick: new_limit" --> P2
   EXT_TM -- "every tick: new_limit" --> P3
@@ -452,14 +576,13 @@ flowchart TD
   EXT_SO -- "calls: chunk_count" --> D9
   EXT_SO -- "real chunk upload" --> DR2
 
-  P4 -. "get/save local inventory" .-> EXT_INV
-  P5 -. "get/save local inventory" .-> EXT_INV
-  P6 -. "get/save local inventory" .-> EXT_INV
-  P7 -. "get/save local inventory" .-> EXT_INV
-
   EXT_SETUP -- "calls" --> IR2
   IE7 -- "flushes dirty checkpoints: _flush_checkpoint()" --> EXT_JOURNAL
   IE7 -. "shares _active_listeners (must mutate in place)" .-> EXT_STREAMBRIDGE
+
+  JN1 -- "calls: _reap_stale_sender_marks()" --> EXT_STATE
+  JN1 -- "calls: run_reconciliation()" --> EXT_RECON
+  JN3 -- "calls: publish_safe_checkpoint()" --> EXT_JOURNAL
 
 %% =====================================================================
 %% STYLING
@@ -476,5 +599,7 @@ flowchart TD
   class FB2,FB10,ID2,CQ1,CQ2,CQ4,TL2,TL4,TL6,CH3,CH4,CH7,CH8 clean
   class GM1,GM2,GM3,GT1,GT2,GT3,GT4,IX2,IX3,IX6,IX9,IE1,IE2,IE3,IE4,IE6,IE7,IR1,IR2,IR3,IR4,IR5,IR6,IR7 risky
   class GT5,GT6,IX1,IX4,IX5,IX7,IX8,IE5,IR8 clean
-  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28 global
-  class EXT_MOD,EXT_TM,EXT_STATE,EXT_SO,EXT_INV,EXT_TESTS,EXT_SETUP,EXT_STREAMBRIDGE,EXT_JOURNAL ext
+  class PL3,FL2,FL3,FL5,FL7,FL8,FL9,FL10,CR1,CR2,CR3,CR4,CR5,CR6,CR7,CR8,CR9,CR10,JN1,JN2,JN3 risky
+  class PL1,PL2,PL4,FL1,FL4,FL6 clean
+  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35 global
+  class EXT_MOD,EXT_TM,EXT_STATE,EXT_SO,EXT_TESTS,EXT_SETUP,EXT_STREAMBRIDGE,EXT_JOURNAL,EXT_RECON ext
