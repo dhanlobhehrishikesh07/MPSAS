@@ -39,6 +39,10 @@ flowchart TD
     G22[["CLOCK_SKEW_REFRESH_SECONDS = 30<br/>fleet_client.py constant"]]
     G23[["DEFAULT_QUOTA_TOKENS_MAX<br/>fleet_client.py constant"]]
     G24[["DEFAULT_QUOTA_REFILL_RATE<br/>fleet_client.py constant"]]
+    G25[["KNOWN_GATE_NAMES<br/>(constant/validation table)<br/>gate.py"]]
+    G26[["LIVE_STATE<br/>(module global dict)<br/>infra_stream.py<br/>— registered/online/offline/projects"]]
+    G27[["_active_listeners<br/>(module global list)<br/>infra_stream.py<br/>— shared with stream_bridge.py"]]
+    G28[["SERVER_DIR + APP_DIR<br/>infra_stream.py constants"]]
   end
 
 %% =====================================================================
@@ -227,6 +231,103 @@ flowchart TD
   EXT_TESTS(["tests/test_fleet_section3.py<br/>— ONLY caller"]) -.-> CH3
 
 %% =====================================================================
+%% BATCH A3 — gate.py, indexed_store.py, infra_stream.py (33 functions)
+%% First batch with real classes: Gate, IndexedDict. Methods additionally
+%% state CLASS: ClassName per Rule 5.
+%% =====================================================================
+
+  subgraph SG11["A3 · gate.py — module-level helpers"]
+    GM1["<b>_percentile(samples, pct)</b><br/>gate.py:66<br/>────────<br/>IN: samples: list[float], pct: float<br/>OUT: float — percentile value (0.0 if empty)<br/>────────<br/>⚠ returns 0.0 on empty input, not None/raise"]
+    GM2["<b>rate_to_bytes_per_sec(rate_value, unit)</b><br/>gate.py:118<br/>────────<br/>IN: rate_value: float|None, unit: str<br/>OUT: float — bytes/sec<br/>────────<br/>⚠ raises on bad unit, but returns 0.0 on negative/None rate"]
+    GM3["<b>bdp_lanes(throughput_Bps, p95_latency_seconds, bytes_per_chunk)</b><br/>gate.py:190<br/>────────<br/>IN: throughput_Bps, p95_latency_seconds, bytes_per_chunk: float<br/>OUT: float — lane count<br/>────────<br/>THE lane-count formula · ⚠ returns 0.0 (never raises) on bad input — masks sensor glitches"]
+  end
+
+  subgraph SG12["A3 · gate.py — Gate class"]
+    GT1["<b>Gate.__init__(name, floor, ceiling, decrease_factor, safety_ceiling, ...)</b><br/>gate.py:300<br/>CLASS: Gate<br/>────────<br/>IN: name: str, floor/ceiling/decrease_factor/safety_ceiling: float<br/>OUT: None — constructs instance state<br/>────────<br/>⚠ silently clamps inverted floor&gt;ceiling"]
+    GT2["<b>Gate.seed_bootstrap(p95_latency_seconds)</b><br/>gate.py:381<br/>CLASS: Gate<br/>────────<br/>IN: p95_latency_seconds: float<br/>OUT: None — one-time cold-start seed<br/>────────<br/>⚠ silently no-ops on non-positive value"]
+    GT3["<b>Gate.record_sample(ok, latency_ms)</b><br/>gate.py:455<br/>CLASS: Gate<br/>────────<br/>IN: ok: bool, latency_ms: float<br/>OUT: None — updates rolling window + EWMA<br/>────────<br/>⚠ window and EWMA serve different purposes, easy to break one editing the other"]
+    GT4["<b>Gate.evaluate()</b><br/>gate.py:484<br/>CLASS: Gate<br/>────────<br/>IN: (none, self only)<br/>OUT: float — current_limit<br/>────────<br/>AIMD decision, called every tick · ⚠ can hold steady many ticks if traffic sparse"]
+    GT5["<b>Gate.current_p95_latency_seconds()</b><br/>gate.py:410<br/>CLASS: Gate<br/>────────<br/>IN: (none)<br/>OUT: float — blended bootstrap→live p95 estimate<br/>────────<br/>the ONE sanctioned p95 read path"]
+    GT6["<b>Gate.in_decrease_state()</b><br/>gate.py:537<br/>CLASS: Gate<br/>────────<br/>IN: (none)<br/>OUT: bool — last evaluate() outcome"]
+  end
+  GT1 --> GT2
+  GT1 --> GT3
+  GT1 --> GT4
+  GT3 -- "feeds" --> GT5
+  GT2 -- "feeds" --> GT5
+  GT4 -- "uses" --> GM1
+  GT4 -- "sets p95_latency_ms" --> GT5
+  GT4 -- "sets _last_evaluate_was_decrease" --> GT6
+
+  subgraph SG13["A3 · indexed_store.py — IndexedDict class"]
+    IX1["<b>IndexedDict.__init__(key_fn, index, lock)</b><br/>indexed_store.py:55<br/>CLASS: IndexedDict<br/>────────<br/>IN: key_fn: Callable, index: dict, lock: RLock<br/>OUT: None"]
+    IX2["<b>IndexedDict._index_key(record)</b><br/>indexed_store.py:69<br/>CLASS: IndexedDict<br/>────────<br/>IN: record: dict<br/>OUT: key | None<br/>────────<br/>⚠ swallows ALL exceptions from key_fn silently"]
+    IX3["<b>IndexedDict.__setitem__(uid, value)</b><br/>indexed_store.py:75<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str, value: dict<br/>OUT: None<br/>────────<br/>⚠ depends on 'never mutate in place' convention"]
+    IX4["<b>IndexedDict.__delitem__(uid)</b><br/>indexed_store.py:87<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str<br/>OUT: None<br/>────────<br/>raises KeyError if uid absent, unlike pop()"]
+    IX5["<b>IndexedDict.pop(uid, default)</b><br/>indexed_store.py:96<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str, default: Any (optional)<br/>OUT: value removed"]
+    IX6["<b>IndexedDict.setdefault(uid, default)</b><br/>indexed_store.py:106<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str, default: Any<br/>OUT: existing or default value<br/>────────<br/>⚠ relies on lock being an RE-ENTRANT RLock"]
+    IX7["<b>IndexedDict.update(*args, **kwargs)</b><br/>indexed_store.py:114<br/>CLASS: IndexedDict<br/>────────<br/>IN: *args/**kwargs (dict-like)<br/>OUT: None"]
+    IX8["<b>IndexedDict.clear()</b><br/>indexed_store.py:120<br/>CLASS: IndexedDict<br/>────────<br/>IN: (none)<br/>OUT: None"]
+    IX9["<b>IndexedDict.get_or_create(lookup_key, factory)</b><br/>indexed_store.py:125<br/>CLASS: IndexedDict<br/>────────<br/>IN: lookup_key, factory: Callable<br/>OUT: (uid, created: bool)<br/>────────<br/>⚠ factory must NOT re-acquire this lock"]
+  end
+  IX2 --> IX3
+  IX2 --> IX4
+  IX2 --> IX5
+  IX2 --> IX9
+  IX6 -- "delegates to" --> IX3
+  IX7 -- "per item, delegates to" --> IX3
+  IX8 -- "per key, calls" --> IX4
+
+  subgraph SG14["A3 · infra_stream.py — Firebase listener & event merge"]
+    IE1["<b>_handle_infra_event(event, firebase_path)</b><br/>infra_stream.py:29<br/>────────<br/>IN: event, firebase_path: str<br/>OUT: None<br/>────────<br/>single listener callback for all 3 streams · ⚠ bare except swallows any handler error"]
+    IE2["<b>_merge_presence_event(key, event)</b><br/>infra_stream.py:55<br/>────────<br/>IN: key: str, event<br/>OUT: None<br/>────────<br/>⚠ mutates state[key] list in place"]
+    IE3["<b>_merge_projects_event(event)</b><br/>infra_stream.py:79<br/>────────<br/>IN: event<br/>OUT: None<br/>────────<br/>⚠ deep-field update dropped if top-level entry missing"]
+    IE4["<b>_recalc_offline()</b><br/>infra_stream.py:22<br/>────────<br/>IN: (none)<br/>OUT: None — recomputes LIVE_STATE['offline']<br/>────────<br/>⚠ O(n) full recompute, no lock"]
+    IE5["<b>_ensure_project_local_folders()</b><br/>infra_stream.py:102<br/>────────<br/>IN: (none)<br/>OUT: None — mkdir per known project"]
+    IE6["<b>start_infrastructure_stream(server_name)</b><br/>infra_stream.py:113<br/>────────<br/>IN: server_name: str<br/>OUT: None<br/>────────<br/>⚠ partial subscription possible (2 of 3 live)"]
+    IE7["<b>stop_all_streams()</b><br/>infra_stream.py:130<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ must mutate _active_listeners, never rebind"]
+  end
+  IE1 -- "dispatches by firebase_path" --> IE2
+  IE1 -- "dispatches by firebase_path" --> IE3
+  IE1 --> IE4
+  IE1 --> IE5
+  IE2 -- "for registered/online events" --> IE4
+  IE3 -- "feeds" --> IE5
+  IE6 -- "registers callback" --> IE1
+  IE2 -- "validates via" --> ID2
+
+  subgraph SG15["A3 · infra_stream.py — server/project registration & status"]
+    IR1["<b>ensure_dirs()</b><br/>infra_stream.py:160<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ NO error handling at all"]
+    IR2["<b>register_server(name)</b><br/>infra_stream.py:166<br/>────────<br/>IN: name: str<br/>OUT: str — success/error message<br/>────────<br/>⚠ error returned as plain string, not exception/bool"]
+    IR3["<b>mark_online(name)</b><br/>infra_stream.py:182<br/>────────<br/>IN: name: str<br/>OUT: None<br/>────────<br/>⚠ no name validation"]
+    IR4["<b>mark_offline(name)</b><br/>infra_stream.py:190<br/>────────<br/>IN: name: str<br/>OUT: None<br/>────────<br/>⚠ deletes node, no offline timestamp kept"]
+    IR5["<b>get_status_snapshot()</b><br/>infra_stream.py:195<br/>────────<br/>IN: (none)<br/>OUT: dict — status snapshot<br/>────────<br/>⚠ not a fully atomic snapshot across fields"]
+    IR6["<b>read_projects()</b><br/>infra_stream.py:212<br/>────────<br/>IN: (none)<br/>OUT: list[[id, name]]<br/>────────<br/>⚠ silently drops non-dict project entries"]
+    IR7["<b>register_project(name)</b><br/>infra_stream.py:220<br/>────────<br/>IN: name: str<br/>OUT: None — creates project, assigns sequential id<br/>────────<br/>⚠ duplicate check against LOCAL cache — race risk"]
+    IR8["<b>get_project_dir(project_name)</b><br/>infra_stream.py:242<br/>────────<br/>IN: project_name: str<br/>OUT: Path — SERVER_DIR/project_name"]
+  end
+  IR2 --> IR1
+  IR7 --> IR1
+  IR5 --> IR6
+  IR7 -- "uses" --> IR6
+  IR7 -- "device identity" --> ID1
+  IR7 -- "atomic multi-path write via _fb_ref('/').update()" --> FB3
+  IR2 -- "full overwrite" --> FB4
+  IR3 --> FB4
+  IR4 --> FB7
+  IR5 --> FB2
+  IR7 -- "new project flows back through" --> IE3
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS (A1/A2 ↔ A3) — resolving A1's EXT_GATE stub,
+%% plus new real connections found while reading A3's Connections text.
+%% =====================================================================
+
+  D1 -- "constructs 3 gates (admission/bandwidth/disk_io)" --> GT1
+  D3 -- "seeds" --> GT2
+  D3 -- "via rate_to_bytes_per_sec()" --> GM2
+
+%% =====================================================================
 %% CROSS-BATCH CONNECTIONS (A1 ↔ A2) — resolving A1's EXT_FLEET stub
 %% now that fleet_client.py is real, plus calibration.py/apply_ops.py's
 %% real calls into drive_client.py.
@@ -298,6 +399,20 @@ flowchart TD
   TL6 -- "reads: fallback if Firebase has neither" --> G23
   TL6 -- "reads: fallback if Firebase has neither" --> G24
 
+  GT1 -- "reads: validates name against" --> G25
+  IE2 -- "writes: registered/online list" --> G26
+  IE3 -- "writes: projects dict" --> G26
+  IE4 -- "reads+writes: offline/registered/online" --> G26
+  IE5 -- "reads: projects dict" --> G26
+  IR5 -- "reads: registered/online/offline lists" --> G26
+  IR6 -- "reads: projects dict" --> G26
+  IR7 -- "reads: projects dict (duplicate check)" --> G26
+  IE6 -- "writes: appends listener" --> G27
+  IE7 -- "reads+writes: iterates & clears in place" --> G27
+  IR1 -- "reads: SERVER_DIR + APP_DIR paths" --> G28
+  IE5 -- "reads: SERVER_DIR path" --> G28
+  IR8 -- "reads: SERVER_DIR path" --> G28
+
 %% =====================================================================
 %% EXTERNAL DEPENDENCIES — outside A1 scope (not yet analyzed/drawn).
 %% One consolidated node per external file; rewired to real nodes as
@@ -307,8 +422,10 @@ flowchart TD
   EXT_TM(["throttle_monitor.py<br/>— not yet drawn"])
   EXT_STATE(["state.py<br/>— not yet drawn"])
   EXT_SO(["sync_ops.py<br/>— not yet drawn"])
-  EXT_GATE(["gate.py<br/>— not yet drawn"])
   EXT_INV(["inventory.py<br/>— not yet drawn"])
+  EXT_SETUP(["setup.py / GUI first run<br/>— not yet drawn"])
+  EXT_STREAMBRIDGE(["stream_bridge.py<br/>— batch A7, not yet drawn"])
+  EXT_JOURNAL(["journal.py<br/>— batch A5, text done, not yet drawn"])
 
   EXT_TM -- "every tick: new_limit" --> P2
   EXT_TM -- "every tick: new_limit" --> P3
@@ -321,19 +438,28 @@ flowchart TD
   EXT_TM -- "every tick: is_global_cooldown_active()" --> CH2
   EXT_TM -- "every FLEET_UPKEEP_EVERY_N_TICKS: write_heartbeat()" --> CH4
   EXT_TM -- "every FLEET_UPKEEP_EVERY_N_TICKS: reclaim_stale_leases()" --> CH5
+  EXT_TM -- "every tick: Gate.evaluate()" --> GT4
+  EXT_TM -- "combines with Gate.current_p95_latency_seconds()" --> GT5
+  EXT_TM -- "calls" --> GM3
+  EXT_TM -- "_derive_small_pool_target(), Section 7C: in_decrease_state()" --> GT6
 
   P4 -- "op metadata" --> EXT_STATE
   P5 -- "op metadata" --> EXT_STATE
   P7 -- "item_uuid" --> EXT_STATE
+  IE1 -- "fires GUI update: _fire_gui_update()" --> EXT_STATE
+  EXT_STATE -- "_adjust_velocity() calls" --> GT3
 
   EXT_SO -- "calls: chunk_count" --> D9
   EXT_SO -- "real chunk upload" --> DR2
 
-  D3 -. "seeds Gate.seed_bootstrap()" .-> EXT_GATE
   P4 -. "get/save local inventory" .-> EXT_INV
   P5 -. "get/save local inventory" .-> EXT_INV
   P6 -. "get/save local inventory" .-> EXT_INV
   P7 -. "get/save local inventory" .-> EXT_INV
+
+  EXT_SETUP -- "calls" --> IR2
+  IE7 -- "flushes dirty checkpoints: _flush_checkpoint()" --> EXT_JOURNAL
+  IE7 -. "shares _active_listeners (must mutate in place)" .-> EXT_STREAMBRIDGE
 
 %% =====================================================================
 %% STYLING
@@ -348,5 +474,7 @@ flowchart TD
   class P2,P3,C2,C4,C8,C11,S1,S2,S5,D2,D3,D4,D5,D6,D7,D8,D9 clean
   class DR1,DR2,DR3,DR4,FB1,FB3,FB4,FB5,FB6,FB7,FB8,FB9,FB11,ID1,CQ3,TL1,TL3,TL5,CH1,CH2,CH5,CH6 risky
   class FB2,FB10,ID2,CQ1,CQ2,CQ4,TL2,TL4,TL6,CH3,CH4,CH7,CH8 clean
-  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24 global
-  class EXT_MOD,EXT_TM,EXT_STATE,EXT_SO,EXT_GATE,EXT_INV,EXT_TESTS ext
+  class GM1,GM2,GM3,GT1,GT2,GT3,GT4,IX2,IX3,IX6,IX9,IE1,IE2,IE3,IE4,IE6,IE7,IR1,IR2,IR3,IR4,IR5,IR6,IR7 risky
+  class GT5,GT6,IX1,IX4,IX5,IX7,IX8,IE5,IR8 clean
+  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28 global
+  class EXT_MOD,EXT_TM,EXT_STATE,EXT_SO,EXT_INV,EXT_TESTS,EXT_SETUP,EXT_STREAMBRIDGE,EXT_JOURNAL ext
