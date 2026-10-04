@@ -50,6 +50,25 @@ flowchart TD
     G33[["_name_index<br/>(module global dict)<br/>inventory.py<br/>— shared reverse-lookup, wired into IndexedDict shelves"]]
     G34[["_project_locks<br/>(module global dict of RLocks)<br/>inventory.py"]]
     G35[["TRANSFER_TIMEOUT<br/>janitor.py constant"]]
+    G36[["_checkpoint_pending<br/>(module global dict: project → count/timer)<br/>journal.py"]]
+    G37[["_IS_WINDOWS<br/>(platform constant/flag)<br/>readiness.py"]]
+    G38[["RECONCILE_CACHE<br/>(lock-guarded module global dict)<br/>reconciliation.py<br/>— verified (mtime,size) per uuid"]]
+    G39[["RECONCILE_INTERVAL = 10min<br/>+ per-project last-run timestamps<br/>reconciliation.py"]]
+    G40[["TRANSFER_SEMAPHORE<br/>(ElasticWorkerPool instance)<br/>state.py module global"]]
+    G41[["LARGE_PAYLOAD_SEMAPHORE<br/>(ElasticWorkerPool instance + own lock)<br/>state.py module global"]]
+    G42[["SYNC_DISPATCH_POOL<br/>(ElasticWorkerPool instance)<br/>state.py module global<br/>— additive-only, nothing submits yet"]]
+    G43[["LOCAL_GATES<br/>(module global dict: gate_name → Gate)<br/>state.py"]]
+    G44[["LOCAL_BASELINE_MBPS_LARGE<br/>(module global float | None)<br/>state.py"]]
+    G45[["completion deques<br/>(file-timestamp + byte-count, 1hr pruned)<br/>state.py module global"]]
+    G46[["_RECEIVER_WRITTEN<br/>(module global set)<br/>state.py"]]
+    G47[["_SENDER_UPLOADING<br/>(module global dict: path_key → timestamp)<br/>state.py"]]
+    G48[["current_wait_delay<br/>+ MIN_DELAY/MAX_DELAY<br/>state.py module global + constants"]]
+    G49[["_gui_root<br/>(module global, Tk root)<br/>state.py"]]
+    G50[["_gui_callback<br/>(module global, Callable)<br/>state.py"]]
+    G51[["_ready_events<br/>(module global dict: file_uuid → Event)<br/>state.py"]]
+    G52[["_folder_ready_events<br/>(module global dict: folder_uuid → Event)<br/>state.py"]]
+    G53[["_last_applied_gsid<br/>(module global dict: file_uuid → gsid)<br/>state.py"]]
+    G54[["_journal_pending_seen<br/>(module global dict: project → set of gsids)<br/>state.py"]]
   end
 
 %% =====================================================================
@@ -406,6 +425,194 @@ flowchart TD
   JN3 -- "calls" --> FB7
 
 %% =====================================================================
+%% BATCH A5 — journal.py, readiness.py, reconciliation.py, replay.py (19 functions)
+%% =====================================================================
+
+  subgraph SG20["A5 · journal.py — write/read journal & checkpoints"]
+    JL1["<b>journal_path(project)</b><br/>journal.py:49<br/>────────<br/>IN: project: str<br/>OUT: str — Firebase path"]
+    JL2["<b>checkpoint_path(project)</b><br/>journal.py:53<br/>────────<br/>IN: project: str<br/>OUT: str — this device's live checkpoint path"]
+    JL3["<b>_next_gsid()</b><br/>journal.py:65<br/>────────<br/>IN: (none)<br/>OUT: str — sortable gsid (epoch-ms + uuid4 suffix)<br/>────────<br/>⚠ every ordering comparison in the codebase depends on this exact format"]
+    JL4["<b>write_journal_entry(project, action, item_uuid, meta)</b><br/>journal.py:72<br/>────────<br/>IN: project, action, item_uuid: str, meta: dict<br/>OUT: str — generated gsid<br/>────────<br/>⚠ caller can't know if the Firebase broadcast actually succeeded"]
+    JL5["<b>get_checkpoint(project)</b><br/>journal.py:91<br/>────────<br/>IN: project: str<br/>OUT: str — gsid, '' if none<br/>────────<br/>⚠ read failure silently treated as 'no checkpoint yet'"]
+    JL6["<b>set_checkpoint(project, gsid)</b><br/>journal.py:112<br/>────────<br/>IN: project: str, gsid: str<br/>OUT: None<br/>────────<br/>debounced: flushes at 50 writes OR 2.0s"]
+    JL7["<b>_flush_checkpoint(project)</b><br/>journal.py:132<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ failure leaves pending counter/timer stale, delaying next flush"]
+    JL8["<b>safe_checkpoint_path(project)</b><br/>journal.py:151<br/>────────<br/>IN: project: str<br/>OUT: str — SECOND Firebase node path (checkpoints_safe)<br/>────────<br/>⚠ mixing this up with checkpoint_path() reintroduces a premature-deletion bug"]
+    JL9["<b>publish_safe_checkpoint(project)</b><br/>journal.py:155<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ silent failure here blocks the WHOLE project's journal pruning, not just this device"]
+  end
+  JL4 --> JL1
+  JL4 --> JL3
+  JL4 --> FB4
+  JL6 --> JL7
+  JL9 --> JL5
+  JL9 --> FB4
+  JL9 -- "calls" --> ST29
+
+  subgraph SG21["A5 · readiness.py — pre-dispatch readiness gate"]
+    RD1["<b>_estimate_total_chunks(path)</b><br/>readiness.py:56<br/>────────<br/>IN: path: str<br/>OUT: int — chunk count estimate (min 1)<br/>────────<br/>⚠ any OSError treated as 'not huge' (returns 1)"]
+    RD2["<b>_exclusive_open_probe(path)</b><br/>readiness.py:72<br/>────────<br/>IN: path: str<br/>OUT: bool — open succeeded?<br/>────────<br/>⚠ only meaningful proof on Windows, per module's own caution"]
+    RD3["<b>_wait_for_stability(path, max_checks, poll_seconds)</b><br/>readiness.py:91<br/>────────<br/>IN: path: str, max_checks: int, poll_seconds: float<br/>OUT: bool — file appears stable?<br/>────────<br/>⚠ unstable result is logged only, never blocks dispatch"]
+    RD4["<b>gate_before_dispatch(path)</b><br/>readiness.py:113<br/>────────<br/>IN: path: str<br/>OUT: None — never blocks/raises<br/>────────<br/>by design, can only reduce, never guarantee against, the sharing-violation failure mode"]
+  end
+  RD4 --> RD1
+  RD4 --> RD2
+  RD4 --> RD3
+
+  subgraph SG22["A5 · reconciliation.py — self-healing consistency pass"]
+    RC1["<b>_reconcile_cache_get(uuid)</b><br/>reconciliation.py:62<br/>────────<br/>IN: uuid: str<br/>OUT: (mtime, size) tuple | None"]
+    RC2["<b>_reconcile_cache_set(uuid, mtime, size)</b><br/>reconciliation.py:66<br/>────────<br/>IN: uuid: str, mtime: float, size: int<br/>OUT: None"]
+    RC3["<b>_reconcile_cache_clear(uuid)</b><br/>reconciliation.py:70<br/>────────<br/>IN: uuid: str<br/>OUT: None"]
+    RC4["<b>run_reconciliation(project)</b><br/>reconciliation.py:74<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>throttled to once/10min/project · ⚠ mtime+size cache hash-skip has a narrow false-positive window; 500-entry cap means large first-time reconciliation spans multiple cycles"]
+  end
+  RC4 --> RC1
+  RC4 --> RC2
+  RC4 --> RC3
+  RC4 --> FB9
+  RC4 --> JL1
+  RC4 -- "mints fresh gsid for forced re-apply" --> JL3
+  RC4 -- "re-triggers with fresh gsid" --> C1
+  RC4 -- "reads: skip if uuid already in-flight" --> G3
+  RC4 --> FL3
+  RC4 --> CR5
+
+  subgraph SG23["A5 · replay.py — journal replay on startup/reconnect"]
+    RP1["<b>replay_journal(project)</b><br/>replay.py:39<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ correctness depends on checkpoint never again being read as a skip-gate (discipline only, not structurally enforced)"]
+    RP2["<b>_apply_journal_entry(entry)</b><br/>replay.py:97<br/>────────<br/>IN: entry: dict<br/>OUT: None<br/>────────<br/>⚠ unknown action silently dropped, not errored"]
+  end
+  RP1 --> JL1
+  RP1 -- "range-trim only" --> JL5
+  RP1 -- "advances bookmark" --> JL6
+  RP1 --> FB9
+  RP1 --> ID1
+  RP1 --> RP2
+  RP2 --> P4
+  RP2 --> C1
+  RP2 --> P5
+  RP2 --> P6
+  RP2 --> P7
+
+%% =====================================================================
+%% BATCH A6 — state.py (29 functions, one file). This resolves EXT_STATE
+%% completely — every prior batch's "calls into state.py" edges become
+%% real now.
+%% =====================================================================
+
+  subgraph SG24["A6 · state.py — pool sizing (TRANSFER / LARGE_PAYLOAD / SYNC_DISPATCH)"]
+    ST1["<b>resize_transfer_semaphore(new_limit)</b><br/>state.py:126<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new lane count"]
+    ST2["<b>resize_large_payload_semaphore(new_limit)</b><br/>state.py:243<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new lane count"]
+    ST3["<b>_initial_sync_dispatch_pool_limit()</b><br/>state.py:337<br/>────────<br/>IN: (none)<br/>OUT: int — initial lane count<br/>────────<br/>⚠ lazy import avoids a real load-time circular import"]
+    ST4["<b>resize_sync_dispatch_pool(new_limit)</b><br/>state.py:382<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new lane count<br/>────────<br/>provably inert until later subsections land"]
+  end
+
+  subgraph SG25["A6 · state.py — gate init, chunk/completion reporting & velocity"]
+    ST5["<b>get_local_baseline_mbps_large()</b><br/>state.py:473<br/>────────<br/>IN: (none)<br/>OUT: float | None"]
+    ST6["<b>initialize_local_gates(force)</b><br/>state.py:483<br/>────────<br/>IN: force: bool<br/>OUT: None<br/>────────<br/>⚠ double-checked skip pattern has a theoretical race on concurrent first call"]
+    ST7["<b>report_chunk_result(gate_name, ok, latency_ms)</b><br/>state.py:541<br/>────────<br/>IN: gate_name: str, ok: bool, latency_ms: float<br/>OUT: None<br/>────────<br/>⚠ silently no-ops if LOCAL_GATES doesn't have the gate yet"]
+    ST8["<b>record_file_completed(chunk_count, byte_count)</b><br/>state.py:571<br/>────────<br/>IN: chunk_count: int, byte_count: int|None<br/>OUT: None"]
+    ST9["<b>get_recent_completions(window_seconds)</b><br/>state.py:591<br/>────────<br/>IN: window_seconds: float<br/>OUT: list — filtered completions"]
+    ST10["<b>_adjust_velocity()</b><br/>state.py:781<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ ok/latency_ms semantics for the admission-gate sample is a flagged open design question"]
+  end
+  ST6 --> ST5
+  ST7 -- "feeds" --> GT3
+  ST8 -- "feeds" --> ST9
+
+  subgraph SG26["A6 · state.py — project state & receiver/sender path marks"]
+    ST11["<b>_ensure_project_state(project)</b><br/>state.py:618<br/>────────<br/>IN: project: str<br/>OUT: None"]
+    ST12["<b>_mark_receiver_path(path)</b><br/>state.py:637<br/>────────<br/>IN: path: str<br/>OUT: None<br/>────────<br/>⚠ lowercased key, edge case on case-sensitive filesystems"]
+    ST13["<b>_unmark_receiver_path(path)</b><br/>state.py:646<br/>────────<br/>IN: path: str<br/>OUT: None"]
+    ST14["<b>_is_receiver_path(path)</b><br/>state.py:655<br/>────────<br/>IN: path: str<br/>OUT: bool"]
+    ST15["<b>_mark_sender_uploading(path_key)</b><br/>state.py:691<br/>────────<br/>IN: path_key: str<br/>OUT: None<br/>────────<br/>⚠ wall-clock timestamp, vulnerable to clock adjustment"]
+    ST16["<b>_unmark_sender_uploading(path_key)</b><br/>state.py:699<br/>────────<br/>IN: path_key: str<br/>OUT: None"]
+    ST17["<b>_is_sender_uploading(path_key)</b><br/>state.py:712<br/>────────<br/>IN: path_key: str<br/>OUT: bool"]
+    ST18["<b>_reap_stale_sender_marks()</b><br/>state.py:719<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ same wall-clock vulnerability as _mark_sender_uploading"]
+  end
+  ST11 -- "reads+writes: creates entry if absent" --> G8
+
+  subgraph SG27["A6 · state.py — GUI update bridge"]
+    ST19["<b>set_gui_root(root)</b><br/>state.py:743<br/>────────<br/>IN: root: Tk<br/>OUT: None"]
+    ST20["<b>set_gui_callback(callback)</b><br/>state.py:749<br/>────────<br/>IN: callback: Callable<br/>OUT: None"]
+    ST21["<b>_fire_gui_update()</b><br/>state.py:759<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>throttled max 0.5s · ⚠ GUI update silently fails if root destroyed mid-call"]
+  end
+
+  subgraph SG28["A6 · state.py — ready events (file & folder)"]
+    ST22["<b>get_or_create_ready_event(file_uuid)</b><br/>state.py:854<br/>────────<br/>IN: file_uuid: str<br/>OUT: threading.Event<br/>────────<br/>⚠ caller must call BEFORE download thread starts — timing contract, unenforced"]
+    ST23["<b>clear_ready_event(file_uuid)</b><br/>state.py:878<br/>────────<br/>IN: file_uuid: str<br/>OUT: None<br/>────────<br/>⚠ a forgotten call leaks one Event per file (slow, bounded leak)"]
+    ST24["<b>get_or_create_folder_ready_event(folder_uuid)</b><br/>state.py:1020<br/>────────<br/>IN: folder_uuid: str<br/>OUT: threading.Event<br/>────────<br/>closes a race self-inflicted by Journal event sharding"]
+  end
+
+  subgraph SG29["A6 · state.py — per-uuid journal gsid tracking & safe prune floor"]
+    ST25["<b>get_last_applied_gsid(file_uuid)</b><br/>state.py:912<br/>────────<br/>IN: file_uuid: str<br/>OUT: str — gsid, '' if none"]
+    ST26["<b>set_last_applied_gsid(file_uuid, gsid)</b><br/>state.py:922<br/>────────<br/>IN: file_uuid: str, gsid: str<br/>OUT: None<br/>────────<br/>⚠ empty file_uuid silently no-ops at debug level only"]
+    ST27["<b>mark_journal_seen(project, gsid)</b><br/>state.py:960<br/>────────<br/>IN: project: str, gsid: str<br/>OUT: None<br/>────────<br/>⚠ must always be paired with mark_journal_confirmed() or the prune floor freezes forever"]
+    ST28["<b>mark_journal_confirmed(project, gsid)</b><br/>state.py:975<br/>────────<br/>IN: project: str, gsid: str<br/>OUT: None<br/>────────<br/>⚠ double-confirm or confirming a never-seen gsid is silently accepted"]
+    ST29["<b>get_safe_prune_floor(project, fallback)</b><br/>state.py:992<br/>────────<br/>IN: project: str, fallback: str<br/>OUT: str — floor gsid<br/>────────<br/>⚠ one permanently-stuck seen-gsid depresses this floor forever, undetected"]
+  end
+  ST27 -- "adds to pending set" --> ST29
+  ST28 -- "removes from pending set" --> ST29
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS — resolving EXT_STATE (every batch A1–A5 that
+%% pointed at it) plus new real connections found in A6's own text.
+%% =====================================================================
+
+  P4 --> ST12
+  P4 --> ST13
+  P5 --> ST12
+  P5 --> ST13
+  P7 --> ST12
+  IE1 --> ST21
+  ST10 --> GT3
+  JN1 --> ST18
+  JL9 --> ST29
+  RP1 --> ST25
+  RP1 --> ST26
+  ST6 --> D1
+  C9 --> ST7
+  C7 --> ST7
+  C3 --> ST22
+  C6 --> ST22
+  C6 --> ST23
+  C1 --> ST24
+  C1 --> ST25
+  C1 --> ST26
+
+  EXT_TM --> ST5
+  EXT_TM --> ST6
+  EXT_TM --> ST9
+  EXT_TM -- "reads: current_wait_delay" --> G48
+  EXT_SO --> ST7
+  EXT_SO --> ST8
+  EXT_SO --> ST10
+  EXT_SO --> ST16
+  EXT_MOD --> ST3
+  EXT_STREAMBRIDGE --> ST11
+  EXT_STREAMBRIDGE --> ST22
+  EXT_STREAMBRIDGE --> ST24
+  EXT_STREAMBRIDGE --> ST25
+  EXT_STREAMBRIDGE --> ST26
+  EXT_STREAMBRIDGE --> ST27
+  EXT_STREAMBRIDGE --> ST28
+  RP1 --> ST27
+  RP1 --> ST28
+  EXT_WATCHER --> ST14
+  EXT_WATCHER --> ST15
+  EXT_WATCHER --> ST17
+  EXT_SETUP --> ST19
+  EXT_SETUP --> ST20
+  ST10 -- "calls" --> EXT_UTILS
+  ST1 -- "exposes _current_lanes, read by" --> EXT_TESTS
+  ST2 -- "exposes _current_large_lanes, read by" --> EXT_TESTS
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS (A3/A4 → A5) — resolving EXT_JOURNAL and
+%% EXT_RECON stubs now that journal.py/reconciliation.py are real.
+%% =====================================================================
+
+  IE7 --> JL7
+  JN3 --> JL9
+  JN1 --> RC4
+  EXT_STREAMBRIDGE -- "bootstrap path presumably calls" --> RP1
+
+%% =====================================================================
 %% CROSS-BATCH CONNECTIONS (A1 ↔ A4) — resolving A1's EXT_INV stub, plus
 %% new real connections found while reading A4's Connections text.
 %% =====================================================================
@@ -537,6 +744,46 @@ flowchart TD
   JN2 -- "reads: stale threshold" --> G35
   JN2 -- "reads: registered_servers" --> G26
 
+  JL6 -- "writes: updates pending count/timer" --> G36
+  JL7 -- "reads+writes: resets pending count/timer" --> G36
+  RD2 -- "reads: platform check" --> G37
+  RD4 -- "reads: platform check" --> G37
+  RC1 -- "reads: cached stamp" --> G38
+  RC2 -- "writes: cached stamp" --> G38
+  RC3 -- "writes: removes cached stamp" --> G38
+  RC4 -- "reads+writes: throttle check + updates last-run" --> G39
+
+  ST1 -- "reads+writes: resize()" --> G40
+  ST2 -- "reads+writes: resize()" --> G41
+  ST3 -- "writes: constructs" --> G42
+  ST4 -- "reads+writes: resize()" --> G42
+  ST6 -- "writes: populates" --> G43
+  ST6 -- "writes: populates" --> G44
+  ST7 -- "reads: looks up gate by name" --> G43
+  ST5 -- "reads" --> G44
+  ST8 -- "writes: appends + prunes" --> G45
+  ST9 -- "reads: filters within window" --> G45
+  ST12 -- "writes: adds" --> G46
+  ST13 -- "writes: removes" --> G46
+  ST14 -- "reads: membership check" --> G46
+  ST15 -- "writes: adds w/ timestamp" --> G47
+  ST16 -- "writes: removes" --> G47
+  ST17 -- "reads: membership check" --> G47
+  ST18 -- "reads+writes: scans + clears stale" --> G47
+  ST10 -- "reads+writes: adjusts, clamped" --> G48
+  ST19 -- "writes: registers" --> G49
+  ST21 -- "reads" --> G49
+  ST20 -- "writes: registers" --> G50
+  ST21 -- "reads" --> G50
+  ST22 -- "reads+writes: get-or-create" --> G51
+  ST23 -- "writes: removes" --> G51
+  ST24 -- "reads+writes: get-or-create" --> G52
+  ST25 -- "reads" --> G53
+  ST26 -- "writes" --> G53
+  ST27 -- "writes: adds to per-project set" --> G54
+  ST28 -- "writes: removes from per-project set" --> G54
+  ST29 -- "reads: smallest outstanding gsid" --> G54
+
 %% =====================================================================
 %% EXTERNAL DEPENDENCIES — outside A1 scope (not yet analyzed/drawn).
 %% One consolidated node per external file; rewired to real nodes as
@@ -544,12 +791,11 @@ flowchart TD
 %% =====================================================================
 
   EXT_TM(["throttle_monitor.py<br/>— not yet drawn"])
-  EXT_STATE(["state.py<br/>— not yet drawn"])
   EXT_SO(["sync_ops.py<br/>— not yet drawn"])
   EXT_SETUP(["setup.py / GUI first run<br/>— not yet drawn"])
   EXT_STREAMBRIDGE(["stream_bridge.py<br/>— batch A7, not yet drawn"])
-  EXT_JOURNAL(["journal.py<br/>— batch A5, text done, not yet drawn"])
-  EXT_RECON(["reconciliation.py<br/>— batch A5, text done, not yet drawn"])
+  EXT_UTILS(["utils.py<br/>— not yet drawn"])
+  EXT_WATCHER(["watcher.py<br/>— not yet drawn"])
 
   EXT_TM -- "every tick: new_limit" --> P2
   EXT_TM -- "every tick: new_limit" --> P3
@@ -567,22 +813,16 @@ flowchart TD
   EXT_TM -- "calls" --> GM3
   EXT_TM -- "_derive_small_pool_target(), Section 7C: in_decrease_state()" --> GT6
 
-  P4 -- "op metadata" --> EXT_STATE
-  P5 -- "op metadata" --> EXT_STATE
-  P7 -- "item_uuid" --> EXT_STATE
-  IE1 -- "fires GUI update: _fire_gui_update()" --> EXT_STATE
-  EXT_STATE -- "_adjust_velocity() calls" --> GT3
 
   EXT_SO -- "calls: chunk_count" --> D9
   EXT_SO -- "real chunk upload" --> DR2
 
   EXT_SETUP -- "calls" --> IR2
-  IE7 -- "flushes dirty checkpoints: _flush_checkpoint()" --> EXT_JOURNAL
   IE7 -. "shares _active_listeners (must mutate in place)" .-> EXT_STREAMBRIDGE
 
-  JN1 -- "calls: _reap_stale_sender_marks()" --> EXT_STATE
-  JN1 -- "calls: run_reconciliation()" --> EXT_RECON
-  JN3 -- "calls: publish_safe_checkpoint()" --> EXT_JOURNAL
+
+  RC4 -- "calls: utils._sha256()" --> EXT_UTILS
+  EXT_WATCHER -- "calls, per file, after dup-tracking checks" --> RD4
 
 %% =====================================================================
 %% STYLING
@@ -601,5 +841,9 @@ flowchart TD
   class GT5,GT6,IX1,IX4,IX5,IX7,IX8,IE5,IR8 clean
   class PL3,FL2,FL3,FL5,FL7,FL8,FL9,FL10,CR1,CR2,CR3,CR4,CR5,CR6,CR7,CR8,CR9,CR10,JN1,JN2,JN3 risky
   class PL1,PL2,PL4,FL1,FL4,FL6 clean
-  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35 global
-  class EXT_MOD,EXT_TM,EXT_STATE,EXT_SO,EXT_TESTS,EXT_SETUP,EXT_STREAMBRIDGE,EXT_JOURNAL,EXT_RECON ext
+  class JL3,JL4,JL5,JL7,JL8,JL9,RD1,RD2,RD3,RD4,RC4,RP1,RP2 risky
+  class JL1,JL2,JL6,RC1,RC2,RC3 clean
+  class ST3,ST6,ST7,ST12,ST15,ST18,ST21,ST22,ST23,ST26,ST27,ST28,ST29 risky
+  class ST1,ST2,ST4,ST5,ST8,ST9,ST10,ST11,ST13,ST14,ST16,ST17,ST19,ST20,ST24,ST25 clean
+  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40,G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54 global
+  class EXT_MOD,EXT_TM,EXT_SO,EXT_TESTS,EXT_SETUP,EXT_STREAMBRIDGE,EXT_UTILS,EXT_WATCHER ext
