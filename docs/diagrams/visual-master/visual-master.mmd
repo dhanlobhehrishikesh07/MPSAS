@@ -69,6 +69,17 @@ flowchart TD
     G52[["_folder_ready_events<br/>(module global dict: folder_uuid → Event)<br/>state.py"]]
     G53[["_last_applied_gsid<br/>(module global dict: file_uuid → gsid)<br/>state.py"]]
     G54[["_journal_pending_seen<br/>(module global dict: project → set of gsids)<br/>state.py"]]
+    G55[["TRANSFER_QUEUE_WORKERS<br/>(constant, shard count)<br/>stream_bridge.py"]]
+    G56[["_transfer_queues<br/>(module global list of Queues)<br/>stream_bridge.py"]]
+    G57[["_root_transfer_queue<br/>(module global Queue)<br/>stream_bridge.py"]]
+    G58[["_journal_queues<br/>(module global list of Queues)<br/>stream_bridge.py"]]
+    G59[["_folder_queue<br/>(module global Queue)<br/>stream_bridge.py"]]
+    G60[["REGISTRY<br/>(module-level ThreadRegistry singleton)<br/>thread_registry.py"]]
+    G61[["_gate4_limit<br/>(module global int, lock-guarded)<br/>throttle_monitor.py"]]
+    G62[["throughput/mbps breach counters<br/>(module global ints)<br/>throttle_monitor.py"]]
+    G63[["BASELINE_FILES_PER_HOUR + SUSTAINED_BREACH_TICKS<br/>+ ENABLE_THROUGHPUT_FLOOR_ENFORCEMENT<br/>throttle_monitor.py constants"]]
+    G64[["_monitor_thread + _monitor_stop<br/>(module global Thread + Event)<br/>throttle_monitor.py"]]
+    G65[["_watchers<br/>(module global dict: project → (watcher,thread), lock-guarded)<br/>watcher.py"]]
   end
 
 %% =====================================================================
@@ -550,6 +561,147 @@ flowchart TD
   ST28 -- "removes from pending set" --> ST29
 
 %% =====================================================================
+%% BATCH A7 — stream_bridge.py, sync_ops.py, thread_registry.py (30 functions)
+%% This resolves EXT_STREAMBRIDGE and EXT_SO completely.
+%% =====================================================================
+
+%% SB1 (_route) and SB9 (subscribe_project_streams) are deliberately NOT
+%% clustered: _route is used identically by both the Transfer-side and
+%% Journal-side pipelines below, and subscribe_project_streams nests a
+%% handler into each — clustering either one would create a bidirectional
+%% edge between the two pipeline clusters (Rule 7's cluster-cycle trap,
+%% hit once already when this batch was first drawn and now fixed).
+  SB1["<b>_route(file_uuid)</b><br/>stream_bridge.py:108<br/>────────<br/>IN: file_uuid: str<br/>OUT: int — shard index<br/>────────<br/>⚠ hash() randomized per-process; same uuid can shard differently across restarts"]
+  SB9["<b>subscribe_project_streams(project)</b><br/>stream_bridge.py:314<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ partial subscription possible (Journal ok, Transfer failed, or vice versa)"]
+  SB9 --> ST11
+  SB1 -- "reads: shard count" --> G55
+
+  subgraph SG30["A7 · stream_bridge.py — Transfer-side event pipeline"]
+    SB11["<b>_handle_transfer(event) [nested]</b><br/>stream_bridge.py:321<br/>────────<br/>IN: event (closure: project)<br/>OUT: None — exception-wrapping shim"]
+    SB8["<b>_on_transfer_event(event, firebase_path)</b><br/>stream_bridge.py:450<br/>────────<br/>IN: event, firebase_path: str<br/>OUT: None"]
+    SB3["<b>_transfer_shard_worker(shard_id)</b><br/>stream_bridge.py:143<br/>────────<br/>IN: shard_id: int<br/>OUT: None — infinite loop, one of N daemon threads<br/>────────<br/>⚠ no q.task_done() on exception path — latent trap if anything ever .join()s this queue"]
+    SB4["<b>_root_transfer_worker()</b><br/>stream_bridge.py:168<br/>────────<br/>IN: (none)<br/>OUT: None — infinite loop, single dedicated thread<br/>────────<br/>⚠ same missing-task_done() gap; rev-comparison treats missing rev as 0/-1"]
+    SB2["<b>_merge_uuid_event(event, firebase_path)</b><br/>stream_bridge.py:112<br/>────────<br/>IN: event, firebase_path: str<br/>OUT: str — touched file_uuid<br/>────────<br/>⚠ must be called with PROJECT_SYNC_LOCK already held (convention, not enforced)"]
+  end
+  SB9 -. "defines (nested scope)" .-> SB11
+  SB11 --> SB8
+  SB8 -- "writes: enqueues to shard/root" --> G56
+  SB8 -- "writes: enqueues root event" --> G57
+  SB8 -- "uses" --> SB1
+  SB3 --> SB2
+  SB3 -- "reads: dequeues from shard" --> G56
+  SB4 -- "reads: dequeues" --> G57
+  SB3 -- "while holding lock, sets" --> ST22
+  SB3 -- "fires GUI update" --> ST21
+
+  subgraph SG31["A7 · stream_bridge.py — Journal-side event pipeline"]
+    SB10["<b>_handle_journal(event) [nested]</b><br/>stream_bridge.py:315<br/>────────<br/>IN: event (closure: project)<br/>OUT: None — exception-wrapping shim"]
+    SB12["<b>_on_journal_event(project, event)</b><br/>stream_bridge.py:341<br/>────────<br/>IN: project: str, event<br/>OUT: None<br/>────────<br/>⚠ root-snapshot marked-seen+routed synchronously on the callback thread itself"]
+    SB7["<b>_route_journal_entry(project, gsid, entry)</b><br/>stream_bridge.py:365<br/>────────<br/>IN: project: str, gsid: str, entry: dict<br/>OUT: None"]
+    SB5["<b>_journal_shard_worker(shard_id)</b><br/>stream_bridge.py:259<br/>────────<br/>IN: shard_id: int<br/>OUT: None — infinite loop, one of N daemon threads"]
+    SB6["<b>_folder_worker()</b><br/>stream_bridge.py:273<br/>────────<br/>IN: (none)<br/>OUT: None — infinite loop, single dedicated thread<br/>────────<br/>⚠ 'set event after processing, not after dequeue' ordering is load-bearing, easy to get backwards"]
+    SB14["<b>_process_journal_logic(project, gsid, entry)</b><br/>stream_bridge.py:391<br/>────────<br/>IN: project: str, gsid: str, entry: dict<br/>OUT: None<br/>────────<br/>⚠ no-uuid fallback path still uses the OLD scalar-checkpoint comparison, by design, narrowly scoped"]
+    SB13["<b>_touch_resume_bookmark(project, gsid)</b><br/>stream_bridge.py:383<br/>────────<br/>IN: project: str, gsid: str<br/>OUT: None<br/>────────<br/>⚠ name/docstring is the only safeguard against misuse as a skip-gate"]
+  end
+  SB9 -. "defines (nested scope)" .-> SB10
+  SB10 --> SB12
+  SB12 --> SB7
+  SB12 -- "marks seen before routing" --> ST27
+  SB7 -- "uses" --> SB1
+  SB7 -- "writes: enqueues to shard" --> G58
+  SB7 -- "writes: enqueues folder entry" --> G59
+  SB5 -- "reads: dequeues from shard" --> G58
+  SB6 -- "reads: dequeues" --> G59
+  SB6 -- "after processing, sets" --> ST24
+  SB5 --> SB14
+  SB6 --> SB14
+  SB14 --> SB13
+  SB14 -- "gates on" --> ST25
+  SB14 -- "advances on success" --> ST26
+  SB14 -- "finally: unconditional" --> ST28
+  SB14 --> JL5
+  SB14 --> RP2
+  SB13 --> JL6
+
+  subgraph SG32["A7 · sync_ops.py — chunked upload pipeline"]
+    SO1["<b>sync_create_file(file_path, parent_id)</b><br/>sync_ops.py:52<br/>────────<br/>IN: file_path: str, parent_id: str<br/>OUT: None<br/>────────<br/>⚠ in-flight-mark ownership split across two code paths — easy to violate if edited separately"]
+    SO2["<b>_read_chunk_with_backoff(file_path, offset, length)</b><br/>sync_ops.py:132<br/>────────<br/>IN: file_path: str, offset: int, length: int<br/>OUT: bytes | None<br/>────────<br/>sender-side mirror of apply_ops._write_chunk_with_backoff()"]
+    SO3["<b>_upload_file_chunks(file_path, item_uuid, total_chunks, ...)</b><br/>sync_ops.py:185<br/>────────<br/>IN: file_path, item_uuid: str, total_chunks: int<br/>OUT: None<br/>────────<br/>busiest fn in batch · ⚠ 50%-success abort threshold can 'complete' a file missing up to half its chunks"]
+    SO4["<b>upload_worker(idx) [nested]</b><br/>sync_ops.py:221<br/>────────<br/>IN: idx: int (via closure)<br/>OUT: (idx, gdrive_id | None)<br/>────────<br/>⚠ missing Drive service → NO gate report at all for that chunk, silently under-counted"]
+    SO5["<b>_dispatch_chunk(idx) [nested]</b><br/>sync_ops.py:307<br/>────────<br/>IN: idx: int (via closure)<br/>OUT: None — pushes (idx,result) to chunk_done queue"]
+  end
+  SO3 -. "defines (nested scope)" .-> SO4
+  SO3 -. "defines (nested scope)" .-> SO5
+  SO5 --> SO4
+  SO4 --> SO2
+  SO3 --> SO2
+  SO3 --> D9
+  SO1 -- "submits task" --> G42
+  SO3 -- "invoked via worker-thread dispatch" --> G42
+  SO3 --> DR1
+  SO3 --> DR2
+  SO4 --> DR1
+  SO4 --> DR2
+  SO3 --> ST7
+  SO4 --> ST7
+  SO3 --> ST8
+  SO3 --> ST16
+  SO1 -- "clears in single-device path" --> ST16
+  SO3 --> JL3
+  SO3 --> FB3
+  SO3 --> FL3
+  SO3 --> FL10
+  SO1 --> CR1
+
+  subgraph SG33["A7 · sync_ops.py — folder/copy/move/delete senders"]
+    SO6["<b>sync_create_folder(folder_path, parent_id)</b><br/>sync_ops.py:385<br/>────────<br/>IN: folder_path: str, parent_id: str<br/>OUT: None"]
+    SO7["<b>sync_copy(item_uuid, dest_parent_id)</b><br/>sync_ops.py:412<br/>────────<br/>IN: item_uuid: str, dest_parent_id: str<br/>OUT: None<br/>────────<br/>⚠ Firebase/inventory committed BEFORE local copy — a failed local copy leaves a real inconsistency"]
+    SO8["<b>sync_move(item_uuid, new_parent_id)</b><br/>sync_ops.py:461<br/>────────<br/>IN: item_uuid: str, new_parent_id: str<br/>OUT: None<br/>────────<br/>⚠ performs NO actual filesystem move — metadata reparent only"]
+    SO9["<b>sync_delete(item_uuid)</b><br/>sync_ops.py:494<br/>────────<br/>IN: item_uuid: str<br/>OUT: None<br/>────────<br/>no actual filesystem delete — propagates a deletion that already happened"]
+  end
+  SO6 --> JL3
+  SO6 --> FB3
+  SO6 --> FL3
+  SO6 --> FL10
+  SO7 --> CR3
+  SO7 --> FL3
+  SO7 --> CR1
+  SO7 --> CR4
+  SO7 --> JL3
+  SO7 --> FB3
+  SO8 --> FL3
+  SO8 --> FL10
+  SO8 --> JL3
+  SO8 --> FB3
+  SO9 --> CR10
+  SO9 --> FL3
+  SO9 --> FL10
+  SO9 --> JL3
+  SO9 --> FB3
+
+  subgraph SG34["A7 · thread_registry.py — ThreadRegistry class"]
+    TR1["<b>ThreadRegistry.__init__()</b><br/>thread_registry.py:81<br/>CLASS: ThreadRegistry<br/>────────<br/>IN: (none)<br/>OUT: None — constructs empty lock-protected registry"]
+    TR2["<b>ThreadRegistry.register(thread, pool_name, status)</b><br/>thread_registry.py:85<br/>CLASS: ThreadRegistry<br/>────────<br/>IN: thread: Thread, pool_name: str, status: str<br/>OUT: str — handle_id<br/>────────<br/>⚠ raises ValueError on bad status (deliberate asymmetry vs set_status)"]
+    TR3["<b>ThreadRegistry.set_status(handle_id, status)</b><br/>thread_registry.py:111<br/>CLASS: ThreadRegistry<br/>────────<br/>IN: handle_id: str, status: str<br/>OUT: None<br/>────────<br/>no-op (debug-logged) if handle already unregistered — deliberate race tolerance"]
+    TR4["<b>ThreadRegistry.unregister(handle_id)</b><br/>thread_registry.py:128<br/>CLASS: ThreadRegistry<br/>────────<br/>IN: handle_id: str<br/>OUT: None — idempotent, safe to call twice"]
+    TR5["<b>ThreadRegistry.list_active()</b><br/>thread_registry.py:139<br/>CLASS: ThreadRegistry<br/>────────<br/>IN: (none)<br/>OUT: list[dict] — copies, not references"]
+    TR6["<b>ThreadRegistry.count_active()</b><br/>thread_registry.py:148<br/>CLASS: ThreadRegistry<br/>────────<br/>IN: (none)<br/>OUT: int"]
+    TR7["<b>ThreadRegistry.list_all()</b><br/>thread_registry.py:156<br/>CLASS: ThreadRegistry<br/>────────<br/>IN: (none)<br/>OUT: list[dict] — all statuses, debugging aid"]
+  end
+  TR1 -- "writes: this instantiation becomes the REGISTRY singleton" --> G60
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS — resolving EXT_STREAMBRIDGE and EXT_SO
+%% completely; new external stub EXT_POOL (worker_pool.py).
+%% =====================================================================
+
+  EXT_MOD -- "constructs singleton at import" --> TR1
+  EXT_POOL(["worker_pool.py<br/>— not yet drawn"])
+  EXT_POOL --> TR2
+  EXT_POOL --> TR3
+  EXT_POOL --> TR4
+
+%% =====================================================================
 %% CROSS-BATCH CONNECTIONS — resolving EXT_STATE (every batch A1–A5 that
 %% pointed at it) plus new real connections found in A6's own text.
 %% =====================================================================
@@ -575,34 +727,172 @@ flowchart TD
   C1 --> ST25
   C1 --> ST26
 
-  EXT_TM --> ST5
-  EXT_TM --> ST6
-  EXT_TM --> ST9
-  EXT_TM -- "reads: current_wait_delay" --> G48
-  EXT_SO --> ST7
-  EXT_SO --> ST8
-  EXT_SO --> ST10
-  EXT_SO --> ST16
+  SO1 -- "single-device path, always clears" --> ST16
   EXT_MOD --> ST3
-  EXT_STREAMBRIDGE --> ST11
-  EXT_STREAMBRIDGE --> ST22
-  EXT_STREAMBRIDGE --> ST24
-  EXT_STREAMBRIDGE --> ST25
-  EXT_STREAMBRIDGE --> ST26
-  EXT_STREAMBRIDGE --> ST27
-  EXT_STREAMBRIDGE --> ST28
   RP1 --> ST27
   RP1 --> ST28
-  EXT_WATCHER --> ST14
-  EXT_WATCHER --> ST15
-  EXT_WATCHER --> ST17
   EXT_SETUP --> ST19
   EXT_SETUP --> ST20
-  ST10 -- "calls" --> EXT_UTILS
   ST1 -- "exposes _current_lanes, read by" --> EXT_TESTS
   ST2 -- "exposes _current_large_lanes, read by" --> EXT_TESTS
 
 %% =====================================================================
+%% =====================================================================
+%% BATCH A8 — throttle_monitor.py, transfer.py, utils.py, watcher.py (34 functions)
+%% Resolves EXT_TM, EXT_UTILS, EXT_WATCHER completely.
+%% =====================================================================
+
+  subgraph SG36["A8 · throttle_monitor.py — breach detectors & Gate 4 limit"]
+    TM1["<b>check_throughput_floor()</b><br/>throttle_monitor.py:363<br/>────────<br/>IN: (none, reads module state)<br/>OUT: (triggered: bool, counter: int)<br/>────────<br/>⚠ breach counter has no upper bound once triggered"]
+    TM2["<b>check_mbps_floor(baseline_mbps_large)</b><br/>throttle_monitor.py:373<br/>────────<br/>IN: baseline_mbps_large: float | None<br/>OUT: (triggered: bool, counter: int)<br/>────────<br/>None vs 0.0 is the load-bearing distinction"]
+    TM3["<b>get_gate4_limit()</b><br/>throttle_monitor.py:403<br/>────────<br/>IN: (none)<br/>OUT: int — current Gate 4 limit"]
+    TM4["<b>_set_gate4_limit(new_limit)</b><br/>throttle_monitor.py:414<br/>────────<br/>IN: new_limit: int<br/>OUT: None"]
+    TM5["<b>_rolling_window_stats(window_seconds)</b><br/>throttle_monitor.py:427<br/>────────<br/>IN: window_seconds: float<br/>OUT: (files_per_hour, avg_chunks_per_file, mbps)<br/>────────<br/>⚠ (0,0,0) return is ambiguous with 'no data'"]
+    TM6["<b>_current_baseline_mbps_large()</b><br/>throttle_monitor.py:441<br/>────────<br/>IN: (none)<br/>OUT: float | None<br/>────────<br/>⚠ rolling reading of exactly 0.0 treated as 'no data'"]
+    TM7["<b>_select_active_baseline(avg_chunks_per_file)</b><br/>throttle_monitor.py:480<br/>────────<br/>IN: avg_chunks_per_file: float<br/>OUT: str — 'mbps' | 'files'"]
+  end
+  TM6 -- "feeds" --> TM2
+  TM9 -- "fallback" --> TM3
+
+  subgraph SG37["A8 · throttle_monitor.py — pool-target derivation"]
+    TM8["<b>_derive_large_payload_pool_target(disk_io_lanes, granted, large_share_ceiling)</b><br/>throttle_monitor.py:491<br/>────────<br/>IN: disk_io_lanes: int, granted: int, large_share_ceiling: int<br/>OUT: int — target lanes<br/>────────<br/>⚠ fleet-lease slice is an interpretive judgment call, not guide-mandated"]
+    TM9["<b>_derive_small_pool_target()</b><br/>throttle_monitor.py:777<br/>────────<br/>IN: (none, reads LOCAL_GATES)<br/>OUT: int — target lanes<br/>────────<br/>admission gate is now the SOLE positive source, no independent cross-check"]
+    TM10["<b>_fire_bandwidth_probe()</b><br/>throttle_monitor.py:675<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ must fire OUTSIDE either transfer semaphore's acquisition — load-bearing ordering"]
+  end
+  TM8 --> TM6
+
+  subgraph SG38["A8 · throttle_monitor.py — monitor daemon lifecycle & tick orchestration"]
+    TM11["<b>start_monitor(project)</b><br/>throttle_monitor.py:576<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ failed init_fleet_quota() only logged, monitor starts anyway"]
+    TM12["<b>stop_monitor()</b><br/>throttle_monitor.py:607<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ join timeout still clears thread ref, old thread could still be running"]
+    TM13["<b>_monitor_loop(project)</b><br/>throttle_monitor.py:622<br/>────────<br/>IN: project: str<br/>OUT: None — infinite loop<br/>────────<br/>⚠ failing _run_tick() caught+logged, loop continues regardless"]
+    TM14["<b>_run_tick(project)</b><br/>throttle_monitor.py:817<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>highest-complexity function in the whole audit — 5 layered judgment calls composed in one body"]
+  end
+  TM11 -- "starts as thread" --> TM13
+  TM13 --> TM14
+  TM13 --> TM7
+  TM13 --> TM5
+  TM13 --> TM1
+  TM13 --> TM2
+  TM13 -- "fires regardless of enforcement flag" --> TM4
+  TM14 --> TM9
+  TM14 --> TM8
+  TM14 --> TM10
+  TM14 --> TM4
+
+  subgraph SG39["A8 · transfer.py — Transfer-index writes"]
+    TF1["<b>transfer_path(project)</b><br/>transfer.py:21<br/>────────<br/>IN: project: str<br/>OUT: str — Firebase path"]
+    TF2["<b>_increment_rev(current_rev)</b><br/>transfer.py:25<br/>────────<br/>IN: current_rev: int | None<br/>OUT: int — current_rev + 1<br/>────────<br/>⚠ correctness depends on being the ONLY writer of rev, only via _fb_transaction"]
+    TF3["<b>init_transfer_entry(project, file_uuid, meta)</b><br/>transfer.py:34<br/>────────<br/>IN: project: str, file_uuid: str, meta: dict<br/>OUT: None<br/>────────<br/>⚠ snapshots LIVE_STATE at call time — late-joining server never added to sync_progress"]
+    TF4["<b>update_transfer_chunk(project, file_uuid, chunk_idx, status)</b><br/>transfer.py:64<br/>────────<br/>IN: project: str, file_uuid: str, chunk_idx: int, status: str<br/>OUT: None<br/>────────<br/>⚠ chunk write + rev-bump are two separate, non-atomic Firebase ops"]
+    TF5["<b>mark_transfer_server_done(project, file_uuid)</b><br/>transfer.py:83<br/>────────<br/>IN: project: str, file_uuid: str<br/>OUT: None<br/>────────<br/>⚠ silent-failure write could stall janitor's consensus check indefinitely"]
+  end
+  TF4 -- "passed as update_fn" --> TF2
+  TF2 -- "via _fb_transaction" --> FB8
+  TF3 --> FB4
+  TF3 -- "reads: snapshots registered servers" --> G26
+  TF4 --> FB4
+  TF5 --> FB4
+
+  subgraph SG40["A8 · utils.py — shared primitives"]
+    UT1["<b>_get_system_headroom()</b><br/>utils.py:23<br/>────────<br/>IN: (none)<br/>OUT: float — 0.0-1.0 headroom score<br/>────────<br/>⚠ defaults to 0.5 on any psutil read failure, silently"]
+    UT2["<b>_sha256(path)</b><br/>utils.py:37<br/>────────<br/>IN: path: str<br/>OUT: str — hex digest<br/>────────<br/>⚠ missing-file AND read-exception both return the SAME empty-input hash"]
+    UT3["<b>_now()</b><br/>utils.py:92<br/>────────<br/>IN: (none)<br/>OUT: str — ISO-8601 local timestamp<br/>────────<br/>⚠ local/naive time, not cross-device comparable"]
+    UT4["<b>_now_ts()</b><br/>utils.py:101<br/>────────<br/>IN: (none)<br/>OUT: int — epoch seconds<br/>────────<br/>second-precision only, not used for ordering-critical logic"]
+  end
+  UT2 -- "throttles under pressure" --> UT1
+
+  subgraph SG41["A8 · watcher.py — _ProjectWatcher class + lifecycle functions"]
+    WC1["<b>_ProjectWatcher.__init__(project, stop_event)</b><br/>watcher.py:51<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: project: str, stop_event: Event<br/>OUT: None"]
+    WC2["<b>_ProjectWatcher.run()</b><br/>watcher.py:57<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: (none)<br/>OUT: None — daemon thread body<br/>────────<br/>⚠ ~1s stop latency; mid-run exception could leave Observer half-started"]
+    WC3["<b>_ProjectWatcher.on_created(event)</b><br/>watcher.py:70<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: event<br/>OUT: None"]
+    WC4["<b>_ProjectWatcher.on_modified(event)</b><br/>watcher.py:82<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: event<br/>OUT: None"]
+    WC5["<b>_ProjectWatcher.on_deleted(event)</b><br/>watcher.py:95<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: event<br/>OUT: None"]
+    WC6["<b>_ProjectWatcher._trigger_sync(path, is_dir)</b><br/>watcher.py:105<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: path: str, is_dir: bool<br/>OUT: None<br/>────────<br/>⚠ already-tracked skip runs BEFORE readiness gate — load-bearing order"]
+    WC7["<b>_ProjectWatcher._handle_delete(path)</b><br/>watcher.py:164<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: path: str<br/>OUT: None"]
+    WC8["<b>_ProjectWatcher._is_hidden(path)</b><br/>watcher.py:182<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: path: str<br/>OUT: bool<br/>────────<br/>⚠ exhaustiveness not structurally enforced as new conventions get added"]
+    WC9["<b>_ProjectWatcher._get_parent_uuid(path)</b><br/>watcher.py:199<br/>CLASS: _ProjectWatcher<br/>────────<br/>IN: path: Path<br/>OUT: str — parent_uuid or 'root'<br/>────────<br/>⚠ relative_to() ValueError silently falls back to 'root'"]
+    WC10["<b>start_project_watcher(project)</b><br/>watcher.py:215<br/>────────<br/>IN: project: str<br/>OUT: None"]
+    WC11["<b>stop_project_watchers()</b><br/>watcher.py:233<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ does not join() any watcher thread — not synchronous full-stop"]
+  end
+  WC10 --> WC1
+  WC10 -- "starts as thread" --> WC2
+  WC2 --> WC3
+  WC2 --> WC4
+  WC2 --> WC5
+  WC3 --> WC8
+  WC3 --> WC6
+  WC4 --> WC8
+  WC4 --> WC6
+  WC5 --> WC8
+  WC5 --> WC7
+  WC6 --> WC9
+  WC7 --> WC9
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS — resolving EXT_TM, EXT_UTILS, EXT_WATCHER.
+%% Also corrects 3 edges guessed in earlier batches that A8's real text
+%% does not support (throttle_monitor calling write_global_cooldown()/
+%% write_heartbeat()/reclaim_stale_leases() — removed, not evidenced).
+%% =====================================================================
+
+  TM14 --> P2
+  TM14 --> P3
+  TM7 --> D9
+  TM11 --> CQ3
+  TM14 --> TL1
+  TM14 --> TL5
+  TM14 --> CH2
+  TM14 --> GT4
+  TM8 --> GT5
+  TM8 --> GM3
+  TM9 --> GT6
+  TM10 --> S5
+  TM6 --> ST5
+  TM11 --> ST6
+  TM5 --> ST9
+  TM10 --> ST7
+  TM14 --> ST1
+  TM14 --> ST2
+  P1 --> TM3
+  ST1 --> TM3
+  ST3 --> TM3
+  C6 --> TF1
+  C6 --> TF5
+  SO3 --> TF1
+  SB8 --> TF1
+  JN1 --> TF1
+
+  ST10 --> UT1
+  RC4 --> UT2
+  C6 --> UT2
+  SO3 --> UT2
+  SO1 --> UT2
+
+  WC6 --> RD4
+  WC3 --> ST14
+  WC4 --> ST14
+  WC5 --> ST14
+  WC6 --> ST15
+  WC6 --> ST16
+  WC6 --> ST17
+  WC6 --> SO1
+  WC6 --> SO6
+  WC6 --> FL1
+  WC7 --> FL1
+  WC7 --> SO9
+  WC9 --> CR8
+
+  TM3 -- "reads" --> G61
+  TM4 -- "writes" --> G61
+  TM1 -- "reads+writes: breach counter" --> G62
+  TM2 -- "reads+writes: breach counter" --> G62
+  TM1 -- "reads: threshold constants" --> G63
+  TM11 -- "writes: starts" --> G64
+  TM12 -- "reads+writes: signals stop, clears" --> G64
+  TM13 -- "reads: stop_event.wait()" --> G64
+  WC10 -- "reads+writes: stores (watcher,thread)" --> G65
+  WC11 -- "reads+writes: snapshots+clears" --> G65
+
 %% CROSS-BATCH CONNECTIONS (A3/A4 → A5) — resolving EXT_JOURNAL and
 %% EXT_RECON stubs now that journal.py/reconciliation.py are real.
 %% =====================================================================
@@ -610,7 +900,6 @@ flowchart TD
   IE7 --> JL7
   JN3 --> JL9
   JN1 --> RC4
-  EXT_STREAMBRIDGE -- "bootstrap path presumably calls" --> RP1
 
 %% =====================================================================
 %% CROSS-BATCH CONNECTIONS (A1 ↔ A4) — resolving A1's EXT_INV stub, plus
@@ -790,39 +1079,13 @@ flowchart TD
 %% later batches bring those files in-scope.
 %% =====================================================================
 
-  EXT_TM(["throttle_monitor.py<br/>— not yet drawn"])
-  EXT_SO(["sync_ops.py<br/>— not yet drawn"])
+  EXT_SYNCLOOP(["main sync loop<br/>(likely threads.py — not yet drawn)"])
   EXT_SETUP(["setup.py / GUI first run<br/>— not yet drawn"])
-  EXT_STREAMBRIDGE(["stream_bridge.py<br/>— batch A7, not yet drawn"])
-  EXT_UTILS(["utils.py<br/>— not yet drawn"])
-  EXT_WATCHER(["watcher.py<br/>— not yet drawn"])
 
-  EXT_TM -- "every tick: new_limit" --> P2
-  EXT_TM -- "every tick: new_limit" --> P3
-  EXT_TM -- "_fire_bandwidth_probe()" --> S5
-  EXT_TM -- "_select_active_baseline(): chunk_count" --> D9
-  EXT_TM -- "start_monitor(), every server start" --> CQ3
-  EXT_TM -- "every tick: try_lease()" --> TL1
-  EXT_TM -- "once/tick, real elapsed_seconds: apply_token_refill()" --> TL5
-  EXT_TM -. "on 429/503 observed: write_global_cooldown()" .-> CH1
-  EXT_TM -- "every tick: is_global_cooldown_active()" --> CH2
-  EXT_TM -- "every FLEET_UPKEEP_EVERY_N_TICKS: write_heartbeat()" --> CH4
-  EXT_TM -- "every FLEET_UPKEEP_EVERY_N_TICKS: reclaim_stale_leases()" --> CH5
-  EXT_TM -- "every tick: Gate.evaluate()" --> GT4
-  EXT_TM -- "combines with Gate.current_p95_latency_seconds()" --> GT5
-  EXT_TM -- "calls" --> GM3
-  EXT_TM -- "_derive_small_pool_target(), Section 7C: in_decrease_state()" --> GT6
-
-
-  EXT_SO -- "calls: chunk_count" --> D9
-  EXT_SO -- "real chunk upload" --> DR2
+  EXT_SYNCLOOP -- "calls periodically" --> ST10
 
   EXT_SETUP -- "calls" --> IR2
-  IE7 -. "shares _active_listeners (must mutate in place)" .-> EXT_STREAMBRIDGE
-
-
-  RC4 -- "calls: utils._sha256()" --> EXT_UTILS
-  EXT_WATCHER -- "calls, per file, after dup-tracking checks" --> RD4
+  IE7 -. "shares _active_listeners (module-level, exact touch-point not in analyzed functions)" .-> SB9
 
 %% =====================================================================
 %% STYLING
@@ -837,6 +1100,8 @@ flowchart TD
   class P2,P3,C2,C4,C8,C11,S1,S2,S5,D2,D3,D4,D5,D6,D7,D8,D9 clean
   class DR1,DR2,DR3,DR4,FB1,FB3,FB4,FB5,FB6,FB7,FB8,FB9,FB11,ID1,CQ3,TL1,TL3,TL5,CH1,CH2,CH5,CH6 risky
   class FB2,FB10,ID2,CQ1,CQ2,CQ4,TL2,TL4,TL6,CH3,CH4,CH7,CH8 clean
+  class TM1,TM2,TM5,TM6,TM8,TM9,TM10,TM11,TM12,TM13,TM14,TF2,TF3,TF4,TF5,UT1,UT2,WC2,WC6,WC9 risky
+  class TM3,TM4,TM7,TF1,UT3,UT4,WC1,WC3,WC4,WC5,WC7,WC8,WC10,WC11 clean
   class GM1,GM2,GM3,GT1,GT2,GT3,GT4,IX2,IX3,IX6,IX9,IE1,IE2,IE3,IE4,IE6,IE7,IR1,IR2,IR3,IR4,IR5,IR6,IR7 risky
   class GT5,GT6,IX1,IX4,IX5,IX7,IX8,IE5,IR8 clean
   class PL3,FL2,FL3,FL5,FL7,FL8,FL9,FL10,CR1,CR2,CR3,CR4,CR5,CR6,CR7,CR8,CR9,CR10,JN1,JN2,JN3 risky
@@ -845,5 +1110,5 @@ flowchart TD
   class JL1,JL2,JL6,RC1,RC2,RC3 clean
   class ST3,ST6,ST7,ST12,ST15,ST18,ST21,ST22,ST23,ST26,ST27,ST28,ST29 risky
   class ST1,ST2,ST4,ST5,ST8,ST9,ST10,ST11,ST13,ST14,ST16,ST17,ST19,ST20,ST24,ST25 clean
-  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40,G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54 global
-  class EXT_MOD,EXT_TM,EXT_SO,EXT_TESTS,EXT_SETUP,EXT_STREAMBRIDGE,EXT_UTILS,EXT_WATCHER ext
+  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40,G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54,G55,G56,G57,G58,G59,G60,G61,G62,G63,G64,G65 global
+  class EXT_MOD,EXT_SYNCLOOP,EXT_TESTS,EXT_SETUP,EXT_POOL ext
