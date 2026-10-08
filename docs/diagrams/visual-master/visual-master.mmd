@@ -80,6 +80,8 @@ flowchart TD
     G63[["BASELINE_FILES_PER_HOUR + SUSTAINED_BREACH_TICKS<br/>+ ENABLE_THROUGHPUT_FLOOR_ENFORCEMENT<br/>throttle_monitor.py constants"]]
     G64[["_monitor_thread + _monitor_stop<br/>(module global Thread + Event)<br/>throttle_monitor.py"]]
     G65[["_watchers<br/>(module global dict: project → (watcher,thread), lock-guarded)<br/>watcher.py"]]
+    G66[["current_run.pid<br/>(file on disk — cross-process shared state)<br/>written by start handlers, read/removed by shutdown handlers"]]
+    G67[["_pid_lock lock file<br/>+ STALE_LOCK_SECONDS = 15<br/>scl_handlers/_pid_lock.py"]]
   end
 
 %% =====================================================================
@@ -696,10 +698,7 @@ flowchart TD
 %% =====================================================================
 
   EXT_MOD -- "constructs singleton at import" --> TR1
-  EXT_POOL(["worker_pool.py<br/>— not yet drawn"])
-  EXT_POOL --> TR2
-  EXT_POOL --> TR3
-  EXT_POOL --> TR4
+
 
 %% =====================================================================
 %% CROSS-BATCH CONNECTIONS — resolving EXT_STATE (every batch A1–A5 that
@@ -892,6 +891,143 @@ flowchart TD
   TM13 -- "reads: stop_event.wait()" --> G64
   WC10 -- "reads+writes: stores (watcher,thread)" --> G65
   WC11 -- "reads+writes: snapshots+clears" --> G65
+
+%% =====================================================================
+%% BATCH A9 — worker_pool.py (13 methods, one class). Last batch in
+%% Track A. Resolves EXT_POOL completely.
+%% =====================================================================
+
+  subgraph SG42["A9 · worker_pool.py — ElasticWorkerPool class"]
+    WP1["<b>ElasticWorkerPool.__init__(initial_limit)</b><br/>worker_pool.py:142<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: initial_limit: int<br/>OUT: None — raises ValueError if &lt;1<br/>────────<br/>⚠ raises rather than clamps — stricter than Gate's constructor"]
+    WP2["<b>ElasticWorkerPool._spawn_worker()</b><br/>worker_pool.py:174<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none)<br/>OUT: None — starts one persistent daemon thread<br/>────────<br/>⚠ register-before-start ordering is load-bearing, easy to get backwards"]
+    WP3["<b>ElasticWorkerPool._run() [nested]</b><br/>worker_pool.py:177<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none, via closure: queue, handle_id)<br/>OUT: None — infinite loop, one per worker thread<br/>────────<br/>⚠ one hanging fn with no timeout permanently stalls that one worker, undetected"]
+    WP4["<b>ElasticWorkerPool.submit(fn, *args, **kwargs)</b><br/>worker_pool.py:204<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: fn: Callable, *args, **kwargs<br/>OUT: None — never blocks, unbounded queue<br/>────────<br/>⚠ unbounded queue can grow without limit if producers sustain outpacing workers"]
+    WP5["<b>ElasticWorkerPool.resize(new_limit)</b><br/>worker_pool.py:214<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new limit, floored at 1<br/>────────<br/>⚠ shrink's semaphore-acquire path is now dead code post-Section-1E"]
+    WP6["<b>ElasticWorkerPool._shrink(n) [nested]</b><br/>worker_pool.py:234<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: n: int (via closure)<br/>OUT: None — runs on its own short-lived daemon thread"]
+    WP7["<b>ElasticWorkerPool.current_limit</b><br/>worker_pool.py:254<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none, property)<br/>OUT: int — current target worker/permit count"]
+    WP8["<b>ElasticWorkerPool.active_count</b><br/>worker_pool.py:258<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none, property)<br/>OUT: int — workers RIGHT NOW executing a task<br/>────────<br/>⚠ a distinct concept from ThreadRegistry.count_active() — easy to conflate"]
+    WP9["<b>ElasticWorkerPool.acquire()</b><br/>worker_pool.py:264<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none)<br/>OUT: None — blocking semaphore acquire<br/>────────<br/>⚠ DEAD CODE post-Section-1E, per module docstring"]
+    WP10["<b>ElasticWorkerPool.release()</b><br/>worker_pool.py:267<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ unmatched release() would silently exceed intended ceiling — DEAD CODE"]
+    WP11["<b>ElasticWorkerPool.__enter__()</b><br/>worker_pool.py:270<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none)<br/>OUT: self<br/>────────<br/>⚠ DEAD CODE — no confirmed live `with pool:` call site remains"]
+    WP12["<b>ElasticWorkerPool.__exit__(exc_type, exc_val, exc_tb)</b><br/>worker_pool.py:274<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: exc_type, exc_val, exc_tb<br/>OUT: bool — always False (never suppresses)"]
+    WP13["<b>ElasticWorkerPool._value</b><br/>worker_pool.py:279<br/>CLASS: ElasticWorkerPool<br/>────────<br/>IN: (none, property)<br/>OUT: int — internal Semaphore._value (CPython impl detail)<br/>────────<br/>⚠ not a documented stdlib guarantee — a future Python could silently break this"]
+  end
+  WP1 -- "spawns initial_limit workers" --> WP2
+  WP2 -. "defines (nested scope)" .-> WP3
+  WP5 -- "grow: spawns N more" --> WP2
+  WP5 -. "defines (nested scope)" .-> WP6
+  WP5 -- "shrink: spawns background thread running" --> WP6
+  WP11 --> WP9
+  WP12 --> WP10
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS — resolving EXT_POOL completely, plus precise
+%% method-level edges (not just global-instance-level) for submit()/
+%% resize(), found while reading A9's own Connections text.
+%% =====================================================================
+
+  WP1 -- "constructs" --> G1
+  WP1 -- "constructs" --> G2
+  WP1 -- "constructs" --> G40
+  WP1 -- "constructs" --> G41
+  WP1 -- "constructs" --> G42
+  EXT_MOD -- "constructs 5 pool instances at module load" --> WP1
+  WP2 -- "registers before starting" --> TR2
+  WP3 -- "updates status" --> TR3
+  WP3 -- "unregisters on shutdown sentinel" --> TR4
+  C3 -- "calls .submit()" --> WP4
+  C6 -- "calls .submit()" --> WP4
+  SO5 -- "calls .submit()" --> WP4
+  P2 -- "calls .resize()" --> WP5
+  P3 -- "calls .resize()" --> WP5
+  ST1 -- "calls .resize()" --> WP5
+  ST2 -- "calls .resize()" --> WP5
+  ST4 -- "calls .resize()" --> WP5
+  TM8 -- "reuses" --> WP7
+  WP13 -- "read directly by" --> EXT_TESTS
+
+%% =====================================================================
+%% BATCH B1 — Track B service handlers (15 functions, 12 small files):
+%% icl_handlers/ (L3 engine control) and scl_handlers/ (L1/L2 process
+%% control). Several functions are all literally named "execute" in
+%% different files — node labels carry the module name to disambiguate.
+%% =====================================================================
+
+  subgraph SG43["B1 · icl_handlers/ — remote engine control (Layer 3)"]
+    IH1["<b>restart_server_instance.execute(args)</b><br/>icl_handlers/restart_server_instance.py:4<br/>────────<br/>IN: args: dict (optional server_name)<br/>OUT: dict {status, msg}<br/>────────<br/>⚠ no _device_name fallback (unlike start_server_instance) — can fail on a never-locally-started device"]
+    IH2["<b>shutdown_server_instance.execute(args)</b><br/>icl_handlers/shutdown_server_instance.py:4<br/>────────<br/>IN: args: dict<br/>OUT: dict {status, msg} — success even if already stopped (idempotent)<br/>────────<br/>uses full_stop(), not bare stop() — v24 telemetry-stuck-true fix"]
+    IH3["<b>start_server_instance.execute(args)</b><br/>icl_handlers/start_server_instance.py:4<br/>────────<br/>IN: args: dict (+ injected _device_name fallback)<br/>OUT: dict {status, msg} — success if already running (idempotent)<br/>────────<br/>v21 BUGFIX: _device_name fallback closes silent-fail on never-started devices"]
+  end
+
+  subgraph SG44["B1 · scl_handlers/ — PID lock & ICL bridge helpers"]
+    PB1["<b>_pid_lock.acquire()</b><br/>scl_handlers/_pid_lock.py:21<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: bool — lock acquired? (inferred from usage)<br/>────────<br/>⚠ 15s stale-lock auto-clear: a genuinely slow launch could see its own lock as stale"]
+    PB2["<b>_pid_lock.release()</b><br/>scl_handlers/_pid_lock.py:41<br/>────────<br/>IN: (none)<br/>OUT: None — silently ignores OSError<br/>────────<br/>relies on every acquirer calling it from a finally block"]
+    PB3["<b>_icl_bridge.send_icl_and_wait(action, args, timeout)</b><br/>scl_handlers/_icl_bridge.py:30<br/>────────<br/>IN: action: str (must be registered icl-level action), args, timeout: float<br/>OUT: dict {status, ...} — or synthetic {status:'timeout'} if nothing consumes it<br/>────────<br/>⚠ RAISES ValueError on unregistered action — unlike every other fn in this batch, which returns a failed-dict"]
+  end
+
+  subgraph SG45["B1 · scl_handlers/ — launch handlers"]
+    LS1["<b>start_server.execute()</b><br/>scl_handlers/start_server.py:9<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict {status, msg}<br/>────────<br/>launches 'python main.py --auto-start' (Layer 2+3) · pid_lock added late — originally missed here"]
+    LS2["<b>start_server_room.execute()</b><br/>scl_handlers/start_server_room.py:9<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict {status, msg}<br/>────────<br/>launches 'python main.py' WITHOUT --auto-start (GUI up, engine idle) · ⚠ near-duplicate of start_server — keep fixes in sync"]
+    LS3["<b>force_startup.execute()</b><br/>scl_handlers/force_startup.py:5<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict {status, msg} — start_server's result, unchanged<br/>────────<br/>thin wrapper; Layer 1 deliberately untouched"]
+  end
+  LS1 -- "acquires before launch" --> PB1
+  LS1 -- "releases in finally" --> PB2
+  LS2 -- "acquires before launch" --> PB1
+  LS2 -- "releases in finally" --> PB2
+  LS3 -- "returns result unchanged" --> LS1
+
+  subgraph SG46["B1 · scl_handlers/ — shutdown & restart cascades"]
+    SC1["<b>shutdown_server.execute()</b><br/>scl_handlers/shutdown_server.py:7<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict {status, msg}<br/>────────<br/>⚠ except-block removes current_run.pid even if the failure was unrelated to the PID file"]
+    SC2["<b>shutdown_layer1.execute()</b><br/>scl_handlers/shutdown_layer1.py:10<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict {status, msg} — returns BEFORE the process actually dies<br/>────────<br/>⚠ telemetry-offline write failure only logged; process killed regardless, no retry"]
+    SC3["<b>_die() [nested]</b><br/>scl_handlers/shutdown_layer1.py:37<br/>────────<br/>IN: (none, via closure)<br/>OUT: never returns — os._exit(0) after 2.0s sleep<br/>────────<br/>⚠ os._exit bypasses atexit/finally entirely — no graceful shutdown pass"]
+    SC4["<b>force_shutdown.execute()</b><br/>scl_handlers/force_shutdown.py:5<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict {status:'success', msg}<br/>────────<br/>⚠ ALWAYS returns success even if a cascade step failed — per-step status only in msg"]
+    SC5["<b>force_restart_server._layer2_is_up()</b><br/>scl_handlers/force_restart_server.py:10<br/>────────<br/>IN: (none)<br/>OUT: bool — current_run.pid names a live process?<br/>────────<br/>⚠ any exception → False (fail-closed): a transient psutil hiccup looks like 'server off'"]
+    SC6["<b>force_restart_server.execute()</b><br/>scl_handlers/force_restart_server.py:24<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict {status, msg}<br/>────────<br/>vice-versa cascade: ends with both layers up · Layer 1 itself can't be restarted this way"]
+  end
+  SC2 -. "defines (nested scope)" .-> SC3
+  SC2 -- "spawns daemon thread" --> SC3
+  SC4 -- "step 1: graceful L3 stop via bridge" --> PB3
+  SC4 -- "step 2: kill Layer 2" --> SC1
+  SC4 -- "step 3: Layer 1 exits" --> SC2
+  SC6 -- "decides which branch" --> SC5
+  SC6 -- "up: graceful L3 stop via bridge" --> PB3
+  SC6 -- "up: kill Layer 2" --> SC1
+  SC6 -- "relaunch L2+L3 together" --> LS1
+
+%% =====================================================================
+%% GLOBAL READ/WRITE EDGES + EXTERNAL EDGES for B1.
+%% current_run.pid and the pid-lock file are real cross-process shared
+%% state, so they live in the GLOBALS panel (Function→Global, Rule 3).
+%% Edges marked "inferred" are the closest drawn primitive to behavior the
+%% audit text describes without naming the exact call.
+%% =====================================================================
+
+  PB1 -- "reads+writes: stale check, then exclusive-create" --> G67
+  PB2 -- "writes: removes lock file" --> G67
+  LS1 -- "reads+writes: stale check, writes new PID" --> G66
+  LS2 -- "reads+writes: stale check, writes new PID" --> G66
+  SC1 -- "reads+writes: reads PID, ALWAYS removes file" --> G66
+  SC5 -- "reads: PID liveness check" --> G66
+
+  PB3 -- "writes command to own gui_control node (inferred: _fb_set)" --> FB4
+  PB3 -- "polls for terminal status (inferred: _fb_get)" --> FB9
+  SC2 -. "marks telemetry offline (exact Firebase call not named in audit text)" .-> FB4
+
+  EXT_THREADMGR(["thread_manager<br/>— not yet drawn"])
+  EXT_ICLLOADER(["icl_loader.py<br/>— not yet drawn"])
+  EXT_SYSACTIONS(["system_actions.py<br/>— not yet drawn"])
+  EXT_MAIN(["main.py (Layer 2+3 process)<br/>— not yet drawn"])
+
+  IH1 -- "is_running() / full_stop() / full_start(name)" --> EXT_THREADMGR
+  IH2 -- "is_running() / full_stop()" --> EXT_THREADMGR
+  IH3 -- "is_running() / full_start(name)" --> EXT_THREADMGR
+  EXT_ICLLOADER -- "gui_control dispatch" --> IH2
+  EXT_ICLLOADER -- "dispatch, injects _device_name" --> IH3
+  EXT_ICLLOADER -. "presumed dispatch (same loader as sibling handlers)" .-> IH1
+  PB3 -- "validates action against ACTIONS" --> EXT_SYSACTIONS
+  PB3 -. "command consumed + status flipped by icl_loader (separate process)" .-> EXT_ICLLOADER
+  LS1 -- "subprocess.Popen: python main.py --auto-start" --> EXT_MAIN
+  LS2 -- "subprocess.Popen: python main.py (no --auto-start)" --> EXT_MAIN
 
 %% CROSS-BATCH CONNECTIONS (A3/A4 → A5) — resolving EXT_JOURNAL and
 %% EXT_RECON stubs now that journal.py/reconciliation.py are real.
@@ -1102,6 +1238,10 @@ flowchart TD
   class FB2,FB10,ID2,CQ1,CQ2,CQ4,TL2,TL4,TL6,CH3,CH4,CH7,CH8 clean
   class TM1,TM2,TM5,TM6,TM8,TM9,TM10,TM11,TM12,TM13,TM14,TF2,TF3,TF4,TF5,UT1,UT2,WC2,WC6,WC9 risky
   class TM3,TM4,TM7,TF1,UT3,UT4,WC1,WC3,WC4,WC5,WC7,WC8,WC10,WC11 clean
+  class WP1,WP2,WP3,WP4,WP5,WP6,WP8,WP9,WP10,WP11,WP13 risky
+  class WP7,WP12 clean
+  class IH1,PB1,PB3,LS1,LS2,SC1,SC2,SC3,SC4,SC5 risky
+  class IH2,IH3,PB2,LS3,SC6 clean
   class GM1,GM2,GM3,GT1,GT2,GT3,GT4,IX2,IX3,IX6,IX9,IE1,IE2,IE3,IE4,IE6,IE7,IR1,IR2,IR3,IR4,IR5,IR6,IR7 risky
   class GT5,GT6,IX1,IX4,IX5,IX7,IX8,IE5,IR8 clean
   class PL3,FL2,FL3,FL5,FL7,FL8,FL9,FL10,CR1,CR2,CR3,CR4,CR5,CR6,CR7,CR8,CR9,CR10,JN1,JN2,JN3 risky
@@ -1110,5 +1250,5 @@ flowchart TD
   class JL1,JL2,JL6,RC1,RC2,RC3 clean
   class ST3,ST6,ST7,ST12,ST15,ST18,ST21,ST22,ST23,ST26,ST27,ST28,ST29 risky
   class ST1,ST2,ST4,ST5,ST8,ST9,ST10,ST11,ST13,ST14,ST16,ST17,ST19,ST20,ST24,ST25 clean
-  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40,G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54,G55,G56,G57,G58,G59,G60,G61,G62,G63,G64,G65 global
-  class EXT_MOD,EXT_SYNCLOOP,EXT_TESTS,EXT_SETUP,EXT_POOL ext
+  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40,G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54,G55,G56,G57,G58,G59,G60,G61,G62,G63,G64,G65,G66,G67 global
+  class EXT_MOD,EXT_SYNCLOOP,EXT_TESTS,EXT_SETUP,EXT_THREADMGR,EXT_ICLLOADER,EXT_SYSACTIONS,EXT_MAIN ext
