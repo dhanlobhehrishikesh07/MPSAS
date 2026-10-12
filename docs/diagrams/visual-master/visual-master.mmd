@@ -82,6 +82,14 @@ flowchart TD
     G65[["_watchers<br/>(module global dict: project → (watcher,thread), lock-guarded)<br/>watcher.py"]]
     G66[["current_run.pid<br/>(file on disk — cross-process shared state)<br/>written by start handlers, read/removed by shutdown handlers"]]
     G67[["_pid_lock lock file<br/>+ STALE_LOCK_SECONDS = 15<br/>scl_handlers/_pid_lock.py"]]
+    G68[["CC bridge address<br/>localhost:6047 (constant)<br/>cc_bridge.py"]]
+    G69[["_ingest_queue<br/>(module global Queue)<br/>debug_logger.py — dispatcher is the SOLE consumer"]]
+    G70[["log_queue<br/>(module global Queue)<br/>debug_logger.py — GUI-facing"]]
+    G71[["_stop_event + _dispatcher_thread<br/>(module globals)<br/>debug_logger.py"]]
+    G72[["FLUSH_MAX_LINES = 200<br/>+ FLUSH_INTERVAL_S = 0.25<br/>debug_logger.py constants"]]
+    G73[["_fh<br/>(_ManualFlushFileHandler instance)<br/>debug_logger.py — dispatcher-owned"]]
+    G74[["logger<br/>(module Logger, QueueHandler → _ingest_queue;<br/>console handler _ch for critical only)<br/>debug_logger.py"]]
+    G75[["_active_handle<br/>(module global)<br/>icl_loader.py"]]
   end
 
 %% =====================================================================
@@ -1014,20 +1022,135 @@ flowchart TD
   SC2 -. "marks telemetry offline (exact Firebase call not named in audit text)" .-> FB4
 
   EXT_THREADMGR(["thread_manager<br/>— not yet drawn"])
-  EXT_ICLLOADER(["icl_loader.py<br/>— not yet drawn"])
   EXT_SYSACTIONS(["system_actions.py<br/>— not yet drawn"])
   EXT_MAIN(["main.py (Layer 2+3 process)<br/>— not yet drawn"])
 
   IH1 -- "is_running() / full_stop() / full_start(name)" --> EXT_THREADMGR
   IH2 -- "is_running() / full_stop()" --> EXT_THREADMGR
   IH3 -- "is_running() / full_start(name)" --> EXT_THREADMGR
-  EXT_ICLLOADER -- "gui_control dispatch" --> IH2
-  EXT_ICLLOADER -- "dispatch, injects _device_name" --> IH3
-  EXT_ICLLOADER -. "presumed dispatch (same loader as sibling handlers)" .-> IH1
   PB3 -- "validates action against ACTIONS" --> EXT_SYSACTIONS
-  PB3 -. "command consumed + status flipped by icl_loader (separate process)" .-> EXT_ICLLOADER
   LS1 -- "subprocess.Popen: python main.py --auto-start" --> EXT_MAIN
   LS2 -- "subprocess.Popen: python main.py (no --auto-start)" --> EXT_MAIN
+%% =====================================================================
+%% BATCH C1 — Track C orchestration (23 functions):
+%% command_center.py (4), cc_bridge.py (2), core.py (1), debug_logger.py (12),
+%% icl_loader.py (4). Resolves EXT_ICLLOADER. Ubiquitous fan-in (every module
+%% calls log.debug/info/...; every call site of the core.* facade) is NOT
+%% drawn edge-by-edge — documented in the legend instead, same policy as
+%% utils._now() in A8.
+%% =====================================================================
+
+  subgraph SG47["C1 · command_center.py — Firebase command writer & telemetry readers"]
+    CM1["<b>send_command(action, targets, ...)</b><br/>command_center.py:25<br/>────────<br/>IN: action: str, target devices (exact signature not in audit text)<br/>OUT: dict {device: bool} — per-device success<br/>────────<br/>raw db.reference().set() — bypasses _fb_* wrapper, catches per-device · ⚠ unconditional overwrite: last command wins, no arbitration"]
+    CM2["<b>registered_devices()</b><br/>command_center.py:87<br/>────────<br/>IN: (none)<br/>OUT: list — known devices (empty on ANY failure)<br/>────────<br/>raw firebase_admin read · ⚠ 'none registered' and 'Firebase unreachable' look identical"]
+    CM3["<b>online_devices()</b><br/>command_center.py:99<br/>────────<br/>IN: (none)<br/>OUT: set — names from Online_Servers_Activated (empty on any failure)<br/>────────<br/>⚠ same empty-on-failure ambiguity as registered_devices()"]
+    CM4["<b>telemetry_snapshot()</b><br/>command_center.py:108<br/>────────<br/>IN: (none)<br/>OUT: dict — ENTIRE /System_Telemetry tree (empty on any failure)<br/>────────<br/>the Command Centre's device source of truth — sees Layer-1-only devices the other two miss · ⚠ same empty-on-failure ambiguity"]
+  end
+
+  subgraph SG48["C1 · cc_bridge.py — local loopback state bridge (Layer 1 ↔ GUI)"]
+    CB1["<b>run_state_server(get_state_snapshot)</b><br/>cc_bridge.py:47<br/>────────<br/>IN: get_state_snapshot: Callable (passed by initiator.py)<br/>OUT: None — blocking server loop, one snapshot per connection<br/>────────<br/>⚠ bind failure just logs and returns — server never starts, no retry, no signal beyond the log"]
+    CB2["<b>fetch_state()</b><br/>cc_bridge.py:86<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: dict snapshot | None — None = 'data unavailable', NEVER 'zero devices'<br/>────────<br/>⚠ load-bearing None-vs-empty-dict contract: conflating them shows a false empty Command Centre"]
+  end
+  CB2 -. "connects over loopback (client → server, separate process)" .-> CB1
+
+  subgraph SG49["C1 · core.py — backward-compatible facade"]
+    CO1["<b>core.__getattr__(name)</b><br/>core.py:37<br/>────────<br/>IN: name: str — any name not in core.py's own namespace<br/>OUT: LIVE current value — or AttributeError if not found<br/>────────<br/>PEP 562 fallback so REBOUND globals (e.g. _firebase_error) stay live · ⚠ fixed lookup order: firebase_client first, then state"]
+  end
+
+  subgraph SG50["C1 · debug_logger.py — dispatcher pipeline & handler class"]
+    DL1["<b>_ManualFlushFileHandler.flush()</b><br/>debug_logger.py:105<br/>CLASS: _ManualFlushFileHandler<br/>────────<br/>IN: (none)<br/>OUT: None — deliberate NO-OP<br/>────────<br/>⚠ trap: code expecting a real disk flush from .flush() silently gets nothing (use real_flush)"]
+    DL2["<b>_ManualFlushFileHandler.real_flush()</b><br/>debug_logger.py:108<br/>CLASS: _ManualFlushFileHandler<br/>────────<br/>IN: (none)<br/>OUT: None — the ACTUAL disk flush<br/>────────<br/>called once per batch, not per line"]
+    DL3["<b>_dispatch_batch(batch)</b><br/>debug_logger.py:157<br/>────────<br/>IN: batch — list of log records (param name not stated)<br/>OUT: None<br/>────────<br/>disk first (emit each, ONE real_flush), THEN forward to GUI log_queue · ⚠ per-record try/except-pass: a bad record is silently dropped from disk AND GUI — the one escape hatch in the 'zero data loss' guarantee"]
+    DL4["<b>_dispatcher_loop()</b><br/>debug_logger.py:187<br/>────────<br/>IN: (none)<br/>OUT: None — loops until stop signalled AND queue drained, then final safety-net drain<br/>────────<br/>the SOLE consumer of the ingest queue · ⚠ stop needs BOTH stop_event AND empty queue — join(5s) can time out under load"]
+    DL5["<b>start_dispatcher()</b><br/>debug_logger.py:224<br/>────────<br/>IN: (none)<br/>OUT: None — idempotent<br/>────────<br/>called once at import; clears stop_event so stop→restart works"]
+    DL6["<b>stop_dispatcher(timeout)</b><br/>debug_logger.py:236<br/>────────<br/>IN: timeout: float (default 5.0s)<br/>OUT: None<br/>────────<br/>⚠ atexit does NOT run on os._exit() — any process exiting that way skips this flush silently · ⚠ join timeout logs nothing"]
+  end
+  DL4 -- "triggers on size / interval / shutdown" --> DL3
+  DL1 -. "method of the _fh handler class — stdlib calls it per emit, ignored" .-> G73
+  DL2 -. "method of the _fh handler class — the real flush" .-> G73
+  DL3 -- "once per batch" --> DL2
+  DL5 -- "spawns 'OCS-LogDispatcher' daemon thread" --> DL4
+  DL6 -. "joins dispatcher thread" .-> DL4
+
+  subgraph SG51["C1 · debug_logger.py — log-level API"]
+    LG1["<b>debug(msg, ...)</b><br/>debug_logger.py:253<br/>────────<br/>IN: msg, *args, **kwargs<br/>OUT: None — one non-blocking enqueue on the calling thread"]
+    LG2["<b>info(msg, ...)</b><br/>debug_logger.py:254<br/>────────<br/>IN: msg, *args, **kwargs<br/>OUT: None"]
+    LG3["<b>warning(msg, ...)</b><br/>debug_logger.py:255<br/>────────<br/>IN: msg, *args, **kwargs<br/>OUT: None"]
+    LG4["<b>error(msg, ...)</b><br/>debug_logger.py:256<br/>────────<br/>IN: msg, *args, **kwargs (convention: exc_info=True)<br/>OUT: None"]
+    LG5["<b>critical(msg, ...)</b><br/>debug_logger.py:257<br/>────────<br/>IN: msg, *args, **kwargs<br/>OUT: None<br/>────────<br/>the ONLY level that also reaches the CMD console handler"]
+    LG6["<b>section(title)</b><br/>debug_logger.py:259<br/>────────<br/>IN: title: str<br/>OUT: None — logs a dashed banner at INFO"]
+  end
+  LG6 -- "logs banner via" --> LG2
+
+  subgraph SG52["C1 · icl_loader.py — Firebase gui_control listener & dispatcher"]
+    IL1["<b>_process_instance_command(event)</b><br/>icl_loader.py:39<br/>────────<br/>IN: event — Firebase listen event<br/>OUT: None — writes terminal status back to gui_control node (primitive not named in audit text)<br/>────────<br/>on its OWN thread: filters non-pending, de-dupes by cmd_id, drops commands &gt;60s old, injects device name, dynamically imports icl_handlers.&lt;action&gt;.execute() · ⚠ staleness uses SENDER's issued_at vs local clock — skew can wrongly drop/keep a command"]
+    IL2["<b>attach()</b><br/>icl_loader.py:101<br/>────────<br/>IN: (none stated in audit text)<br/>OUT: None — idempotent<br/>────────<br/>⚠ guard checks only _active_handle is not None — a silently-dead listener blocks re-attach forever"]
+    IL3["<b>_callback(event) [nested]</b><br/>icl_loader.py:114<br/>────────<br/>IN: event — Firebase listen event<br/>OUT: None — spawns a thread, returns immediately<br/>────────<br/>⚠ spawns a raw unbounded thread per event — unlike the rest of the codebase's pool discipline (low risk: human-rate events)"]
+    IL4["<b>detach()</b><br/>icl_loader.py:128<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ clears the handle only — does NOT stop the live Firebase listener; detach+attach may leave TWO listeners firing"]
+  end
+  IL2 -. "defines (nested scope)" .-> IL3
+  IL2 -- "registers as .listen() callback" --> IL3
+  IL3 -- "spawns new daemon thread per event" --> IL1
+
+%% =====================================================================
+%% C1 — GLOBAL EDGES (Function→Global, Rule 3) + CROSS-BATCH + EXTERNAL
+%% =====================================================================
+
+  CB1 -- "reads: bind address" --> G68
+  CB2 -- "reads: connect address" --> G68
+  DL3 -- "writes: emit each record + ONE real_flush per batch" --> G73
+  DL3 -- "writes: forwards batch to GUI AFTER disk" --> G70
+  DL4 -- "reads: polls with timeout (sole consumer)" --> G69
+  DL4 -- "reads: shutdown condition" --> G71
+  DL4 -- "reads: batch size / interval triggers" --> G72
+  DL5 -- "reads+writes: clears stop flag, spawns thread" --> G71
+  DL6 -- "reads+writes: sets stop flag, joins thread" --> G71
+  LG1 -- "writes: forwards to logger" --> G74
+  LG2 -- "writes: forwards to logger" --> G74
+  LG3 -- "writes: forwards to logger" --> G74
+  LG4 -- "writes: forwards to logger" --> G74
+  LG5 -- "writes: forwards to logger (+ console handler)" --> G74
+  IL2 -- "reads+writes: idempotency check, sets handle" --> G75
+  IL4 -- "writes: clears handle to None" --> G75
+  CO1 -- "reads: forwards LIVE value (e.g. _firebase_error, rebound at runtime)" --> G18
+
+  IL1 -- "dynamic import + handler.execute(args, thread_manager)" --> IH1
+  IL1 -- "dynamic import + handler.execute(args, thread_manager)" --> IH2
+  IL1 -- "dynamic import + handler.execute(args, thread_manager)" --> IH3
+  PB3 -. "writes command to gui_control; consumed via listener callback (separate process)" .-> IL3
+  SC3 -. "os._exit() BYPASSES atexit — debug_logger's flush-on-shutdown never runs" .-> DL6
+  IR3 -. "writes Online_Servers_Activated/name — the node this reads" .-> CM3
+  IR2 -. "writes Registered_Server_Locations (inferred path: this reads the known-device list)" .-> CM2
+
+  EXT_INITIATOR(["initiator.py (Layer 1)<br/>— not yet drawn (batch C2)"])
+  EXT_GUI(["gui.py<br/>— not yet drawn (Track D)"])
+
+  CM1 -- "validates action against ACTIONS" --> EXT_SYSACTIONS
+  IL1 -- "passes thread_manager as 2nd arg to handler.execute()" --> EXT_THREADMGR
+  EXT_INITIATOR -- "spawns on daemon thread, passes get_state_snapshot" --> CB1
+  EXT_INITIATOR -. "writes /System_Telemetry heartbeat on boot — the tree this reads" .-> CM4
+  EXT_GUI -- "Command Centre display" --> CB2
+  EXT_GUI -- "device list" --> CM2
+  EXT_GUI -- "online/offline status" --> CM3
+  EXT_GUI -- "attach() once from __init__" --> IL2
+  EXT_GUI -- "WM_DELETE_WINDOW clean-close handler" --> DL6
+  EXT_GUI -. "core.* facade call sites" .-> CO1
+  EXT_INITIATOR -. "core.* facade call sites" .-> CO1
+  EXT_MAIN -. "core.* facade call sites" .-> CO1
+  EXT_MOD -- "calls once unconditionally at import" --> DL5
+  EXT_MOD -- "atexit.register at import" --> DL6
+
+%% =====================================================================
+%% GAP FIXES found by the new orphan-node check (documented callers that
+%% earlier batches never drew): inventory_path (A4) and safe_checkpoint_path (A5).
+%% =====================================================================
+
+  CR1 -- "builds Firebase path" --> PL1
+  CR2 -- "builds Firebase path" --> PL1
+  CR8 -- "builds Firebase path" --> PL1
+  JL9 -- "write side: builds checkpoints_safe path" --> JL8
+  JN3 -- "read side: every device's safe floor" --> JL8
+
 
 %% CROSS-BATCH CONNECTIONS (A3/A4 → A5) — resolving EXT_JOURNAL and
 %% EXT_RECON stubs now that journal.py/reconciliation.py are real.
@@ -1242,6 +1365,8 @@ flowchart TD
   class WP7,WP12 clean
   class IH1,PB1,PB3,LS1,LS2,SC1,SC2,SC3,SC4,SC5 risky
   class IH2,IH3,PB2,LS3,SC6 clean
+  class CM1,CM2,CM3,CM4,CB1,CB2,CO1,DL1,DL3,DL4,DL6,IL1,IL2,IL3,IL4 risky
+  class DL2,DL5,LG1,LG2,LG3,LG4,LG5,LG6 clean
   class GM1,GM2,GM3,GT1,GT2,GT3,GT4,IX2,IX3,IX6,IX9,IE1,IE2,IE3,IE4,IE6,IE7,IR1,IR2,IR3,IR4,IR5,IR6,IR7 risky
   class GT5,GT6,IX1,IX4,IX5,IX7,IX8,IE5,IR8 clean
   class PL3,FL2,FL3,FL5,FL7,FL8,FL9,FL10,CR1,CR2,CR3,CR4,CR5,CR6,CR7,CR8,CR9,CR10,JN1,JN2,JN3 risky
@@ -1250,5 +1375,5 @@ flowchart TD
   class JL1,JL2,JL6,RC1,RC2,RC3 clean
   class ST3,ST6,ST7,ST12,ST15,ST18,ST21,ST22,ST23,ST26,ST27,ST28,ST29 risky
   class ST1,ST2,ST4,ST5,ST8,ST9,ST10,ST11,ST13,ST14,ST16,ST17,ST19,ST20,ST24,ST25 clean
-  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40,G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54,G55,G56,G57,G58,G59,G60,G61,G62,G63,G64,G65,G66,G67 global
-  class EXT_MOD,EXT_SYNCLOOP,EXT_TESTS,EXT_SETUP,EXT_THREADMGR,EXT_ICLLOADER,EXT_SYSACTIONS,EXT_MAIN ext
+  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35,G36,G37,G38,G39,G40,G41,G42,G43,G44,G45,G46,G47,G48,G49,G50,G51,G52,G53,G54,G55,G56,G57,G58,G59,G60,G61,G62,G63,G64,G65,G66,G67,G68,G69,G70,G71,G72,G73,G74,G75 global
+  class EXT_MOD,EXT_SYNCLOOP,EXT_TESTS,EXT_SETUP,EXT_THREADMGR,EXT_SYSACTIONS,EXT_MAIN,EXT_INITIATOR,EXT_GUI ext
