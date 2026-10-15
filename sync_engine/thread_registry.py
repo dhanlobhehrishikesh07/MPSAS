@@ -127,9 +127,9 @@ class ThreadRegistry:
 
     def unregister(self, handle_id: str) -> None:
         """Remove a handle entirely. Called once a worker thread has
-        actually exited (not merely finished one task) — e.g. after a
-        shrink's shutdown sentinel, or if a worker loop dies
-        unexpectedly. Safe to call twice; the second call is a no-op.
+        actually exited (not merely finished one task) — e.g. when a
+        surplus worker leaves after a pool shrink (its badge is above
+        the limit), or if a worker loop dies unexpectedly. Safe to call twice; the second call is a no-op.
         """
         with self._lock:
             removed = self._handles.pop(handle_id, None)

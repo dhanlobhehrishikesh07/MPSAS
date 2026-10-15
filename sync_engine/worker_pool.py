@@ -20,8 +20,8 @@ already frozen by the prior session" rule):
   • submit(fn, *args, **kwargs) — enqueue a unit of work for one of the
     pool's persistent workers to run.
   • resize(new_limit)           — grow/shrink the pool's target worker
-    count. Grow is immediate; shrink absorbs in the background. Never
-    resizes below 1 (same non-negotiable rule as
+    count. Grow is immediate; a shrink takes effect as each surplus
+    worker finishes its current task. Never resizes below 1 (same non-negotiable rule as
     state.resize_transfer_semaphore(), for the same reason: a
     fully-starved pool is a worse failure than one running slower than
     ideal).
@@ -82,43 +82,63 @@ own rollout:
   surface a given call site happens to be using during the Phase 1
   rollout window, it sees the same live limit.
 
-Grow/shrink semantics (mirrors state.resize_transfer_semaphore())
-─────────────────────────────────────────────────────────────────
-  • Growing (new_limit > current): spawn the new persistent worker
-    thread(s) immediately AND release the matching semaphore permit(s)
-    immediately — safe, non-blocking, available to the very next
-    submit() or acquire().
-  • Shrinking (new_limit < current): a shrink must never block the
-    caller of resize() (throttle_monitor.py's tick loop calls resize()
+Grow/shrink semantics — worker badges (Stage 6, task 4)
+─────────────────────────────────────────────────────────
+Every persistent worker holds a BADGE: a number from 1 up to the pool's
+current_limit (always the lowest free number when the worker starts).
+current_limit is the highest badge allowed to start new work. Badges
+are dynamic, not a fixed 1..8: the range always follows current_limit.
+
+Each worker checks its own badge in the corridor. The check and the
+taking of the next task are ONE step under the pool's lock: a worker
+whose badge is above current_limit can therefore never take a task. It
+frees its badge, unregisters from the thread registry and exits. A task
+a worker is already running is never cut off: the worker finishes it
+first, then leaves. Idle workers wait on a Condition tied to that same
+lock; resize() wakes them all, so an idle shrink takes effect at once
+(no timer to wait out — an earlier draft polled every 0.2 s and let
+surplus idle workers grab new work in that window, which
+tests/test_worker_pool.py caught).
+
+Why not a "shutdown" message on the work queue: it waits behind every
+task queued ahead of it, so under a backlog no worker ever saw it and
+a shrink did nothing until the backlog was gone (proved by
+tests/test_worker_pool_shrink_under_backlog.py). The badge rule reads
+the limit directly, so it does not depend on queue order. The pending
+tasks live in a deque guarded by the same lock (FIFO, unbounded).
+
+  • Growing (new_limit > current): under the lock, start one worker
+    for every badge 1..new_limit that has no live worker. A surplus
+    worker that is still finishing a task and whose badge becomes legal
+    again simply keeps working — nothing is hired twice. The legacy
+    gate's permits are released immediately.
+  • Shrinking (new_limit < current): resize() only lowers current_limit
+    and returns at once (throttle_monitor.py's tick loop calls resize()
     directly — see Section 1G — and a tick that stalls waiting for a
-    slow in-flight transfer to finish would stall fleet lease/cooldown
-    checks right along with it, exactly the failure
-    resize_transfer_semaphore()'s own docstring already calls out).
-    So shrinking happens on a short-lived daemon thread that (a)
-    acquires the excess semaphore permits (blocking until enough
-    `with pool:` holders release, same "absorb" behavior as
-    state.py's existing resize functions) and (b) enqueues one
-    _SHUTDOWN sentinel per excess worker — each idle worker picks up
-    its sentinel in FIFO order (behind any real work already queued
-    ahead of it) and exits cleanly, unregistering itself from the
-    thread registry.
+    slow in-flight transfer would stall fleet lease/cooldown checks
+    right along with it, exactly the failure
+    resize_transfer_semaphore()'s own docstring calls out). Workers
+    retire themselves as described above. The ONLY work left for a
+    short-lived daemon thread is absorbing the legacy gate's permits
+    (blocking until enough `with pool:` holders release, same "absorb"
+    behavior as state.py's existing resize functions); that thread
+    does not touch workers.
   • Never resizes to 0 or fewer — same rule, same reason, as
     resize_transfer_semaphore(): a fully-starved pool would
     permanently stall every future submit()/acquire(), which is worse
     than temporarily running at 1.
 """
-import queue
+import collections
 import threading
 
 import debug_logger as log
 from .thread_registry import ThreadRegistry, REGISTRY as _DEFAULT_REGISTRY
 
-# Sentinel placed on the internal queue to tell one idle persistent
-# worker to exit. A plain object() (identity-compared) rather than
-# e.g. None, since None could theoretically collide with a real,
-# deliberately-queued no-op in future use — an object() sentinel can
-# never collide with anything a caller passes to submit().
-_SHUTDOWN = object()
+# Safety net only, NOT the shrink mechanism: an idle worker re-checks
+# the lock-protected state at least this often even if a wake-up were
+# ever missed (a stuck pool is a worse failure than one extra wakeup per
+# second). Shrink, grow and submit all wake workers explicitly.
+_SAFETY_WAKE_SECONDS = 1.0
 
 
 class ElasticWorkerPool:
@@ -149,9 +169,18 @@ class ElasticWorkerPool:
         self.name = name
         self._registry = registry if registry is not None else _DEFAULT_REGISTRY
 
-        self._queue: queue.Queue = queue.Queue()
+        # Pending tasks (FIFO) and the lock that guards them, the limit
+        # and the badge table. The Condition shares that same lock, so
+        # "is my badge still legal?" and "take the next task" are one
+        # atomic step for a worker.
+        self._tasks = collections.deque()
         self._resize_lock = threading.Lock()
+        self._cond = threading.Condition(self._resize_lock)
         self._current_limit = initial_limit
+        # badge number -> registry handle_id of the live worker holding
+        # it. Guarded by _resize_lock (same lock as _current_limit, so
+        # "decide to leave" and "grow" can never interleave).
+        self._badges = {}
 
         # Semaphore-compatible legacy gate (acquire/release/`with:`) —
         # see module docstring, "Two independent gating surfaces".
@@ -164,24 +193,43 @@ class ElasticWorkerPool:
         self._active_lock = threading.Lock()
         self._active_count = 0
 
-        for _ in range(initial_limit):
-            self._spawn_worker()
+        with self._resize_lock:
+            for badge in range(1, initial_limit + 1):
+                self._spawn_worker(badge)
         log.info(f"[{self.name}] ElasticWorkerPool started with "
                  f"{initial_limit} persistent worker(s)")
 
     # ── persistent worker lifecycle ─────────────────────────────────
 
-    def _spawn_worker(self) -> None:
+    def _spawn_worker(self, badge: int) -> None:
+        """Start one persistent worker holding `badge`. Caller must hold
+        _resize_lock (or be __init__ before any worker exists)."""
         state = {}
 
         def _run():
             handle_id = state["handle_id"]
             while True:
-                item = self._queue.get()
-                if item is _SHUTDOWN:
+                with self._cond:
+                    while True:
+                        if badge > self._current_limit:
+                            # Surplus: free the badge and leave. If work
+                            # is waiting, pass the wake-up on so an
+                            # eligible worker picks it up.
+                            leaving = True
+                            self._badges.pop(badge, None)
+                            limit_now = self._current_limit
+                            if self._tasks:
+                                self._cond.notify()
+                            break
+                        if self._tasks:
+                            leaving = False
+                            item = self._tasks.popleft()
+                            break
+                        self._cond.wait(timeout=_SAFETY_WAKE_SECONDS)
+                if leaving:
                     self._registry.unregister(handle_id)
-                    log.debug(f"[{self.name}] worker {handle_id} shut down "
-                              f"(shrink complete)")
+                    log.debug(f"[{self.name}] worker {handle_id} (badge "
+                              f"{badge}) left: limit is {limit_now}")
                     return
                 fn, args, kwargs = item
                 with self._active_lock:
@@ -197,57 +245,68 @@ class ElasticWorkerPool:
 
         t = threading.Thread(target=_run, name=f"{self.name}-worker", daemon=True)
         state["handle_id"] = self._registry.register(t, self.name)
+        self._badges[badge] = state["handle_id"]
         t.start()
 
     # ── fixed-shape public API ──────────────────────────────────────
 
     def submit(self, fn, *args, **kwargs) -> None:
         """Enqueue fn(*args, **kwargs) to run on the next available
-        persistent worker. Never blocks the caller — the queue is
+        persistent worker. Never blocks the caller for long (only the
+        pool's short internal lock) — the queue is
         unbounded (bounding it would just move the concurrency problem
         from "raw thread per file" to "raw queued-item per file", the
         same unbounded-growth issue this whole phase exists to close,
         just one layer removed).
         """
-        self._queue.put((fn, args, kwargs))
+        with self._cond:
+            self._tasks.append((fn, args, kwargs))
+            self._cond.notify()
 
     def resize(self, new_limit: int) -> int:
         """Grow or shrink the pool's target worker/permit count. Grow
-        is synchronous and immediate; shrink kicks off a background
-        absorb and returns right away. Returns the new current_limit
-        (which — for a shrink — is the new TARGET, not proof that the
-        excess workers have exited yet; same "returns the new lane
-        count" contract as resize_transfer_semaphore()).
+        starts the missing workers immediately; shrink only lowers the
+        limit, wakes the workers and returns right away — each surplus
+        worker leaves at once if idle, or after its current task (see module docstring, "worker badges").
+        Returns the new current_limit (which — for a shrink — is the new
+        TARGET, not proof that the surplus workers have exited yet; same
+        "returns the new lane count" contract as
+        resize_transfer_semaphore()).
         """
         new_limit = max(1, int(new_limit))
         with self._resize_lock:
             delta = new_limit - self._current_limit
+            self._current_limit = new_limit
             if delta > 0:
                 for _ in range(delta):
                     self._gate.release()
-                    self._spawn_worker()
-                log.debug(f"[{self.name}] resize: {self._current_limit} -> "
-                          f"{new_limit} (+{delta}, spawned immediately)")
+                spawned = 0
+                for badge in range(1, new_limit + 1):
+                    if badge not in self._badges:
+                        self._spawn_worker(badge)
+                        spawned += 1
+                log.debug(f"[{self.name}] resize: {new_limit - delta} -> "
+                          f"{new_limit} (+{delta}, started {spawned} "
+                          f"worker(s) for free badges)")
             elif delta < 0:
                 shrink_by = -delta
 
-                def _shrink(n):
+                # Legacy gate only: absorb the excess permits. Workers
+                # are NOT touched here — they retire themselves by badge.
+                def _absorb_gate(n):
                     for _ in range(n):
                         self._gate.acquire()
-                    for _ in range(n):
-                        self._queue.put(_SHUTDOWN)
-                    log.debug(f"[{self.name}] resize: absorbed {n} worker(s)/"
-                              f"permit(s) in background (shrink to {new_limit} "
-                              f"complete)")
+                    log.debug(f"[{self.name}] resize: absorbed {n} legacy "
+                              f"gate permit(s) (shrink to {new_limit})")
 
-                threading.Thread(target=_shrink, args=(shrink_by,),
+                threading.Thread(target=_absorb_gate, args=(shrink_by,),
                                   name=f"{self.name}-shrink", daemon=True).start()
-                log.debug(f"[{self.name}] resize: {self._current_limit} -> "
-                          f"{new_limit} (-{shrink_by}, absorbing in background — "
-                          f"may lag until in-flight work/permits release)")
+                log.debug(f"[{self.name}] resize: {new_limit + shrink_by} -> "
+                          f"{new_limit} (-{shrink_by}; surplus workers leave "
+                          f"after their current task)")
             else:
                 log.debug(f"[{self.name}] resize: no change ({new_limit})")
-            self._current_limit = new_limit
+            self._cond.notify_all()
         return self._current_limit
 
     @property
