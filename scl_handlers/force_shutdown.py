@@ -1,5 +1,5 @@
 import debug_logger as log
-from scl_handlers import _icl_bridge, shutdown_server, shutdown_layer1
+from scl_handlers import _drain_wait, shutdown_server, shutdown_layer1
 
 
 def execute(args, device_name):
@@ -13,7 +13,7 @@ def execute(args, device_name):
     before Layer 2's process is killed, on purpose: this gives the core
     sync engine a chance to finish/flush in-flight work cleanly instead
     of having its threads yanked out from under it by an OS-level
-    process.terminate(). If Layer 2 isn't actually running, the icl
+    process.terminate(). (6D-2: the wait follows the saved drain time.) If Layer 2 isn't actually running, the icl
     bridge just times out quickly (nothing is listening) and the
     cascade still proceeds -- Layer 2 already being down means Layer 3
     already is too.
@@ -21,8 +21,11 @@ def execute(args, device_name):
     log.debug(f"[SCL:ForceShutdown] execute() called for device={device_name} args={args}")
     steps = []
 
-    icl_result = _icl_bridge.send_icl_and_wait(device_name, "shutdown_server_instance", timeout=15)
-    steps.append(f"Layer 3: {icl_result.get('status')}")
+    # Task 6D-2: wait for the drain by the one saved rule (drain time + 15 s,
+    # or progress-watching with a 10-minute cap in until-done mode), never
+    # the old blind 15 s. A cut is loud, never silent.
+    drain = _drain_wait.stop_layer3(device_name)
+    steps.append(f"Layer 3: {drain['summary']}")
 
     l2_result = shutdown_server.execute(args, device_name)
     steps.append(f"Layer 2: {l2_result.get('status')}")

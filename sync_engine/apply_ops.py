@@ -29,6 +29,8 @@ import queue
 from pathlib import Path
 
 import debug_logger as log
+from . import transfer_control
+from .pending import DESK
 from .config import (
     CHUNK_SIZE, RETRY_WAIT_SECONDS,
     MAX_CHUNK_RETRY_ATTEMPTS, CHUNK_RETRY_BASE_DELAY_SECONDS,
@@ -457,12 +459,44 @@ def _apply_create_file_body(project: str, file_uuid: str, meta: dict, gsid: str,
              f"({file_meta['total_chunks']} chunk(s), uuid={file_uuid}, "
              f"staging={staging_path.name}) to download_pool "
              f"(current_limit={DOWNLOAD_POOL.current_limit})")
-    DOWNLOAD_POOL.submit(
+    # Task 6B: record the accepted work on the pending desk; it is removed when
+    # the download ends for any reason except an engine stop.
+    _pend_id = f"download:{project}:{file_uuid}"
+    DESK.add(_pend_id, "download", project, file_uuid=file_uuid, gsid=gsid,
+             name=local_path.name)
+    accepted = DOWNLOAD_POOL.submit(
         _download_file_chunks,
         project, file_uuid, staging_path, local_path,
         file_meta["total_chunks"], file_meta["checksum"], gsid, meta,
     )
+    if not accepted:
+        # Task 6A: the pool is closed because the engine is stopping. Return
+        # False so the caller releases the apply-in-progress guard (see this
+        # function's docstring), undo what was set up above, and leave the
+        # staging shell on disk: the next attempt reuses it.
+        log.warning(f"[Apply:CREATE] Engine is stopping: download of {local_path.name} "
+                    f"(uuid={file_uuid}) was NOT started")
+        # Delayed unmark, same reason as the normal finally: the shell was
+        # just created and its watchdog event may still be pending.
+        threading.Timer(3.0, _unmark_receiver_path, args=(staging_path,)).start()
+        clear_ready_event(file_uuid)
+        DESK.set_reason(_pend_id, "refused_closing")
+        return False
     return True
+
+
+def release_dropped_download(project, file_uuid, staging_path, local_path, *rest):
+    """Task 6A: undo what _apply_create_file set up for a download task that
+    was removed from DOWNLOAD_POOL's queue before it started (engine stop).
+    Without this the apply-in-progress guard, the ready event and the
+    receiver mark would stay set, and the file could never be fetched again
+    in this process. The staging shell stays on disk for the next attempt."""
+    threading.Timer(3.0, _unmark_receiver_path, args=(staging_path,)).start()
+    clear_ready_event(file_uuid)
+    _finish_apply(file_uuid)
+    DESK.set_reason(f"download:{project}:{file_uuid}", "not_started")
+    log.warning(f"[Apply:CREATE] Download of {Path(str(local_path)).name} (uuid={file_uuid}) "
+                f"never started (engine stopping); guards released")
 
 
 # FIX 11: Silent-corruption quarantine + bounded auto-retry.
@@ -679,6 +713,8 @@ def _download_file_chunks(project: str, file_uuid: str, staging_path: Path,
     # download thread that has taken over ownership of the _APPLYING_UUIDS
     # guard for this file_uuid — if so, THIS call's finally must not release it.
     retry_started = False
+    interrupted = False     # task 6B: True only when an engine stop ended this download
+    _pend_id = f"download:{project}:{file_uuid}"
 
     log.debug(f"[Download] Starting pipelined download for {local_path.name} "
               f"({total_chunks} chunk(s), expected_hash={expected_hash[:12]}..., "
@@ -689,6 +725,16 @@ def _download_file_chunks(project: str, file_uuid: str, staging_path: Path,
             if time.time() - start_time > MAX_DOWNLOAD_WAIT:
                 log.warning(f"[Download:Timeout] {local_path.name} gave up after 20 min "
                             f"({downloaded_count}/{total_chunks} chunks).")
+                return
+
+            if transfer_control.ABORT.is_set():
+                # Task 6A: the engine is stopping (hard stage of a drain).
+                # Leave the staging file as it is (no quarantine, no delete)
+                # so the next start reuses it; the finally below still runs.
+                log.warning(f"[Download:Interrupted] {local_path.name} stopped by engine stop "
+                            f"({downloaded_count}/{total_chunks} chunks); staging file kept")
+                interrupted = True
+                DESK.set_reason(_pend_id, "interrupted")
                 return
 
             ready_to_download = []
@@ -817,7 +863,20 @@ def _download_file_chunks(project: str, file_uuid: str, staging_path: Path,
                 chunk_done: queue.Queue = queue.Queue()
 
                 def _dispatch_chunk(idx, g_id, c_hash):
-                    chunk_done.put(download_worker(idx, g_id, c_hash))
+                    # Task 6A: ALWAYS reports to chunk_done (this batch waits
+                    # for every chunk). After the hard stage the chunk fails
+                    # fast (None = not downloaded) instead of starting a call.
+                    if transfer_control.ABORT.is_set():
+                        chunk_done.put(None)
+                        return
+                    try:
+                        res = download_worker(idx, g_id, c_hash)
+                    except Exception as e:
+                        log.error(f"[Download] chunk {idx} of {local_path.name} raised: {e}",
+                                  exc_info=True)
+                        res = None
+                    chunk_done.put(res)
+                    transfer_control.note_progress()
 
                 for i, g, h in ready_to_download:
                     DOWNLOAD_CHUNK_POOL.submit(_dispatch_chunk, i, g, h)
@@ -899,6 +958,8 @@ def _download_file_chunks(project: str, file_uuid: str, staging_path: Path,
         threading.Timer(3.0, _unmark_receiver_path, args=(local_path,)).start()
         # FIX 12: only release the apply-in-progress guard if a retry didn't
         # just take over ownership of it for a new download thread.
+        if not interrupted and not retry_started:
+            DESK.done(_pend_id)
         if not retry_started:
             _finish_apply(file_uuid)
             # ISSUE 1 FIX — Surgery 1: drop this file_uuid's ready-event once

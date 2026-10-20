@@ -4,7 +4,7 @@ import time
 import psutil
 
 import debug_logger as log
-from scl_handlers import _icl_bridge, shutdown_server, start_server
+from scl_handlers import _drain_wait, shutdown_server, start_server
 
 
 def _layer2_is_up():
@@ -47,8 +47,9 @@ def execute(args, device_name):
 
     if was_up:
         log.info("[SCL:ForceRestartServer] currently ON — graceful Layer 3 stop, then Layer 2 stop")
-        icl_down = _icl_bridge.send_icl_and_wait(device_name, "shutdown_server_instance", timeout=10)
-        steps.append(f"Layer 3 stop: {icl_down.get('status')}")
+        # Task 6D-2: same drain wait as force_shutdown (no blind 10 s)
+        drain = _drain_wait.stop_layer3(device_name)
+        steps.append(f"Layer 3 stop: {drain['summary']}")
 
         l2_down = shutdown_server.execute(args, device_name)
         steps.append(f"Layer 2 stop: {l2_down.get('status')}")

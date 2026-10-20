@@ -18,9 +18,13 @@ def execute(args, thread_manager):
         name = (args.get("server_name") if args else None) or thread_manager.server_name
         if not name:
             return {"status": "failed", "msg": "No server_name available to restart with."}
-        if was_running:
+        if was_running or thread_manager.state != "STOPPED":
             log.info("[ICL:RestartInstance] engine running — stopping then starting")
-            thread_manager.full_stop()
+            handle = thread_manager.begin_stop()   # task 6D-1: dedicated closer
+            from icl_handlers.shutdown_server_instance import wait_for_stop
+            wait_for_stop(handle, thread_manager, (args or {}).get("_report_progress"))
+            if handle.error:
+                return {"status": "failed", "msg": f"Failed to stop before restart: {handle.error}"}
         thread_manager.full_start(name)
         log.info("[ICL:RestartInstance] engine (re)started (full_stop/full_start — v24)")
         return {

@@ -97,6 +97,20 @@ from .infra_stream import (
     start_infrastructure_stream, stop_all_streams,
 )
 from .stream_bridge import subscribe_project_streams
+# Task 6A: ordered close/drain/reopen of the five pools, and the local
+# engine settings (drain deadline, stall guard). Used by threads.py.
+from .lifecycle import (
+    reopen_pools, close_top_level_pools, drain_top_level, hard_stage, close_all_pools,
+)
+from .engine_settings import (
+    load as load_engine_settings, save as save_engine_settings, resolve_drain, resolve_catch_up,
+)
+# Task 6B: pending desk (saved at stop, loaded at start) and its resume.
+from .pending import load_pending, save_pending, pending_count
+from .pending_resume import resume_pending
+# Task 6C: run marker (clean-stop detection, scan watermark), start-up catch-up scan.
+from .run_state import begin_run, end_run
+from .catch_up import run_catch_up, run_recovery_reconciliation
 from .reconciliation import run_reconciliation
 from .janitor import run_janitor
 
@@ -135,4 +149,8 @@ __all__ = [
     "register_project", "read_projects", "get_project_dir", "ensure_dirs",
     "start_infrastructure_stream", "stop_all_streams",
     "subscribe_project_streams", "run_reconciliation", "run_janitor",
+    "reopen_pools", "close_top_level_pools", "drain_top_level", "hard_stage", "close_all_pools",
+    "load_engine_settings", "save_engine_settings", "resolve_drain",
+    "load_pending", "save_pending", "pending_count", "resume_pending",
+    "begin_run", "end_run", "run_catch_up", "run_recovery_reconciliation", "resolve_catch_up",
 ]

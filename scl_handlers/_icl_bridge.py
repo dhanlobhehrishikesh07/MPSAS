@@ -27,6 +27,19 @@ from system_actions import ACTIONS
 _TERMINAL_STATUSES = {"success", "completed", "failed"}
 
 
+def send_icl(device_name, action, args=None):
+    """Task 6D-2: write an icl-level command to this device's gui_control
+    node and return the reference, without waiting. The SCL drain wait
+    (_drain_wait.py) polls the node itself so it can tell "nobody is
+    listening" from "the engine is draining". send_icl_and_wait below is
+    unchanged in behavior."""
+    if action not in ACTIONS or ACTIONS[action]["level"] != "icl":
+        raise ValueError(f"'{action}' is not a registered icl-level action")
+    ref = db.reference(f"/System_Commands/{device_name}/gui_control")
+    ref.set({"action": action, "args": dict(args or {}), "status": "pending"})
+    return ref
+
+
 def send_icl_and_wait(device_name, action, args=None, timeout=15, poll_interval=0.5):
     """Writes an icl-level command to this device's own gui_control node
     and polls for icl_loader.py to flip it to a terminal status.
@@ -41,12 +54,7 @@ def send_icl_and_wait(device_name, action, args=None, timeout=15, poll_interval=
     up to run icl_loader.py in the first place (e.g. Layer 3 was already
     off because Layer 2 was already off).
     """
-    if action not in ACTIONS or ACTIONS[action]["level"] != "icl":
-        raise ValueError(f"'{action}' is not a registered icl-level action")
-
-    path = f"/System_Commands/{device_name}/gui_control"
-    ref = db.reference(path)
-    ref.set({"action": action, "args": dict(args or {}), "status": "pending"})
+    ref = send_icl(device_name, action, args)
     log.info(f"[SCL:ICLBridge] sent icl '{action}' to self, waiting up to {timeout}s")
 
     deadline = time.time() + timeout

@@ -14,7 +14,7 @@ v23 Tab Structure (unchanged from v22 -- see CHANGES_v23.md for what actually ch
 """
 
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 import threading
 import datetime
 import os
@@ -25,6 +25,7 @@ from pathlib import Path
 import debug_logger as log
 import core
 import threads as tm
+from gui_stop_controller import StopController
 
 # System-management layer -- these three are intentionally the ONLY new
 # imports gui.py needs for the whole Command Centre feature, and none of
@@ -160,6 +161,13 @@ class App(tk.Tk):
 
         self._srv_var    = tk.StringVar(value=core.get_device_name())
         self._running    = False
+        # Task 6D-3: Stop, Force stop, the drain selector and closing the
+        # window are decided by this non-Tk controller (tested without a
+        # screen). The window thread never waits for a drain.
+        self._ctrl = StopController(tm.thread_manager)
+        self._stop_tick_job = None
+        self._force_shown = False
+        self._closed = False
         self._autoscroll = True
         # Which layer-3-dependent tabs are currently gated off because the
         # core sync engine isn't running yet. Populated in _build_notebook().
@@ -269,11 +277,20 @@ class App(tk.Tk):
         r = tk.Frame(h, bg=BG); r.pack(side="right")
         _lbl(r, "Device:", color=FG2, font=FS).pack(side="left", padx=(0, 4))
         _entry(r, width=24, textvariable=self._srv_var).pack(side="left", padx=(0, 10))
+        # Task 6D-3: the one saved drain rule (engine_settings.json), read by
+        # the engine, by a remote stop and by the SCL guard
+        _lbl(r, "Drain:", color=FG2, font=FS).pack(side="left", padx=(0, 4))
+        self._cb_drain = _combo(r, values=self._ctrl.drain_values(), width=18)
+        self._cb_drain.set(self._ctrl.current_drain_label())
+        self._cb_drain.bind("<<ComboboxSelected>>", self._on_drain_chosen)
+        self._cb_drain.pack(side="left", padx=(0, 10))
         self._btn_start = _btn(r, "▶  Start Server", self._start, color=GREEN)
         self._btn_start.pack(side="left", padx=4)
         self._btn_stop = _btn(r, "■  Stop", self._stop, color=RED)
         self._btn_stop.pack(side="left", padx=4)
         self._btn_stop.config(state="disabled")
+        # shown only while the engine is closing (see _apply_view)
+        self._btn_force = _btn(r, "⚡  Force stop", self._on_force_click, color=ORANGE)
         tk.Frame(self, bg=BORDER, height=1).pack(fill="x")
 
     # ── Status bar ────────────────────────────────────────────────────────────
@@ -1100,19 +1117,16 @@ class App(tk.Tk):
         # state indefinitely (only _update_tab_availability, below, reacted
         # to it). This reuses the tick that already runs every 2s for
         # _update_tab_availability -- no new thread, no new polling.
-        try:
-            engine_running = tm.thread_manager.is_running()
-        except Exception:
-            engine_running = False
-        if engine_running != self._running:
-            self._running = engine_running
-            self._btn_start.config(state="disabled" if engine_running else "normal")
-            self._btn_stop.config(state="normal" if engine_running else "disabled")
-        if self._running:
-            self._lbl_srv.config(text=f"● ONLINE  {self._srv_var.get()}", fg=GREEN)
+        # Task 6D-3: the controller reads the engine state and the stop status
+        # board, so a closing started remotely (ICL or the SCL guard) shows as
+        # CLOSING here too. is_running() alone is False while draining, which
+        # used to show OFFLINE and enable Start in the middle of a drain.
+        v = self._ctrl.view(self._srv_var.get())
+        self._apply_view(v)
+        if v["mode"] == "online":
             self._dash_refresh()
-        else:
-            self._lbl_srv.config(text="○  OFFLINE", fg=RED)
+        elif v["mode"] == "closing":
+            self._ensure_stop_tick()
         # Polled rather than only checked in _start()/_stop(), because the
         # core engine's running state can also flip via a remote icl
         # command (shutdown_server_instance/restart_server_instance),
@@ -1159,6 +1173,9 @@ class App(tk.Tk):
         if self._running:
             log.debug("[GUI:Start] already running — ignoring duplicate start")
             return
+        if self._ctrl.closing:
+            log.debug("[GUI:Start] engine is closing — ignoring start until it has stopped")
+            return
         try:
             # v24: was ensure_dirs/register_server/mark_online/start inline
             # here; now calls the one shared sequence on thread_manager so
@@ -1179,17 +1196,92 @@ class App(tk.Tk):
         name = self._srv_var.get().strip()
         log.debug(f"[GUI:Stop] _stop() invoked, name={name!r}")
         try:
-            # v24: was stop()+mark_offline() inline here; now the shared
-            # full_stop() so this matches a remote shutdown byte-for-byte.
-            tm.thread_manager.full_stop()
-            self._running = False
-            self._btn_start.config(state="normal")
-            self._btn_stop.config(state="disabled")
-            log.info(f"[GUI:Stop] server '{name}' stopped")
-            self._dash_refresh(); self._refresh_srv_list()
-            self._add_activity(f"Server stopped: {name}")
+            # Task 6D-3: the stop runs on the dedicated closer thread
+            # (begin_stop); this handler returns at once, so the window stays
+            # alive and shows how many files are left. Same full_stop sequence
+            # as a remote shutdown.
+            h = self._ctrl.click_stop()
+            if h is None:
+                log.debug("[GUI:Stop] nothing to stop")
+                return
+            log.info(f"[GUI:Stop] stop for '{name}' handed to the closer")
+            self._apply_view(self._ctrl.view(name))
+            self._ensure_stop_tick()
         except Exception as e:
             log.error(f"[GUI:Stop] _stop failed for '{name}': {e}", exc_info=True)
+
+    # -- Task 6D-3: closing progress, Force stop, drain selector ---------------
+
+    _VIEW_COLORS = {"green": GREEN, "red": RED, "yellow": YELLOW}
+
+    def _apply_view(self, v):
+        """Show what the controller says: status line, button states, and the
+        Force stop button (visible only while closing)."""
+        self._running = v["running"]
+        self._btn_start.config(state="normal" if v["start_enabled"] else "disabled")
+        self._btn_stop.config(state="normal" if v["stop_enabled"] else "disabled")
+        if v["force_visible"]:
+            self._btn_force.config(text=v["force_text"],
+                                   state="normal" if v["force_enabled"] else "disabled")
+            if not self._force_shown:
+                self._btn_force.pack(side="left", padx=4)
+                self._force_shown = True
+        elif self._force_shown:
+            self._btn_force.pack_forget()
+            self._force_shown = False
+        self._lbl_srv.config(text=v["text"], fg=self._VIEW_COLORS.get(v["color"], FG2))
+
+    def _ensure_stop_tick(self):
+        if self._stop_tick_job is None:
+            self._stop_tick_job = self.after(250, self._stop_tick)
+
+    def _stop_tick(self):
+        """Fast refresh (4 times a second) only while the engine is closing."""
+        self._stop_tick_job = None
+        v = self._ctrl.view(self._srv_var.get())
+        self._apply_view(v)
+        h = self._ctrl.take_finished()
+        if h is not None:
+            self._on_stop_finished(h)
+        if v["mode"] == "closing":
+            self._ensure_stop_tick()
+        elif self._ctrl.exit_ready():
+            self._finish_close()
+
+    def _on_stop_finished(self, h):
+        name = self._srv_var.get().strip()
+        if h.error:
+            log.error(f"[GUI:Stop] stop for '{name}' failed: {h.error}")
+            self._add_activity(f"Stop failed: {name}: {h.error}")
+        else:
+            log.info(f"[GUI:Stop] server '{name}' stopped")
+            self._add_activity(f"Server stopped: {name}")
+        self._dash_refresh(); self._refresh_srv_list()
+
+    def _on_force_click(self):
+        if not messagebox.askyesno(
+                "Force stop",
+                "Force stop ends the wait for running files now.\n"
+                "Files that are still running are saved and picked up again at the next start.\n\n"
+                "Force stop?"):
+            return
+        self._ctrl.click_force()
+        self._apply_view(self._ctrl.view(self._srv_var.get()))
+
+    def _on_drain_chosen(self, _event=None):
+        label = self._cb_drain.get()
+        res = self._ctrl.choose_drain(label)
+        if res == "custom_needed":
+            val = simpledialog.askfloat("Drain time",
+                                        "Seconds to wait for running files when stopping:",
+                                        parent=self, minvalue=1.0)
+            if val is not None:
+                try:
+                    self._ctrl.set_drain_seconds(val)
+                except ValueError as e:
+                    messagebox.showwarning("Drain time", str(e))
+        self._cb_drain.config(values=self._ctrl.drain_values())
+        self._cb_drain.set(self._ctrl.current_drain_label())
 
     def _bg_firebase_init(self):
         log.debug("[GUI:BgInit] background Firebase init started")
@@ -1916,11 +2008,29 @@ class App(tk.Tk):
 
     def _on_close(self):
         log.debug("[GUI:Close] _on_close() invoked")
-        if self._running:
+        act = self._ctrl.close_action()
+        if act == "exit":
+            self._finish_close(); return
+        if act == "wait_again":
+            if messagebox.askyesno("Exit", "Still closing. Force stop now and exit?"):
+                self._ctrl.click_force()
+            return
+        if act == "confirm":
             if not messagebox.askyesno("Exit", "Server is running. Stop and exit?"):
                 log.debug("[GUI:Close] user cancelled exit while server running")
                 return
-            self._stop()
+        # Task 6D-3: the window stays open and live while the stop runs, shows
+        # the files left, and exits only when the stop has ended. It never
+        # exits in the middle of a drain.
+        log.info("[GUI:Close] waiting for the stop to finish before exit")
+        self._ctrl.begin_close()
+        self._apply_view(self._ctrl.view(self._srv_var.get()))
+        self._ensure_stop_tick()
+
+    def _finish_close(self):
+        if self._closed:
+            return
+        self._closed = True
         log.info("[GUI:Close] application closing")
         # v25: flush-on-shutdown (design doc §5.1) — block briefly so the
         # dispatcher thread drains any remaining backlog to disk before the

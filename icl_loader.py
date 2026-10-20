@@ -34,6 +34,31 @@ _active_handle = None
 
 _last_processed_id = {}
 _CMD_MAX_AGE_SECONDS = 60
+_PROGRESS_MIN_INTERVAL_S = 2.0   # task 6D-1: at most one progress write per 2 s
+
+
+def make_progress_reporter(ref, min_interval_s=_PROGRESS_MIN_INTERVAL_S, clock=time.monotonic):
+    """Task 6D-1. Returns report(snapshot_dict): writes a small `progress`
+    note into the command's own node, at most once per min_interval_s. A
+    handler calls it only while it is draining, so an idle engine costs no
+    Firebase writes. A failed write is logged and ignored: progress is a
+    courtesy and must never fail the command itself."""
+    last = [None]
+
+    def report(info: dict) -> bool:
+        now = clock()
+        if last[0] is not None and now - last[0] < min_interval_s:
+            return False
+        last[0] = now
+        try:
+            note = {k: info.get(k) for k in ("state", "phase", "files_left", "elapsed_s", "deadline_s")}
+            ref.update({"progress": note})
+            return True
+        except Exception as e:
+            log.debug(f"[ICL:Loader] progress write failed: {e}")
+            return False
+
+    return report
 
 
 def _process_instance_command(event, thread_manager):
@@ -84,6 +109,9 @@ def _process_instance_command(event, thread_manager):
 
     log.info(f"[ICL:Loader] dispatching action='{action}' args={args}")
     ref.update({"status": "in_progress"})
+    # Task 6D-1: handlers that can take a while report progress through this
+    # (in-memory only, added after the args were logged; others ignore it)
+    args["_report_progress"] = make_progress_reporter(ref)
 
     try:
         handler = import_module(f"icl_handlers.{action}")
@@ -91,6 +119,7 @@ def _process_instance_command(event, thread_manager):
         ref.update({
             "status": result.get("status", "completed"),
             "result_msg": result.get("msg", ""),
+            "progress": None,   # clear the progress note; the result is final
         })
         log.info(f"[ICL:Loader] action='{action}' finished: {result}")
     except Exception as e:

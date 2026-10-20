@@ -130,6 +130,7 @@ tasks live in a deque guarded by the same lock (FIFO, unbounded).
 """
 import collections
 import threading
+import time
 
 import debug_logger as log
 from .thread_registry import ThreadRegistry, REGISTRY as _DEFAULT_REGISTRY
@@ -182,6 +183,13 @@ class ElasticWorkerPool:
         # "decide to leave" and "grow" can never interleave).
         self._badges = {}
 
+        # Shutdown state (task 6A), guarded by _resize_lock like the
+        # limit and the badges. _closed: submit() refuses new work.
+        # _retire: every worker leaves at its next loop top.
+        self._closed = False
+        self._retire = False
+        self._refused = 0
+
         # Semaphore-compatible legacy gate (acquire/release/`with:`) —
         # see module docstring, "Two independent gating surfaces".
         self._gate = threading.Semaphore(initial_limit)
@@ -211,7 +219,7 @@ class ElasticWorkerPool:
             while True:
                 with self._cond:
                     while True:
-                        if badge > self._current_limit:
+                        if badge > self._current_limit or self._retire:
                             # Surplus: free the badge and leave. If work
                             # is waiting, pass the wake-up on so an
                             # eligible worker picks it up.
@@ -224,6 +232,11 @@ class ElasticWorkerPool:
                         if self._tasks:
                             leaving = False
                             item = self._tasks.popleft()
+                            # Counted inside the same lock hold as the pop,
+                            # so wait_idle() can never see "queue empty and
+                            # nothing running" while a task is in hand.
+                            with self._active_lock:
+                                self._active_count += 1
                             break
                         self._cond.wait(timeout=_SAFETY_WAKE_SECONDS)
                 if leaving:
@@ -232,8 +245,6 @@ class ElasticWorkerPool:
                               f"{badge}) left: limit is {limit_now}")
                     return
                 fn, args, kwargs = item
-                with self._active_lock:
-                    self._active_count += 1
                 try:
                     fn(*args, **kwargs)
                 except Exception as e:
@@ -250,7 +261,7 @@ class ElasticWorkerPool:
 
     # ── fixed-shape public API ──────────────────────────────────────
 
-    def submit(self, fn, *args, **kwargs) -> None:
+    def submit(self, fn, *args, **kwargs) -> bool:
         """Enqueue fn(*args, **kwargs) to run on the next available
         persistent worker. Never blocks the caller for long (only the
         pool's short internal lock) — the queue is
@@ -258,10 +269,20 @@ class ElasticWorkerPool:
         from "raw thread per file" to "raw queued-item per file", the
         same unbounded-growth issue this whole phase exists to close,
         just one layer removed).
+
+        Returns True when the task was queued. Returns False when the
+        pool has been closed for shutdown (task 6A): the task is NOT
+        queued and the caller must clean up and record it. Existing
+        callers ignore the return value, which is unchanged for an open
+        pool apart from the True.
         """
         with self._cond:
+            if self._closed:
+                self._refused += 1
+                return False
             self._tasks.append((fn, args, kwargs))
             self._cond.notify()
+            return True
 
     def resize(self, new_limit: int) -> int:
         """Grow or shrink the pool's target worker/permit count. Grow
@@ -282,7 +303,7 @@ class ElasticWorkerPool:
                     self._gate.release()
                 spawned = 0
                 for badge in range(1, new_limit + 1):
-                    if badge not in self._badges:
+                    if badge not in self._badges and not self._retire:
                         self._spawn_worker(badge)
                         spawned += 1
                 log.debug(f"[{self.name}] resize: {new_limit - delta} -> "
@@ -308,6 +329,112 @@ class ElasticWorkerPool:
                 log.debug(f"[{self.name}] resize: no change ({new_limit})")
             self._cond.notify_all()
         return self._current_limit
+
+    # ── shutdown, drain and reopen (task 6A) ────────────────────────
+
+    def close(self, drop_queued: bool = False) -> list:
+        """Stop accepting new work: submit() returns False from now on.
+        Running tasks are not touched. With drop_queued the tasks that
+        have not started are removed and returned as (fn, args, kwargs)
+        tuples so the caller can record them; otherwise they stay
+        queued and still run."""
+        with self._cond:
+            self._closed = True
+            dropped = []
+            if drop_queued:
+                dropped = list(self._tasks)
+                self._tasks.clear()
+            self._cond.notify_all()
+        return dropped
+
+    @property
+    def closed(self) -> bool:
+        return self._closed
+
+    @property
+    def refused_count(self) -> int:
+        return self._refused
+
+    @property
+    def queued_count(self) -> int:
+        with self._cond:
+            return len(self._tasks)
+
+    @property
+    def worker_count(self) -> int:
+        with self._cond:
+            return len(self._badges)
+
+    def wait_idle(self, timeout=None, poll: float = 0.02) -> bool:
+        """Wait until nothing is queued and nothing is running. Returns
+        True when idle, False when timeout seconds passed first (None
+        waits as long as it takes). Polls, so it adds no work to the
+        transfer path."""
+        end = None if timeout is None else time.monotonic() + timeout
+        while True:
+            with self._cond:
+                queued = len(self._tasks)
+            if queued == 0 and self.active_count == 0:
+                return True
+            if end is not None and time.monotonic() >= end:
+                return False
+            time.sleep(poll)
+
+    def shutdown(self, deadline_s=None, drop_queued: bool = True,
+                 grace_s: float = 2.0) -> dict:
+        """Close the pool, wait for running work up to deadline_s (None
+        waits as long as it takes), then retire the workers.
+
+        A thread cannot be killed: a task still running after the
+        deadline keeps its worker until the task returns, and is
+        reported as still_running. Queued tasks that never started are
+        returned in the report (dropped_tasks). Safe to call twice.
+        reopen() undoes it."""
+        t0 = time.monotonic()
+        dropped = self.close(drop_queued=drop_queued)
+        finished = self.wait_idle(deadline_s)
+        if not finished:
+            dropped += self.close(drop_queued=True)
+        still_running = self.active_count
+        with self._cond:
+            self._retire = True
+            self._cond.notify_all()
+        end = time.monotonic() + grace_s
+        while time.monotonic() < end:
+            with self._cond:
+                if len(self._badges) <= self.active_count:
+                    break
+            time.sleep(0.02)
+        with self._cond:
+            left = len(self._badges)
+        report = {
+            "pool": self.name,
+            "finished": finished,
+            "dropped": len(dropped),
+            "dropped_tasks": dropped,
+            "still_running": still_running,
+            "workers_left": left,
+            "elapsed_s": round(time.monotonic() - t0, 3),
+        }
+        lvl = log.info if (finished and not dropped and not still_running) else log.warning
+        lvl(f"[{self.name}] shutdown: finished={finished} dropped={len(dropped)} "
+            f"still_running={still_running} workers_left={left} "
+            f"in {report['elapsed_s']}s")
+        return report
+
+    def reopen(self) -> None:
+        """Undo close()/shutdown(): accept work again and start the
+        workers that are missing up to the current limit. A straggler
+        that is still finishing an old task simply stays as a normal
+        worker. Does nothing harmful on a pool that was never closed."""
+        with self._cond:
+            self._closed = False
+            self._retire = False
+            for badge in range(1, self._current_limit + 1):
+                if badge not in self._badges:
+                    self._spawn_worker(badge)
+            self._cond.notify_all()
+        log.info(f"[{self.name}] reopened with limit {self._current_limit}")
 
     @property
     def current_limit(self) -> int:

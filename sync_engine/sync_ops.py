@@ -28,6 +28,8 @@ import queue
 from pathlib import Path
 
 import debug_logger as log
+from . import transfer_control
+from .pending import DESK
 from .config import (
     CHUNK_SIZE, is_huge_payload,
     MAX_CHUNK_RETRY_ATTEMPTS, CHUNK_RETRY_BASE_DELAY_SECONDS,
@@ -113,10 +115,26 @@ def sync_create_file(project: str, local_path: Path, parent_uuid: str = "root",
         log.info(f"[Sync:CREATE] {len(LIVE_STATE['registered'])} device(s) registered — "
                  f"dispatching upload for {local_path.name} (uuid={file_uuid}) through "
                  f"SYNC_DISPATCH_POOL (current_limit={SYNC_DISPATCH_POOL.current_limit})")
-        SYNC_DISPATCH_POOL.submit(
+        _pk = path_key if path_key is not None else str(local_path).lower()
+        _pend_id = f"upload:{project}:{_pk}"
+        # Task 6B: record the accepted work on the pending desk; it is removed
+        # when the upload ends for any reason except an engine stop.
+        DESK.add(_pend_id, "upload", project, path=str(local_path),
+                 parent_uuid=parent_uuid, path_key=_pk, name=local_path.name)
+        accepted = SYNC_DISPATCH_POOL.submit(
             _upload_file_chunks,
             project, file_uuid, local_path, total_chunks, meta, path_key,
         )
+        if not accepted:
+            # Task 6A: the pool is closed because the engine is stopping.
+            # Nothing was recorded or uploaded yet (the inventory/journal
+            # bundle is published only after the chunks), so just release
+            # the in-flight mark; the file is picked up again after restart.
+            log.warning(f"[Sync:CREATE] Engine is stopping: upload of {local_path.name} "
+                        f"(uuid={file_uuid}) was NOT started")
+            _unmark_sender_uploading(path_key)
+            DESK.set_reason(_pend_id, "refused_closing")
+            return ""
     else:
         log.info(f"[Sync:CREATE] No other devices registered — recording {local_path.name} "
                  f"(uuid={file_uuid}) inventory-only, no upload needed")
@@ -182,6 +200,19 @@ def _read_chunk_with_backoff(local_path: Path, idx: int):
     return None, (time.monotonic() - t0) * 1000.0  # unreachable, defensive
 
 
+def release_dropped_upload(project, file_uuid, local_path, total_chunks, file_meta, path_key=None):
+    """Task 6A: undo what the watcher set up for an upload task that was
+    removed from SYNC_DISPATCH_POOL's queue before it started (engine stop):
+    clear the in-flight mark so the file is not ignored after a restart.
+    Nothing was uploaded or published, so there is nothing else to undo."""
+    if path_key is None:
+        path_key = str(local_path).lower()
+    _unmark_sender_uploading(path_key)
+    DESK.set_reason(f"upload:{project}:{path_key}", "not_started")
+    log.warning(f"[Upload] {Path(str(local_path)).name} (uuid={file_uuid}) never started "
+                f"(engine stopping); in-flight mark released")
+
+
 def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
                          total_chunks: int, file_meta: dict,
                          path_key: str | None = None):
@@ -205,6 +236,8 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
     """
     if path_key is None:
         path_key = str(local_path).lower()
+    _pend_id = f"upload:{project}:{path_key}"
+    interrupted = False     # task 6B: True only when an engine stop ended this upload
 
     log.section(f"PARALLEL UPLOAD: {local_path.name}")
 
@@ -305,7 +338,20 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
         chunk_done: queue.Queue = queue.Queue()
 
         def _dispatch_chunk(idx):
-            chunk_done.put(upload_worker(idx))
+            # Task 6A: this wrapper ALWAYS reports to chunk_done, because the
+            # file task below blocks until every chunk has reported. After
+            # the hard stage of a drain the chunk fails fast instead of
+            # starting a network call.
+            if transfer_control.ABORT.is_set():
+                chunk_done.put((idx, None))
+                return
+            try:
+                res = upload_worker(idx)
+            except Exception as e:
+                log.error(f"[Upload] chunk {idx} of {local_path.name} raised: {e}", exc_info=True)
+                res = (idx, None)
+            chunk_done.put(res)
+            transfer_control.note_progress()
 
         log.debug(f"[Upload] Routing {total_chunks} chunk worker(s) for "
                   f"{local_path.name} through {pool_name} "
@@ -319,6 +365,16 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
 
         log.debug(f"[Upload] Chunk pass complete for {local_path.name}: "
                   f"{len(chunk_payload)}/{total_chunks} succeeded")
+
+        if transfer_control.ABORT.is_set():
+            # Task 6A: the engine is stopping. Nothing was published (the
+            # inventory/journal bundle comes after this point), so the file
+            # simply was not sent and will be sent again after restart.
+            log.warning(f"[Upload:Interrupted] {local_path.name} stopped by engine stop "
+                        f"({len(chunk_payload)}/{total_chunks} chunks sent); not published")
+            interrupted = True
+            DESK.set_reason(_pend_id, "interrupted")
+            return
 
         # [v25.7E] This threshold is unchanged in VALUE, but its MEANING
         # changed: len(chunk_payload) now counts chunks that failed
@@ -381,6 +437,8 @@ def _upload_file_chunks(project: str, file_uuid: str, local_path: Path,
         # FIX 10: Always clear the in-flight mark, on every exit path, so the
         # watcher can process genuine future events for this path again.
         _unmark_sender_uploading(path_key)
+        if not interrupted:
+            DESK.done(_pend_id)
 
 def sync_create_folder(project: str, folder_name: str, parent_uuid: str = "root") -> str:
     log.debug(f"[Sync:CREATE_FOLDER] project={project} name={folder_name!r} parent={parent_uuid}")
