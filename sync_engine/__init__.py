@@ -95,6 +95,7 @@ from .infra_stream import (
     register_server, mark_online, mark_offline, get_status_snapshot,
     register_project, read_projects, get_project_dir, ensure_dirs,
     start_infrastructure_stream, stop_all_streams,
+    close_listeners, flush_dirty_checkpoints,
 )
 from .stream_bridge import subscribe_project_streams
 # Task 6A: ordered close/drain/reopen of the five pools, and the local
@@ -148,6 +149,7 @@ __all__ = [
     "register_server", "mark_online", "mark_offline", "get_status_snapshot",
     "register_project", "read_projects", "get_project_dir", "ensure_dirs",
     "start_infrastructure_stream", "stop_all_streams",
+    "close_listeners", "flush_dirty_checkpoints",
     "subscribe_project_streams", "run_reconciliation", "run_janitor",
     "reopen_pools", "close_top_level_pools", "drain_top_level", "hard_stage", "close_all_pools",
     "load_engine_settings", "save_engine_settings", "resolve_drain",

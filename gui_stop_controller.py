@@ -24,7 +24,10 @@ What it decides
                     the engine, remote stop and the SCL guard all read.
 """
 import math
+import threading
+import time
 
+import debug_logger as log
 from sync_engine import engine_settings
 
 STOPPED, STARTING, RUNNING, DRAINING = "STOPPED", "STARTING", "RUNNING", "DRAINING"
@@ -45,10 +48,25 @@ CUSTOM = "Custom..."
 MAX_CUSTOM_S = 86400.0
 
 
+class StartHandle:
+    """What click_start() hands back (task 6D-5, D2). `done` is set when the
+    start sequence has ended; `error` is the error text if it failed."""
+
+    def __init__(self):
+        self.done = threading.Event()
+        self.error = None
+        self.t0 = time.monotonic()
+        self.thread = None
+
+
 class StopController:
     def __init__(self, thread_manager, settings=engine_settings):
         self.tm = thread_manager
         self.settings = settings
+        self._start_handle = None      # the starter this window started (task 6D-5)
+        self._start_reported = None
+        self._start_lock = threading.Lock()
+        self._start_seen_at = None     # first time a start (maybe remote) was seen
         self._handle = None            # the closer this window started
         self._reported = None          # last finished handle already handed out
         self._close_requested = False
@@ -60,8 +78,27 @@ class StopController:
         h = self._handle
         return self.tm.state == DRAINING or (h is not None and not h.done.is_set())
 
+    @property
+    def starting(self) -> bool:
+        """The engine is starting: the Start button's own starter is still
+        running, or a remote start has put the state at STARTING. The start
+        takes minutes on a real machine (bandwidth calibration)."""
+        h = self._start_handle
+        return self.tm.state == STARTING or (h is not None and not h.done.is_set())
+
     def view(self, device_name: str = "") -> dict:
         st = self.tm.state
+        if not self.closing and self.starting:
+            if self._start_seen_at is None:
+                h = self._start_handle
+                self._start_seen_at = h.t0 if h is not None else time.monotonic()
+            el = time.monotonic() - self._start_seen_at
+            text = f"◐  STARTING  {device_name} · getting ready (bandwidth check) · {el:.0f}s".replace("  ·", " ·")
+            return {"mode": "starting", "text": text, "color": "yellow", "running": False,
+                    "start_enabled": False, "stop_enabled": False, "force_visible": False,
+                    "force_text": "⚡  Force stop", "force_enabled": False,
+                    "files_left": 0, "elapsed_s": el, "phase": "starting"}
+        self._start_seen_at = None
         if self.closing:
             board = self.tm.stop_status() if st == DRAINING else {}
             phase = board.get("phase", "")
@@ -69,8 +106,12 @@ class StopController:
             el = float(board.get("elapsed_s") or 0.0)
             if st != DRAINING:
                 what = "starting to close"
-            elif phase in ("", "draining", "intake_closed"):
+            elif phase == "draining":
                 what = f"{left} file(s) left"
+            elif phase in ("", "intake_closed"):
+                # Task 6D-5 (D3): the count is not known until the drain starts;
+                # "0 file(s) left" here was wrong while a file was uploading
+                what = "closing the doors"
             else:
                 what = PHASE_TEXT.get(phase, phase)
             text = f"◐  CLOSING  {device_name} · {what} · {el:.0f}s".replace("  ·", " ·")
@@ -91,6 +132,42 @@ class StopController:
                 "files_left": 0, "elapsed_s": 0.0, "phase": ""}
 
     # ── actions ─────────────────────────────────────────────────────────
+    def click_start(self, device_name: str):
+        """Start the engine on its own thread and return its handle at once
+        (task 6D-5, D2). The window thread never runs the start sequence: it
+        takes minutes (bandwidth calibration) and froze the window ("Not
+        Responding"). Returns the running handle when a start is already under
+        way; None when the engine is already running or is closing."""
+        with self._start_lock:
+            h = self._start_handle
+            if h is not None and not h.done.is_set():
+                return h
+            if self.closing or self.tm.state in (STARTING, RUNNING):
+                return None
+            h = StartHandle()
+
+            def _run():
+                try:
+                    self.tm.full_start(device_name)
+                except BaseException as e:           # the window shows it
+                    h.error = str(e) or e.__class__.__name__
+                    log.error(f"[GUI:Start] start failed for '{device_name}': {e}", exc_info=True)
+                finally:
+                    h.done.set()
+
+            h.thread = threading.Thread(name="GuiStarter", target=_run, daemon=True)
+            self._start_handle = h
+            h.thread.start()
+            return h
+
+    def take_start_finished(self):
+        """Once per local start: the handle when the starter has finished."""
+        h = self._start_handle
+        if h is not None and h.done.is_set() and h is not self._start_reported:
+            self._start_reported = h
+            return h
+        return None
+
     def click_stop(self):
         """Start the stop on the closer and return its handle, or None if the
         engine is not running (nothing to stop). Never waits."""

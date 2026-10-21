@@ -73,7 +73,7 @@ def test_offline_view():
     assert v["start_enabled"] and not v["stop_enabled"] and not v["force_visible"] and not v["running"]
 
 
-@pytest.mark.parametrize("state", ["STARTING", "RUNNING"])
+@pytest.mark.parametrize("state", ["RUNNING"])      # STARTING has its own view since task 6D-5
 def test_online_view(state):
     v = StopController(FakeTM(state), MemSettings()).view("S")
     assert v["mode"] == "online" and "ONLINE" in v["text"] and "S" in v["text"] and v["color"] == "green"

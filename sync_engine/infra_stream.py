@@ -127,22 +127,34 @@ def start_infrastructure_stream(server_name: str):
                 log.error(f"Stream subscribe failed ({path}): {e}", exc_info=True)
 
 
-def stop_all_streams():
-    # NOTE: uses .clear() rather than rebinding `_active_listeners = []`.
-    # This list is owned by state.py and shared with stream_bridge.py (both
-    # modules import the same list object). Rebinding the name here would
-    # only repoint this module's local import alias, leaving stream_bridge.py
-    # still looking at the old (now orphaned) list — a real bug that a naive
-    # split could introduce. Mutating in place keeps every importer looking
-    # at the same object, exactly as it behaved as a single shared global in
-    # one file.
-    for listener in _active_listeners:
+def close_listeners():
+    """Close every Firebase listener (task 6D-5, D1). Split out of
+    stop_all_streams() because listener.close() can block for 9 to 60 seconds
+    (measured on the owner's Windows run, 2026-10-20 and 21) while it waits for
+    the stream thread. threads.py runs this on its own thread so the drain
+    clock is not held up behind it.
+
+    NOTE: uses .clear() rather than rebinding `_active_listeners = []`.
+    This list is owned by state.py and shared with stream_bridge.py (both
+    modules import the same list object). Rebinding the name here would
+    only repoint this module's local import alias, leaving stream_bridge.py
+    still looking at the old (now orphaned) list — a real bug that a naive
+    split could introduce. Mutating in place keeps every importer looking
+    at the same object, exactly as it behaved as a single shared global in
+    one file."""
+    for listener in list(_active_listeners):
         try:
             listener.close()
         except Exception as e:
             log.error(f"Error closing listener: {e}", exc_info=True)
     log.debug(f"[Stream] Closed {len(_active_listeners)} listener(s)")
     _active_listeners.clear()
+
+
+def flush_dirty_checkpoints():
+    """Write every checkpoint that changed since its last write (the second
+    half of the old stop_all_streams(); fast, never blocks on the network
+    stream)."""
     for project in list(_checkpoint_dirty.keys()):
         if _checkpoint_dirty.get(project):
             try:
@@ -150,6 +162,13 @@ def stop_all_streams():
                 log.debug(f"[Stream] Flushed dirty checkpoint for '{project}' on shutdown")
             except Exception as e:
                 log.warning(f"[Stream] Checkpoint flush failed for '{project}' on shutdown: {e}")
+
+
+def stop_all_streams():
+    """Close the listeners, then flush dirty checkpoints (unchanged behavior;
+    the engine stop now calls the two halves separately)."""
+    close_listeners()
+    flush_dirty_checkpoints()
     log.info("All Firebase streams closed")
 
 

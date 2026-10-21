@@ -270,6 +270,7 @@ class App(tk.Tk):
     def _build_header(self):
         h = tk.Frame(self, bg=BG, pady=10)
         h.pack(fill="x", padx=20)
+        self._hdr = h
         brand_col = tk.Frame(h, bg=BG); brand_col.pack(side="left")
         _lbl(brand_col, "⬡  MPSAS  ·  Multi-Portable Server System & Architecture", color=ACCENT, font=FT).pack(anchor="w")
         _lbl(brand_col, "v24", color=FG2, font=FS).pack(anchor="w")
@@ -289,8 +290,11 @@ class App(tk.Tk):
         self._btn_stop = _btn(r, "■  Stop", self._stop, color=RED)
         self._btn_stop.pack(side="left", padx=4)
         self._btn_stop.config(state="disabled")
-        # shown only while the engine is closing (see _apply_view)
-        self._btn_force = _btn(r, "⚡  Force stop", self._on_force_click, color=ORANGE)
+        # shown only while the engine is closing (see _apply_view). Task 6D-5 (D3):
+        # it sits on its own row under the header, not in the crowded button row,
+        # where the window edge cut it off ("Force s").
+        self._force_row = tk.Frame(self, bg=BG)
+        self._btn_force = _btn(self._force_row, "⚡  Force stop", self._on_force_click, color=ORANGE)
         tk.Frame(self, bg=BORDER, height=1).pack(fill="x")
 
     # ── Status bar ────────────────────────────────────────────────────────────
@@ -1125,7 +1129,7 @@ class App(tk.Tk):
         self._apply_view(v)
         if v["mode"] == "online":
             self._dash_refresh()
-        elif v["mode"] == "closing":
+        elif v["mode"] in ("closing", "starting"):
             self._ensure_stop_tick()
         # Polled rather than only checked in _start()/_stop(), because the
         # core engine's running state can also flip via a remote icl
@@ -1176,21 +1180,34 @@ class App(tk.Tk):
         if self._ctrl.closing:
             log.debug("[GUI:Start] engine is closing — ignoring start until it has stopped")
             return
+        if self._ctrl.starting:
+            log.debug("[GUI:Start] engine is already starting — ignoring duplicate start")
+            return
         try:
-            # v24: was ensure_dirs/register_server/mark_online/start inline
-            # here; now calls the one shared sequence on thread_manager so
-            # this button and a remote Command Centre "Layer 3 · Start" do
-            # byte-for-byte the same thing (see threads.py full_start()).
-            tm.thread_manager.full_start(name)
-            self._running = True
-            self._btn_start.config(state="disabled")
-            self._btn_stop.config(state="normal")
-            log.info(f"[GUI:Start] server '{name}' started  [v24]")
-            self._dash_refresh(); self._refresh_srv_list()
-            self._add_activity(f"Server started: {name}")
+            # v24: ensure_dirs/register_server/start is one shared sequence on
+            # thread_manager (full_start), so this button and a remote Command
+            # Centre "Layer 3 · Start" do the same thing.
+            # Task 6D-5 (D2): it now runs on its own thread. It takes minutes
+            # (bandwidth calibration) and used to run on this window thread, which
+            # then showed "Not Responding". The window shows STARTING meanwhile.
+            self._ctrl.click_start(name)
+            log.info(f"[GUI:Start] start for '{name}' handed to the starter")
+            self._apply_view(self._ctrl.view(name))
+            self._ensure_stop_tick()
         except Exception as e:
             log.error(f"[GUI:Start] _start failed for '{name}': {e}", exc_info=True)
             messagebox.showerror("Start Server", str(e))
+
+    def _on_start_finished(self, h):
+        name = self._srv_var.get().strip()
+        if h.error:
+            log.error(f"[GUI:Start] start for '{name}' failed: {h.error}")
+            self._add_activity(f"Start failed: {name}: {h.error}")
+            messagebox.showerror("Start Server", h.error)
+        else:
+            log.info(f"[GUI:Start] server '{name}' started  [v24]")
+            self._add_activity(f"Server started: {name}")
+        self._dash_refresh(); self._refresh_srv_list()
 
     def _stop(self):
         name = self._srv_var.get().strip()
@@ -1224,10 +1241,12 @@ class App(tk.Tk):
             self._btn_force.config(text=v["force_text"],
                                    state="normal" if v["force_enabled"] else "disabled")
             if not self._force_shown:
-                self._btn_force.pack(side="left", padx=4)
+                self._force_row.pack(fill="x", padx=20, pady=(0, 6), after=self._hdr)
+                self._btn_force.pack(side="right", padx=4)
                 self._force_shown = True
         elif self._force_shown:
             self._btn_force.pack_forget()
+            self._force_row.pack_forget()
             self._force_shown = False
         self._lbl_srv.config(text=v["text"], fg=self._VIEW_COLORS.get(v["color"], FG2))
 
@@ -1236,14 +1255,17 @@ class App(tk.Tk):
             self._stop_tick_job = self.after(250, self._stop_tick)
 
     def _stop_tick(self):
-        """Fast refresh (4 times a second) only while the engine is closing."""
+        """Fast refresh (4 times a second) only while the engine is closing or starting."""
         self._stop_tick_job = None
         v = self._ctrl.view(self._srv_var.get())
         self._apply_view(v)
         h = self._ctrl.take_finished()
         if h is not None:
             self._on_stop_finished(h)
-        if v["mode"] == "closing":
+        hs = self._ctrl.take_start_finished()
+        if hs is not None:
+            self._on_start_finished(hs)
+        if v["mode"] in ("closing", "starting"):
             self._ensure_stop_tick()
         elif self._ctrl.exit_ready():
             self._finish_close()

@@ -78,6 +78,10 @@ class ServerThreadManager:
         self.run_info: dict = {"unclean": False, "first_run": False, "scan_since": None}
         self._scan_status: dict = {}
         self._scan_lock = threading.Lock()
+        # Task 6D-5 (D1): the thread that closes Firebase listeners during a stop
+        self._stream_closer = None
+        self._stream_close_started = 0.0
+        self._stream_close_took = None
         log.debug("ServerThreadManager created")
 
     @property
@@ -267,7 +271,11 @@ class ServerThreadManager:
         self._stop.set()
         self._watcher_stop.set()
         _step(report, "watchers", core.stop_project_watchers)
-        _step(report, "streams", core.stop_all_streams)
+        # Task 6D-5 (D1): closing the Firebase listeners can block for 9 to 60 s.
+        # It runs on its own thread so the drain clock starts now, not after it.
+        # Events that arrive in the meantime meet closed pools and are saved as
+        # pending work. The thread is joined before the second checkpoint flush.
+        report["streams"] = self._start_stream_closer()
 
         # 2. New files refused; files that had not started are removed and logged
         dropped = _step(report, "not_started", core.close_top_level_pools) or {}
@@ -302,8 +310,11 @@ class ServerThreadManager:
         _stop_status.update(phase="monitor_stop")
         _step(report, "monitor", lambda: core.stop_monitor())
 
-        # 7. Second checkpoint flush, now that the drain is over
-        _step(report, "flush", core.stop_all_streams)
+        # 7. Second checkpoint flush, now that the drain is over (task 6D-5: the
+        # listener close has been running beside the drain; wait for it here,
+        # a bounded time, then flush)
+        report["streams_closed"] = self._join_stream_closer()
+        _step(report, "flush", core.flush_dirty_checkpoints)
 
         for t in self._threads:
             if t.is_alive():
@@ -327,6 +338,42 @@ class ServerThreadManager:
         _stop_status.clear_force_flag()
         log.info(f"All background tasks stopped in {report['elapsed_s']}s")
         return report
+
+    # Task 6D-5 (D1): how long the end of the stop waits for the listener close
+    # to finish. It usually finished during the drain; a stuck close is left
+    # behind (daemon thread) and named in the log rather than holding the stop.
+    STREAM_CLOSE_JOIN_S = 10.0
+
+    def _start_stream_closer(self) -> str:
+        """Close the Firebase listeners on their own thread (see _stop_locked)."""
+        t = threading.Thread(name="StreamCloser", target=self._close_streams_worker, daemon=True)
+        self._stream_closer = t
+        self._stream_close_started = time.monotonic()
+        self._stream_close_took = None
+        t.start()
+        return "closing in background"
+
+    def _close_streams_worker(self):
+        try:
+            core.close_listeners()
+        except Exception as e:
+            log.error(f"[ThreadManager:Stop] listener close failed: {e}", exc_info=True)
+        finally:
+            self._stream_close_took = round(time.monotonic() - self._stream_close_started, 3)
+            log.info(f"[ThreadManager:Stop] Firebase listeners closed in {self._stream_close_took}s")
+
+    def _join_stream_closer(self):
+        t = getattr(self, "_stream_closer", None)
+        if t is None:
+            return None
+        t.join(timeout=self.STREAM_CLOSE_JOIN_S)
+        if t.is_alive():
+            log.warning(f"[ThreadManager:Stop] Firebase listeners still closing after "
+                        f"{self.STREAM_CLOSE_JOIN_S:.0f}s extra wait; continuing "
+                        f"(the close ends by itself; the stop does not wait longer)")
+            return "still closing"
+        self._stream_closer = None
+        return f"closed in {self._stream_close_took}s"
 
     def _run_resume(self):
         try:

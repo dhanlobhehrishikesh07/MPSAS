@@ -65,6 +65,9 @@ class FakeCore:
     def stop_monitor(self, *a, **k):        self._rec("stop_monitor")
     def start_infrastructure_stream(self, n): self._rec("start_stream")
     def stop_all_streams(self):             self._rec("stop_streams")
+    # task 6D-5: the stop closes the listeners on their own thread, then flushes
+    def close_listeners(self):              self._rec("close_listeners")
+    def flush_dirty_checkpoints(self):      self._rec("flush_checkpoints")
     def stop_project_watchers(self):        self._rec("stop_watchers")
     def begin_run(self, n):
         self._rec("begin_run")
@@ -132,8 +135,15 @@ def _with(fake):
 
 START_ORDER = ["ensure_dirs", "register_server", "begin_run", "reopen_pools", "load_pending",
                "start_monitor", "mark_online", "start_stream"]
-STOP_ORDER_CLEAN = ["stop_watchers", "stop_streams", "close_top_level", "drain",
-                    "close_all_pools", "save_pending", "stop_monitor", "stop_streams", "end_run"]
+# Task 6D-5: close_listeners runs on its own thread beside the drain, so its place
+# in the list is not fixed. The fixed order is below; _fixed() takes it out and the
+# tests check separately that it ran and finished before the checkpoint flush.
+STOP_ORDER_CLEAN = ["stop_watchers", "close_top_level", "drain",
+                    "close_all_pools", "save_pending", "stop_monitor", "flush_checkpoints", "end_run"]
+
+
+def _fixed(calls):
+    return [c for c in calls if c != "close_listeners"]
 
 
 def test_start_order_is_pools_then_monitor_then_online_then_intake():
@@ -153,7 +163,9 @@ def test_stop_order_is_intake_then_top_pools_then_drain_then_pools_then_monitor_
         tm.full_start("S1")
         fake.calls.clear()
         rep = tm.full_stop()
-        assert fake.calls == STOP_ORDER_CLEAN + ["mark_offline"], fake.calls
+        assert _fixed(fake.calls) == STOP_ORDER_CLEAN + ["mark_offline"], fake.calls
+        assert fake.calls.count("close_listeners") == 1
+        assert fake.calls.index("close_listeners") < fake.calls.index("flush_checkpoints")
         assert "hard_stage" not in fake.calls, "hard stage only when the drain was not clean"
         assert rep["not_started"] == {"SYNC_DISPATCH_POOL": 2, "DOWNLOAD_POOL": 0}
         assert rep["drain"]["result"] == "clean"
@@ -325,7 +337,7 @@ def test_a_failing_step_does_not_stop_the_rest_of_the_stop():
         fake.fail = {"stop_watchers", "close_top_level"}
         rep = tm.full_stop()
         assert tm.state == threads.STOPPED
-        for needed in ("stop_streams", "drain", "close_all_pools", "stop_monitor", "mark_offline"):
+        for needed in ("close_listeners", "drain", "close_all_pools", "stop_monitor", "mark_offline"):
             assert needed in fake.calls, needed
         assert "error" in rep["watchers"]
 
@@ -415,7 +427,7 @@ def test_restart_is_one_full_stop_then_one_full_start():
         tm.full_start("S1")
         fake.calls.clear()
         tm.restart()
-        assert fake.calls == STOP_ORDER_CLEAN + ["mark_offline"] + START_ORDER, fake.calls
+        assert _fixed(fake.calls) == STOP_ORDER_CLEAN + ["mark_offline"] + START_ORDER, fake.calls
         assert tm.state == threads.RUNNING
         tm.full_stop()
 
