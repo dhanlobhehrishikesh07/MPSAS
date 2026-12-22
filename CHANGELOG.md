@@ -1,0 +1,83 @@
+# Changelog
+
+Reconstructed from saved folders; dates are last code edit times (IST assumed). Run git show <tag> for details.
+
+- 2026-04-04 07:46 v01 (old label V19): v01
+- 2026-04-07 16:44 v02 (old label V01): v02: update core.py, debug_logger.py, gui.py
+- 2026-04-30T10:46 original upload: Initial commit
+- 2026-04-30T10:47 original upload: Update README.md
+- 2026-04-30T10:59 original upload: Add files via upload
+- 2026-04-30T11:03 original upload: Create .gitignore
+- 2026-04-30T11:19 original upload: Add files via upload
+- 2026-04-30T11:35 original upload: Add files via upload
+- 2026-04-30T14:15 original upload: Update README.md
+- 2026-05-05 14:31 v03 (old label V02): v03: update core.py, debug_logger.py, gui.py
+- 2026-05-06 08:00 v04 (old label V03): v04: update core.py
+- 2026-05-06 16:28 v05 (old label V04): v05: update core.py, gui.py, setup.py
+- 2026-05-09 11:34 v06 (old label V05): v06: update core.py, threads.py
+- 2026-05-09 11:34 v07 (old label V06): v07 (possibly incomplete copy): update initiator.py, rect.py, __init__.py
+- 2026-05-09 17:04 v08 (old label V07): v08: update rect.py, __init__.py, shutdown_server.py
+- 2026-05-15 05:09 v09 (old label V08): v09: update core.py, initiator.py
+- 2026-07-04 13:57 v10 (old label V28): v10: update core.py
+- 2026-07-04 14:06 v11 (old label V09): v11: update core.py
+- 2026-07-05 20:15 v12 (old label V10): v12: update core.py
+- 2026-07-06 17:32 v13 (old label V11): v13: update core.py
+- 2026-07-07 20:22 v14 (old label V13): v14: update core.py, __init__.py, apply_ops.py
+- 2026-07-08 05:25 v15 (old label V12): v15: update core.py, gui.py, initiator.py
+- 2026-07-08 08:09 v16 (old label V71): v16: update core.py, gui.py, initiator.py
+- 2026-07-08 08:42 v17 (old label V72): v17: update apply_ops.py, infra_stream.py, janitor.py
+- 2026-07-08 08:54 v18 (old label V15): v18: update core.py, gui.py, initiator.py
+- 2026-07-08 08:54 v19 (old label V14): v19 (possibly incomplete copy): update __init__.py, shutdown_server.py, start_server.py
+- 2026-07-09 05:24 v20 (old label V16): v20: update __init__.py, shutdown_server.py, start_server.py
+- 2026-07-09 06:34 v21 (old label V17): v21: update apply_ops.py, janitor.py, journal.py
+- 2026-07-09 12:44 v22 (old label V18): v22: update apply_ops.py, janitor.py, journal.py
+- 2026-07-10 22:54 v23 (old label V56): v23: update initiator.py
+- 2026-07-12 00:26 v24 (old label V57): v24: update command_center.py, gui.py, __init__.py
+- 2026-07-12 09:09 v25 (old label V58): v25: update command_center.py, gui.py, initiator.py
+- 2026-07-12 09:45 v26 (old label V59): v26: update gui.py, start_server_instance.py, _icl_bridge.py
+- 2026-07-12 09:56 v27 (old label V60): v27: update gui.py, system_actions.py
+- 2026-07-12 10:12 v28 (old label V29): v28: update gui.py, start_server_instance.py, icl_loader.py
+- 2026-07-12 10:17 v29 (old label V61): v29: update gui.py
+- 2026-07-12 10:19 v30 (old label V62): v30: update gui.py
+- 2026-07-12 10:32 v31 (old label V30): v31: update gui.py
+- 2026-07-12 17:47 v32 (old label V63): v32: update gui.py, __init__.py, app.py
+- 2026-07-14 07:55 v33 (old label V64): v33: update cc_bridge.py, command_center.py, gui.py
+- 2026-07-14 08:46 v34 (old label V65): v34: update gui.py, restart_server_instance.py, shutdown_server_instance.py
+- 2026-07-14 09:45 v35 (old label V20): v35: update debug_logger.py, gui.py
+- 2026-07-15 09:40 v36 (old label V31): v36: update gui.py, __init__.py, calibration.py
+- 2026-07-15 09:55 v37 (old label V21): v37: update gui.py, __init__.py, calibration.py
+- 2026-07-15 11:45 v38 (old label V32): v38: update __init__.py, apply_ops.py, state.py
+- 2026-07-15 12:05 v39 (old label V33): v39: update fleet_client.py, test_throttle_monitor_section4b.py
+- 2026-07-15 13:11 v40 (old label V22): v40: update gui.py, threads.py
+- 2026-07-15 13:52 v41 (old label V23): v41: update firebase_client.py, fleet_client.py
+- 2026-07-15 19:55 v42 (old label V66): v42: update gui.py, __init__.py, config.py
+- 2026-07-15 20:13 v43 (old label V67): v43: update firebase_client.py, fleet_client.py
+- 2026-07-16 00:46 v44 (old label V24): v44: update gui.py, __init__.py, config.py
+- 2026-07-16 01:44 v45 (old label V68): v45: update gui.py, __init__.py, config.py
+- 2026-07-16 11:47 v46 (old label V34): v46: update calibration.py, config.py, gate.py
+- 2026-07-16 19:42 v47 (old label V25): v47: update calibration.py, config.py, state.py
+- 2026-07-17 07:10 v48 (old label V35): v48: update calibration.py, config.py, gate.py
+- 2026-07-17 10:11 v49 (old label V36): v49: update apply_ops.py, calibration.py, config.py
+- 2026-07-17 11:32 v50 (old label V69): v50: update config.py, gate.py, throttle_monitor.py
+- 2026-07-17 19:43 v51 (old label V70): v51: update apply_ops.py, inventory.py, sync_ops.py
+- 2026-07-19 09:47 v52 (old label V37): v52: update apply_ops.py, indexed_store.py, inventory.py
+- 2026-07-19 17:02 v53 (old label V38): v53: update inventory.py, reconciliation.py, watcher.py
+- 2026-07-19 18:47 v54 (old label V39): v54: update apply_ops.py, config.py, readiness.py
+- 2026-07-20 10:59 v55 (old label V40): v55 (gate visualizer): update __init__.py, debug_log.py, log_parser.py
+- 2026-07-20 11:16 v56 (old label V41): v56 (gate visualizer): update chart_canvas.py, run_panel.py
+- 2026-07-20 12:00 v57 (old label V42): v57 (gate visualizer): update aimd_panel.py, app.py, combined_pipeline_canvas.py
+- 2026-07-20 14:41 v58 (old label V43): v58 (gate visualizer): update app.py, controls_panel.py
+- 2026-08-23 14:05 v59 (old label V44): v59: update __init__.py, apply_ops.py, calibration.py
+- 2026-08-23 14:55 v60 (old label V45): v60: update state.py, thread_registry.py, worker_pool.py
+- 2026-08-23 17:51 v61 (old label V46): v61: update sync_ops.py, test_sync_ops_section1e.py
+- 2026-08-23 18:02 v62 (old label V47): v62: update apply_ops.py, test_apply_ops_section1f.py
+- 2026-08-24 06:07 v63 (old label V48): v63: update apply_ops.py, throttle_monitor.py, test_throttle_monitor_section1g.py
+- 2026-08-24 09:04 v64 (old label V49): v64: update test_phase1_download_baseline.py, test_phase1_resize_under_load.py
+- 2026-08-24 14:13 v65 (old label V50): v65: update apply_ops.py, config.py, state.py
+- 2026-08-25 06:14 v66 (old label V51): v66: update state.py, sync_ops.py, throttle_monitor.py
+- 2026-10-15 12:55 v67 (old label V52): v67: update thread_registry.py, worker_pool.py, test_worker_pool_badges.py
+- 2026-10-16 07:21 v68 (old label V26): v68: update test_pool_resize_real_concurrency.py
+- 2026-10-20 08:36 v69 (old label V27): v69: update auto_6d4.py, auto_6d4_gui.py, gui.py
+- 2026-10-21 05:40 v70 (old label V53): v70: update gui.py, gui_stop_controller.py, __init__.py
+- 2026-10-22 05:00 v71 (old label V54): v71: update test_readiness_gate.py
+- 2026-10-22 07:19 v72 (old label V55): v72: update test_apply_ops_staging.py
