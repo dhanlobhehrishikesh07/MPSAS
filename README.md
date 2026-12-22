@@ -61,3 +61,7 @@ or double-click `run.bat` on Windows.
     ├── Offline_To_Change/   ← CSV change queue (offline sync only)
     └── <ProjectName>/       ← per-project local folders
 ```
+
+## 🚀 Our journey
+
+See how MPSAS grew over 72 versions: **[JOURNEY.md](JOURNEY.md)**
