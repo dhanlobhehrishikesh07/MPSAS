@@ -13,7 +13,7 @@ A Python desktop app that keeps project folders in sync across several computers
 
 ## Run it
 
-1. Install Python 3.
+1. Install Python 3.10 or newer.
 2. Put `serviceAccountKey.json` (Firebase) and `client_secrets.json` (Google Drive) next to `main.py`. Never commit these files.
 3. Run `python main.py`, or double-click `run.bat` on Windows. Missing packages are installed at start.
 
@@ -31,7 +31,7 @@ To try two servers on one PC, place two copies in two different folders and run 
 | `gate_visualizer/` | Log replay tool |
 | `tests/` | Automated tests |
 | `docs/versions/` | One note for each version |
-| [`docs/`](docs/README.md) | Diagrams, guides, plans, audits and tests |
+| [`docs/`](docs/README.md) | Current documents, diagrams and history |
 
 ## History
 
@@ -40,7 +40,7 @@ To try two servers on one PC, place two copies in two different folders and run 
 - [Diagrams](docs/README.md)
 - [Journey](JOURNEY.md): how the project grew
 - [Changelog](CHANGELOG.md)
-- [Module design](MODULARIZATION.md)
+- [Module design](MODULARIZATION.md) (partly old)
 
 Each version has a tag, `v01` to `v72`. For example: `git checkout v52`
 
@@ -51,7 +51,7 @@ pip install pytest
 python -m pytest tests
 ```
 
-Not every test passes reliably yet. See the notes for [v69](docs/versions/v69.md) to [v72](docs/versions/v72.md) for the latest results. The tests use fake Firebase and Drive services.
+Latest run (28 December 2026, commit `41e1cbc`, Linux): 470 passed, 4 failed, 13 skipped. The failures are in `test_apply_ops_section6c.py` (1) and `test_pool_split_section5c_i.py` (3). Results can differ on other computers. The tests use fake Firebase and Drive services.
 
 ## License
 

@@ -7,16 +7,16 @@ One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.m
 | ID | Document | Type | Status | Last checked | Note |
 |---|---|---|---|---|---|
 | DOC-001 | [CHANGELOG.md](../../CHANGELOG.md) | project | Current | 2026-12-28 @ 4d29dd3 | Every tag v01 to v72 is listed |
-| DOC-002 | [CONTRIBUTING.md](../../CONTRIBUTING.md) | project | Not checked | - | Living document; content not yet compared with code |
+| DOC-002 | [CONTRIBUTING.md](../../CONTRIBUTING.md) | project | Current | 2026-12-28 @ 41e1cbc | Paths and check command checked |
 | DOC-003 | [GITHUB_UPDATES.md](../../GITHUB_UPDATES.md) | project | Not checked | - | Living document; content not yet compared with code |
 | DOC-004 | [JOURNEY.md](../../JOURNEY.md) | project | Not checked | - | Living document; content not yet compared with code |
 | DOC-005 | [MODULARIZATION.md](../../MODULARIZATION.md) | project | Partly old | 2026-12-28 @ ac79e89 | Module list and line counts no longer match sync_engine/ |
-| DOC-006 | [README.md](../../README.md) | project | Not checked | - | Living document; content not yet compared with code |
+| DOC-006 | [README.md](../../README.md) | project | Current | 2026-12-28 @ 41e1cbc | Layout, run steps and tests checked; app not run by hand |
 | DOC-007 | [docs/DOCS_BY_VERSION.md](../DOCS_BY_VERSION.md) | project | Not checked | - | Living document; content not yet compared with code |
 | DOC-008 | [docs/governance/DOCUMENTATION_POLICY.md](DOCUMENTATION_POLICY.md) | project | Current | 2026-12-28 @ ac79e89 | Added in Phase 1 |
 | DOC-009 | [docs/governance/DOCUMENT_REGISTER.md](DOCUMENT_REGISTER.md) | project | Current | 2026-12-28 @ ac79e89 | Added in Phase 1 |
 | DOC-010 | [docs/governance/GAP_LIST.md](GAP_LIST.md) | project | Current | 2026-12-28 @ ac79e89 | Added in Phase 1 |
-| DOC-011 | [docs/README.md](../README.md) | project | Not checked | - | Living document; content not yet compared with code |
+| DOC-011 | [docs/README.md](../README.md) | project | Current | 2026-12-28 @ 41e1cbc | Links checked |
 | DOC-012 | [docs/governance/VERSION_NOTE_TEMPLATE.md](VERSION_NOTE_TEMPLATE.md) | project | Not checked | - | Living document; content not yet compared with code |
 | DOC-014 | [docs/history/audits/5-version-audit-report.md](../history/audits/5-version-audit-report.md) | audits | History | - | Record of its time |
 | DOC-015 | [docs/history/audits/certificate-of-audit-completion.pdf](../history/audits/certificate-of-audit-completion.pdf) | audits | History | - | Record of its time |
@@ -81,5 +81,5 @@ One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.m
 | DOC-098 | [docs/history/testing/phase1-3-test-checklist.md](../history/testing/phase1-3-test-checklist.md) | testing | History | - | Record of its time |
 | DOC-099 | [docs/current/real-hardware-test-guide.md](../current/real-hardware-test-guide.md) | testing | Partly old | 2026-12-28 @ ac79e89 | Says nothing calls start_monitor(); threads.py now does |
 | DOC-101 | [docs/history/testing/section7-verification-checklist.md](../history/testing/section7-verification-checklist.md) | testing | History | - | Record of its time |
-| DOC-102 | [docs/history/version_report.pdf](../history/version_report.pdf) | project | Not checked | - | Living document; content not yet compared with code |
-| DOC-103 | [docs/versions/README.md](../versions/README.md) | versions | Not checked | - | Living document; content not yet compared with code |
+| DOC-102 | [docs/history/version_report.pdf](../history/version_report.pdf) | project | History | - | Record of its time |
+| DOC-103 | [docs/versions/README.md](../versions/README.md) | versions | Current | 2026-12-28 @ 41e1cbc | 72 notes match 72 tags; note text not re-checked |

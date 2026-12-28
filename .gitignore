@@ -20,3 +20,6 @@ token.json
 *.pid
 *.log
 __pycache__/
+
+# Created by test runs
+Server/
