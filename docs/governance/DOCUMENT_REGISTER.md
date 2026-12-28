@@ -84,3 +84,4 @@ One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.m
 | DOC-102 | [docs/history/version_report.pdf](../history/version_report.pdf) | project | History | - | Record of its time |
 | DOC-103 | [docs/versions/README.md](../versions/README.md) | versions | Current | 2026-12-28 @ 41e1cbc | 72 notes match 72 tags; note text not re-checked |
 | DOC-104 | [docs/current/architecture.md](../current/architecture.md) | current | Current | 2026-12-28 @ 2fe88d6 | Written from the code; app not run |
+| DOC-105 | [docs/current/flowcharts.md](../current/flowcharts.md) | current | Current | 2026-12-28 @ 694a47d | Written from the code; app not run |

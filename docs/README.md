@@ -5,6 +5,7 @@ Check a document's status in the [document register](governance/DOCUMENT_REGISTE
 ## Developers
 1. [Project overview and layout](../README.md)
    - [Architecture](current/architecture.md)
+   - [Flowcharts](current/flowcharts.md)
 2. [How to add a version](../CONTRIBUTING.md)
 3. [Version notes](versions/README.md)
 4. [Diagrams by part](diagrams/visual-master/parts/README.md) (partly old)
