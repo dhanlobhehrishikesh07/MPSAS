@@ -10,7 +10,7 @@ One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.m
 | DOC-002 | [CONTRIBUTING.md](../../CONTRIBUTING.md) | project | Current | 2026-12-28 @ 41e1cbc | Paths and check command checked |
 | DOC-003 | [GITHUB_UPDATES.md](../../GITHUB_UPDATES.md) | project | Not checked | - | Living document; content not yet compared with code |
 | DOC-004 | [JOURNEY.md](../../JOURNEY.md) | project | Not checked | - | Living document; content not yet compared with code |
-| DOC-005 | [MODULARIZATION.md](../../MODULARIZATION.md) | project | Partly old | 2026-12-28 @ ac79e89 | Module list and line counts no longer match sync_engine/ |
+| DOC-005 | [MODULARIZATION.md](../../MODULARIZATION.md) | project | Current | 2026-12-28 @ 46fd290 | Rewritten from the code; app not run |
 | DOC-006 | [README.md](../../README.md) | project | Current | 2026-12-28 @ 41e1cbc | Layout, run steps and tests checked; app not run by hand |
 | DOC-007 | [docs/DOCS_BY_VERSION.md](../DOCS_BY_VERSION.md) | project | Not checked | - | Living document; content not yet compared with code |
 | DOC-008 | [docs/governance/DOCUMENTATION_POLICY.md](DOCUMENTATION_POLICY.md) | project | Current | 2026-12-28 @ ac79e89 | Added in Phase 1 |
@@ -86,3 +86,4 @@ One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.m
 | DOC-104 | [docs/current/architecture.md](../current/architecture.md) | current | Current | 2026-12-28 @ 2fe88d6 | Written from the code; app not run |
 | DOC-105 | [docs/current/flowcharts.md](../current/flowcharts.md) | current | Current | 2026-12-28 @ 694a47d | Written from the code; app not run |
 | DOC-106 | [docs/current/stop-and-recovery-modules.md](../current/stop-and-recovery-modules.md) | current | Current | 2026-12-28 @ 2710e74 | Written from the code; app not run |
+| DOC-107 | [docs/history/reference/modularization-record.md](../history/reference/modularization-record.md) | history | History | 2026-12-28 @ 46fd290 | Record of the original core.py split |

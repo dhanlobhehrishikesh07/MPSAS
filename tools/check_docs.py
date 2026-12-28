@@ -47,5 +47,12 @@ for f in found:
         errors.append("identical files: %s and %s" % (seen[data], f))
     seen[data] = f
 
+# Warning only: every engine module should be named in the module design.
+design = open("MODULARIZATION.md", encoding="utf-8").read()
+for f in sorted(glob.glob("sync_engine/*.py")):
+    name = os.path.basename(f)
+    if name != "__init__.py" and "| `%s` |" % name not in design:
+        print("::warning file=%s::%s has no row in MODULARIZATION.md" % (f.replace(os.sep, "/"), name))
+
 print("\n".join(errors) or "Documentation check passed (%d documents)." % len(listed))
 sys.exit(1 if errors else 0)
