@@ -1,0 +1,832 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mxfile host="app.diagrams.net">
+  <diagram name="Page-1" id="9D_LTp0UW5jyq56E1FwH">
+    <mxGraphModel dx="23880" dy="12080" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-1" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&lt;b style=&quot;font-weight:normal;&quot; id=&quot;docs-internal-guid-9604cb10-7fff-7e17-d95c-58f29e6b73c6&quot;&gt;&lt;span style=&quot;font-size: 11pt; font-family: Arial, sans-serif; color: rgb(0, 0, 0); background-color: transparent; font-weight: 400; font-style: normal; font-variant: normal; text-decoration: none; vertical-align: baseline; white-space: pre-wrap;&quot;&gt;The Structural Perspective&lt;/span&gt;&lt;/b&gt;&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="193" x="4820" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-2" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="7117" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-3" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="7117" y="780" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-4" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="7117" y="950" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-5" parent="1" style="shape=ext;double=1;rounded=0;whiteSpace=wrap;html=1;" value="MPSAS" vertex="1">
+          <mxGeometry height="80" width="120" x="6527" y="950" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-6" parent="1" style="image;html=1;image=img/lib/clip_art/people/Doctor_Man_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="6217" y="910" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-7" parent="1" style="image;html=1;image=img/lib/clip_art/people/Waiter_Woman_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="6207" y="1018" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-8" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;strokeColor=#232F3E;fillColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.client;" value="Client" vertex="1">
+          <mxGeometry height="60" width="60" x="6367" y="1030" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-9" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;gradientColor=none;strokeColor=#232F3E;fillColor=#ffffff;dashed=0;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;fontSize=12;fontStyle=0;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.client;" value="Client" vertex="1">
+          <mxGeometry height="60" width="60" x="6367" y="920" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-10" parent="1" style="image;html=1;image=img/lib/clip_art/computers/Server_Rack_Partial_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="6817" y="1260" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-11" parent="1" style="image;html=1;image=img/lib/clip_art/computers/Monitor_Tower_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="6817" y="700" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-12" parent="1" style="image;html=1;image=img/lib/clip_art/computers/Laptop_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="6817" y="960" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-13" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="7117" y="1160" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-14" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="7117" y="1270" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-15" parent="1" style="shape=datastore;whiteSpace=wrap;html=1;" value="" vertex="1">
+          <mxGeometry height="60" width="60" x="7117" y="1390" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-16" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-6" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-9" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6697" y="1020" as="sourcePoint" />
+            <mxPoint x="6747" y="970" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-17" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-7" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-8" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6317" y="1100" as="sourcePoint" />
+            <mxPoint x="6367" y="1050" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-18" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-8" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-5" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6447" y="1040" as="sourcePoint" />
+            <mxPoint x="6497" y="990" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-19" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-9" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-5" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6447" y="990" as="sourcePoint" />
+            <mxPoint x="6497" y="940" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-20" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-5" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-11" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6657" y="950" as="sourcePoint" />
+            <mxPoint x="6707" y="900" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-21" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-5" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-12" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6667" y="1050" as="sourcePoint" />
+            <mxPoint x="6717" y="1000" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-22" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-5" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-10" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6647" y="1180" as="sourcePoint" />
+            <mxPoint x="6697" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-23" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-11" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-2" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="6947" y="910" as="sourcePoint" />
+            <mxPoint x="7047" y="810" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-24" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-11" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-3" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="6987" y="1000" as="sourcePoint" />
+            <mxPoint x="7087" y="900" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-25" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-12" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.25;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-4" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="6987" y="1060" as="sourcePoint" />
+            <mxPoint x="7087" y="960" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-26" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-10" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-13" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="6977" y="1180" as="sourcePoint" />
+            <mxPoint x="7077" y="1080" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-27" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-10" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-14" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="6987" y="1230" as="sourcePoint" />
+            <mxPoint x="7087" y="1130" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-28" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-10" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-15" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="6997" y="1310" as="sourcePoint" />
+            <mxPoint x="7097" y="1210" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-29" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-30" parent="1" style="image;html=1;image=img/lib/clip_art/computers/Monitor_Tower_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="4750" y="998" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-31" parent="1" style="image;html=1;image=img/lib/clip_art/computers/Monitor_Tower_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="5460" y="1000" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-32" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;5,1,0&quot; data-index-in-node=&quot;0&quot;&gt;The Gateway (Firebase Realtime Database):&lt;/b&gt;&amp;nbsp;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;This acts as the &lt;b data-path-to-node=&quot;5,1,0&quot; data-index-in-node=&quot;59&quot;&gt;Control Bus&lt;/b&gt;. It doesn&#39;t store the files, but it provides the &quot;signals&quot; that keep all nodes synchronized.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="140" width="210" x="5037" y="1140" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-33" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;5,2,0&quot; data-index-in-node=&quot;0&quot;&gt;The Buffer (Google Drive):&lt;/b&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt; This is the &lt;b data-path-to-node=&quot;5,2,0&quot; data-index-in-node=&quot;39&quot;&gt;Shared Cloud RAM&lt;/b&gt;. It is a 15GB temporary space used strictly for bit-movement.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="134" width="220" x="5032" y="816" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-34" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-30" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-32" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5200" y="960" as="sourcePoint" />
+            <mxPoint x="5250" y="910" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-35" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-30" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-33" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4860" y="1120" as="sourcePoint" />
+            <mxPoint x="5040" y="1050" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-36" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-32" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-31" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5140" y="960" as="sourcePoint" />
+            <mxPoint x="5320" y="890" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-37" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-33" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-31" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <Array as="points" />
+            <mxPoint x="5080" y="1090" as="sourcePoint" />
+            <mxPoint x="5260" y="1020" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-38" parent="1" style="whiteSpace=wrap;html=1;aspect=fixed;" value="&lt;b data-path-to-node=&quot;5,0,0&quot; data-index-in-node=&quot;0&quot;&gt;The Nodes (Local Servers):&lt;/b&gt; These are the Python instances running on your laptops or PCs. Each node is an independent &quot;Hardware Module&quot; that holds the actual physical data (the files)." vertex="1">
+          <mxGeometry height="160" width="160" x="4710" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-39" parent="1" style="whiteSpace=wrap;html=1;aspect=fixed;" value="&lt;b data-path-to-node=&quot;5,0,0&quot; data-index-in-node=&quot;0&quot;&gt;The Nodes (Local Servers):&lt;/b&gt; These are the Python instances running on your laptops or PCs. Each node is an independent &quot;Hardware Module&quot; that holds the actual physical data (the files)." vertex="1">
+          <mxGeometry height="160" width="160" x="5420" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-40" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-30" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-38" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4710" y="1020" as="sourcePoint" />
+            <mxPoint x="4760" y="970" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-41" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-31" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-39" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5610" y="1040" as="sourcePoint" />
+            <mxPoint x="5660" y="990" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-42" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="USER TO SERVER CONNECTION DIAGRAM&amp;nbsp;" vertex="1">
+          <mxGeometry height="60" width="330" x="6422" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-43" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-42" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-1" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <Array as="points">
+              <mxPoint x="6587" y="350" />
+              <mxPoint x="4917" y="350" />
+            </Array>
+            <mxPoint x="5350" y="540" as="sourcePoint" />
+            <mxPoint x="5400" y="490" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-44" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-5" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-42" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6517" y="830" as="sourcePoint" />
+            <mxPoint x="6567" y="780" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-45" parent="1" style="shape=ext;double=1;rounded=0;whiteSpace=wrap;html=1;" value="MPSAS" vertex="1">
+          <mxGeometry height="80" width="120" x="5082" y="1000" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-46" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-32" style="endArrow=none;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-45" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5260" y="1080" as="sourcePoint" />
+            <mxPoint x="5310" y="1030" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-47" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-33" style="endArrow=none;html=1;rounded=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-45" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4990" y="1100" as="sourcePoint" />
+            <mxPoint x="5270" y="1000" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-48" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="SERVER TO SERVER SYNC DIAGRAM" vertex="1">
+          <mxGeometry height="60" width="330" x="4977" y="580" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-49" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-45" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-48" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5170" y="775" as="sourcePoint" />
+            <mxPoint x="5220" y="725" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-50" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-48" style="endArrow=none;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-1" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <Array as="points">
+              <mxPoint x="5142" y="350" />
+              <mxPoint x="4916" y="350" />
+            </Array>
+            <mxPoint x="4361" y="559" as="sourcePoint" />
+            <mxPoint x="4950" y="245" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-51" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="Functional Infrastructure" vertex="1">
+          <mxGeometry height="60" width="120" x="5082" y="1360" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-52" parent="1" style="whiteSpace=wrap;html=1;aspect=fixed;" value="&lt;b data-path-to-node=&quot;8,0,0&quot; data-index-in-node=&quot;0&quot;&gt;The Inventory Index (The Address Space):&lt;/b&gt;&amp;nbsp;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;This is the system&#39;s &quot;Memory Map.&quot; It is a flat JSON structure that tells every node exactly what the global file system looks like. Structurally, it is stored both in the cloud (for global access) and cached locally (for speed).&lt;/div&gt;" vertex="1">
+          <mxGeometry height="180" width="180" x="4791.5" y="1500" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-53" parent="1" style="whiteSpace=wrap;html=1;aspect=fixed;" value="&lt;b data-path-to-node=&quot;8,1,0&quot; data-index-in-node=&quot;0&quot;&gt;The Journal Index (The Communication Lines):&lt;/b&gt;&amp;nbsp;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;When Node A changes something, it sends a signal via this Index. Every other node is &quot;listening&quot; to this specific Index to hear about updates.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="170" width="170" x="5057" y="1507" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-54" parent="1" style="whiteSpace=wrap;html=1;aspect=fixed;" value="&lt;b data-path-to-node=&quot;8,2,0&quot; data-index-in-node=&quot;0&quot;&gt;The Transfer Index (The Physical Bridge):&lt;/b&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt; This is the structural &quot;I/O Port.&quot; It manages the physical connection between a node’s local hard drive and the Google Drive buffer.and Chunk managment parallel upload and Download&lt;/div&gt;" vertex="1">
+          <mxGeometry height="175" width="175" x="5308.5" y="1504" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-55" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-52" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-51" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4960" y="1320" as="sourcePoint" />
+            <mxPoint x="5010" y="1270" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-56" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-53" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-51" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5160" y="1330" as="sourcePoint" />
+            <mxPoint x="5210" y="1280" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-57" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-54" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-51" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5370" y="1320" as="sourcePoint" />
+            <mxPoint x="5420" y="1270" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-58" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-51" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-32" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="5020" y="1410" as="sourcePoint" />
+            <mxPoint x="5120" y="1310" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-59" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-52" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-53" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4980" y="1620" as="sourcePoint" />
+            <mxPoint x="5030" y="1570" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-60" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-53" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-54" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="5240" y="1610" as="sourcePoint" />
+            <mxPoint x="5300" y="1560" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-61" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-12" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-11" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6827" y="870" as="sourcePoint" />
+            <mxPoint x="6877" y="820" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-62" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-10" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-12" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="6821" y="1170" as="sourcePoint" />
+            <mxPoint x="6871" y="1120" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-63" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fontStyle=1" value="&#xa;&lt;b data-path-to-node=&quot;0&quot; data-index-in-node=&quot;15&quot;&gt;Execution Flow&lt;/b&gt; &#xa;&#xa;" vertex="1">
+          <mxGeometry height="60" width="170" x="1270" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-64" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-63" style="endArrow=none;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-1" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <Array as="points">
+              <mxPoint x="1350" y="350" />
+              <mxPoint x="4917" y="350" />
+            </Array>
+            <mxPoint x="4030" y="480" as="sourcePoint" />
+            <mxPoint x="4080" y="430" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-65" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="The Boot-Up Layer:-&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;This stage is where the &quot;physical&quot; environment is prepared. Without this, the structure has no foundation.&amp;nbsp;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="86" width="220" x="950" y="644" as="geometry" />
+        </mxCell>
+        <UserObject label="&#xa;main.py&#xa;&#xa;" link="&#xa;main.py&#xa;&#xa;" id="-Zav4_ws8Ll-enm0jow2-66">
+          <mxCell parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" vertex="1">
+            <mxGeometry height="60" width="120" x="790" y="982.5" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-67" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" value="setup.py" vertex="1">
+          <mxGeometry height="60" width="120" x="790" y="1112.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-68" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" value="debug_logger.py" vertex="1">
+          <mxGeometry height="60" width="120" x="790" y="1272.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-69" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="The &lt;b data-path-to-node=&quot;5,1,1,0,0&quot; data-index-in-node=&quot;4&quot;&gt;Environment Monitor&lt;/b&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;&lt;br&gt;&lt;/span&gt;&lt;/div&gt;&lt;div&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;(&lt;/span&gt;&lt;code data-path-to-node=&quot;5,1,1,0,0&quot; data-index-in-node=&quot;25&quot; style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;setup.py&lt;/code&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;) checks for required &quot;Hardware Drivers&quot; (Firebase and Google API libraries).&lt;/span&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="310" x="380" y="1112.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-70" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="The &lt;b data-path-to-node=&quot;5,1,1,1,0&quot; data-index-in-node=&quot;4&quot;&gt;Identity Unit&lt;/b&gt;&amp;nbsp;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;(&lt;code data-path-to-node=&quot;5,1,1,1,0&quot; data-index-in-node=&quot;19&quot;&gt;core.get_device_name&lt;/code&gt;) generates a unique address for the node.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="300" x="3020" y="2241" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-71" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" value="core.py" vertex="1">
+          <mxGeometry height="60" width="120" x="3110" y="2104" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-72" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-66" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-67" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="680" y="1312.5" as="sourcePoint" />
+            <mxPoint x="730" y="1262.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-73" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-67" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-68" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="850" y="1192.5" as="sourcePoint" />
+            <mxPoint x="850.7600000000002" y="1284.6599999999999" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-74" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-69" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.25;entryDx=0;entryDy=0;exitX=1;exitY=0.25;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-67" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="730" y="1162.5" as="sourcePoint" />
+            <mxPoint x="780" y="1112.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-75" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-65" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-63" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1060" y="690" as="sourcePoint" />
+            <mxPoint x="1110" y="640" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-76" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="The &lt;b data-path-to-node=&quot;5,1,1,2,0&quot; data-index-in-node=&quot;4&quot;&gt;System Log&lt;/b&gt;&amp;nbsp;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;(&lt;code data-path-to-node=&quot;5,1,1,2,0&quot; data-index-in-node=&quot;16&quot;&gt;debug_logger&lt;/code&gt;) initializes the &quot;Flight Recorder&quot; to track every signal from this point forward.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="75" width="330" x="380" y="1265" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-77" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-76" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-68" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="740" y="1332.5" as="sourcePoint" />
+            <mxPoint x="790" y="1282.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-78" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&lt;b data-path-to-node=&quot;5,2,0&quot; data-index-in-node=&quot;0&quot;&gt;Structural Point:&lt;/b&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt; This establishes the &lt;b data-path-to-node=&quot;5,2,0&quot; data-index-in-node=&quot;39&quot;&gt;Node&#39;s Address&lt;/b&gt; on the global bus.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="335" x="690" y="3104.25" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-79" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-66" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-65" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="670" y="1062.5" as="sourcePoint" />
+            <mxPoint x="720" y="1012.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-80" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&lt;h3 data-path-to-node=&quot;7&quot;&gt;&amp;nbsp;The Bus Connectivity Layer (Signal Synchronization)&lt;/h3&gt;" vertex="1">
+          <mxGeometry height="62" width="290" x="1330" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-81" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-80" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-63" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1370" y="660" as="sourcePoint" />
+            <mxPoint x="1420" y="610" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <UserObject label="&#xa;gui.py&#xa;&#xa;" link="&#xa;gui.py&#xa;&#xa;" id="-Zav4_ws8Ll-enm0jow2-82">
+          <mxCell parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" vertex="1">
+            <mxGeometry height="60" width="120" x="1415" y="1130" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-83" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-84" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-70" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-84" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="&lt;li&gt;&lt;p data-path-to-node=&quot;9,1,1,0,0&quot;&gt;&lt;b data-path-to-node=&quot;9,1,1,0,0&quot; data-index-in-node=&quot;4&quot;&gt;Control Bus Interface&lt;/b&gt;&amp;nbsp;&lt;/p&gt;&lt;/li&gt;&lt;li&gt;&lt;p data-path-to-node=&quot;9,1,1,0,0&quot;&gt;(Firebase) is opened.&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;The&amp;nbsp;&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;core.init_firebase()&lt;/span&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;&amp;nbsp;node registers itself in the &lt;/span&gt;&lt;code data-path-to-node=&quot;9,1,1,1,0&quot; data-index-in-node=&quot;33&quot; style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt;Online_Servers_Activated&lt;/code&gt;&lt;span style=&quot;background-color: transparent; color: light-dark(rgb(0, 0, 0), rgb(255, 255, 255));&quot;&gt; directory.&lt;/span&gt;&lt;/p&gt;&lt;/li&gt;" vertex="1">
+          <mxGeometry height="70" width="370" x="2985" y="2379" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-85" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&lt;b data-path-to-node=&quot;9,2,0&quot; data-index-in-node=&quot;0&quot;&gt;Structural Point:&lt;/b&gt;&lt;div&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;&lt;div&gt;The system is now &lt;b data-path-to-node=&quot;9,2,0&quot; data-index-in-node=&quot;126&quot;&gt;discoverable&lt;/b&gt; by other servers.&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="320" x="1322.5" y="3105.75" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-86" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-78" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-68" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="770" y="1470" as="sourcePoint" />
+            <mxPoint x="820" y="1420" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-87" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-78" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-85" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="990" y="1490" as="sourcePoint" />
+            <mxPoint x="1040" y="1440" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-88" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-66" style="endArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-70" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="930" y="1100" as="sourcePoint" />
+            <mxPoint x="980" y="1050" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-89" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-82" style="endArrow=classic;html=1;rounded=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-84" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1090" y="910" as="sourcePoint" />
+            <mxPoint x="980" y="950" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-90" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-71" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-70" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1000" y="1034" as="sourcePoint" />
+            <mxPoint x="1050" y="984" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-91" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-70" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-84" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1099.7999999999993" y="1107.71" as="sourcePoint" />
+            <mxPoint x="1101" y="1175" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-92" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-82" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-80" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1500" y="1000" as="sourcePoint" />
+            <mxPoint x="1550" y="950" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-93" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-85" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-82" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1420" y="1360" as="sourcePoint" />
+            <mxPoint x="1470" y="1310" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-94" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&lt;h3 data-path-to-node=&quot;11&quot;&gt;The Multi-Threaded Activation (Parallel Execution Units)&lt;/h3&gt;" vertex="1">
+          <mxGeometry height="60" width="290" x="1770" y="652" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-95" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-94" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-63" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1780" y="630" as="sourcePoint" />
+            <mxPoint x="1830" y="580" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-96" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" value="threads.py" vertex="1">
+          <mxGeometry height="60" width="120" x="1825" y="860" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-97" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="ServerThreadManager.start()" vertex="1">
+          <mxGeometry height="60" width="181" x="1977.5" y="860" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-98" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-96" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-97" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1870" y="900" as="sourcePoint" />
+            <mxPoint x="1920.7106781186549" y="860" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-99" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;13,1,1,0,0&quot; data-index-in-node=&quot;0&quot;&gt;Infrastructure Stream:&lt;/b&gt; Keeps the &quot;Map&quot; of other servers up to date." vertex="1">
+          <mxGeometry height="40" width="470" x="2220" y="765" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-100" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;13,1,1,1,0&quot; data-index-in-node=&quot;0&quot;&gt;The Watcher (Sensor):&lt;/b&gt; A dedicated thread monitors the local hard drive for physical interrupts (file saves/deletes)." vertex="1">
+          <mxGeometry height="40" width="470" x="2220" y="835" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-101" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;13,1,1,2,0&quot; data-index-in-node=&quot;0&quot;&gt;The Journal Listener (Receiver):&lt;/b&gt; A background thread that &quot;camps&quot; on the Firebase Journal path, waiting for incoming signals." vertex="1">
+          <mxGeometry height="40" width="470" x="2220" y="905" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-102" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;13,1,1,3,0&quot; data-index-in-node=&quot;0&quot;&gt;The Janitor (Watchdog):&lt;/b&gt; A periodic timer thread that wakes up to clean the &quot;Cloud RAM&quot; (Google Drive)." vertex="1">
+          <mxGeometry height="40" width="470" x="2220" y="975" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-103" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-97" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-99" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2120" y="880" as="sourcePoint" />
+            <mxPoint x="2170" y="830" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-104" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-97" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-100" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2150" y="900" as="sourcePoint" />
+            <mxPoint x="2200" y="850" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-105" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-97" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-101" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2150" y="970" as="sourcePoint" />
+            <mxPoint x="2200" y="920" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-106" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-97" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-102" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2140" y="1050" as="sourcePoint" />
+            <mxPoint x="2190" y="1000" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-107" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-96" style="endArrow=none;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.75;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-94" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1850" y="810" as="sourcePoint" />
+            <mxPoint x="1900" y="760" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-108" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&amp;nbsp;&lt;b data-path-to-node=&quot;9,2,0&quot; data-index-in-node=&quot;0&quot;&gt;Structural Point:&lt;/b&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;acts as the&amp;nbsp;&lt;b data-path-to-node=&quot;12&quot; data-index-in-node=&quot;55&quot;&gt;Main Controller&lt;/b&gt;, spawning independent &quot;execution gates&quot; for every project.&lt;/div&gt;" vertex="1">
+          <mxGeometry height="70" width="380" x="1702.5" y="3104.25" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-109" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-108" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-96" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1910" y="1230" as="sourcePoint" />
+            <mxPoint x="1960" y="1180" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-110" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-85" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-108" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1425" y="1325.5" as="sourcePoint" />
+            <mxPoint x="1475" y="1275.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-111" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&#xa;The Transaction Flow (Data Movement)&#xa;&#xa;" vertex="1">
+          <mxGeometry height="60" width="320" x="3010" y="650" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-112" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-63" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-111" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1980" y="590" as="sourcePoint" />
+            <mxPoint x="2030" y="540" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-113" parent="1" style="image;html=1;image=img/lib/clip_art/computers/Monitor_Tower_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="1730" y="2084" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-114" parent="1" style="image;html=1;image=img/lib/clip_art/computers/Monitor_Tower_128x128.png" value="" vertex="1">
+          <mxGeometry height="80" width="80" x="4506" y="2053.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-115" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" value="Outbound (Local to Cloud)" vertex="1">
+          <mxGeometry height="60" width="180" x="1865" y="2094" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-116" parent="1" style="shape=parallelogram;perimeter=parallelogramPerimeter;whiteSpace=wrap;html=1;fixedSize=1;" value="Inbound (Cloud to Local)" vertex="1">
+          <mxGeometry height="60" width="180" x="4265" y="2063.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-117" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-113" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-115" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="1805" y="2254" as="sourcePoint" />
+            <mxPoint x="1855" y="2204" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-118" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-116" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-114" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4456" y="2203.5" as="sourcePoint" />
+            <mxPoint x="4506" y="2153.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-119" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;18,0,0&quot; data-index-in-node=&quot;0&quot;&gt;Detection:&lt;/b&gt; &lt;code data-path-to-node=&quot;18,0,0&quot; data-index-in-node=&quot;11&quot;&gt;Watcher&lt;/code&gt; thread triggers" vertex="1">
+          <mxGeometry height="60" width="275" x="2192.5" y="1914" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-120" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;18,1,0&quot; data-index-in-node=&quot;0&quot;&gt;Hashing:&lt;/b&gt; &lt;code data-path-to-node=&quot;18,1,0&quot; data-index-in-node=&quot;9&quot;&gt;core&lt;/code&gt; calculates the MD5/CRC (Integrity Check)." vertex="1">
+          <mxGeometry height="60" width="280" x="2193.75" y="2004" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-121" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;18,2,0&quot; data-index-in-node=&quot;0&quot;&gt;Journaling:&lt;/b&gt; A new entry is pushed to the &lt;b data-path-to-node=&quot;18,2,0&quot; data-index-in-node=&quot;41&quot;&gt;Journal Index&lt;/b&gt; (The Signal)." vertex="1">
+          <mxGeometry height="60" width="330" x="2165" y="2094" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-122" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;18,3,0&quot; data-index-in-node=&quot;0&quot;&gt;Chunking:&lt;/b&gt; The file is shredded into 10MB slices." vertex="1">
+          <mxGeometry height="60" width="337.5" x="2161.25" y="2181" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-123" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;18,4,0&quot; data-index-in-node=&quot;0&quot;&gt;Buffering:&lt;/b&gt; The &lt;b data-path-to-node=&quot;18,4,0&quot; data-index-in-node=&quot;15&quot;&gt;Transfer Index&lt;/b&gt; tracks the upload of these slices to the Google Drive &quot;RAM.&quot;" vertex="1">
+          <mxGeometry height="60" width="367.5" x="2146.25" y="2274" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-124" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;20,0,0&quot; data-index-in-node=&quot;0&quot;&gt;Detection:&lt;/b&gt; &lt;code data-path-to-node=&quot;20,0,0&quot; data-index-in-node=&quot;11&quot;&gt;Journal Listener&lt;/code&gt; sees a new &lt;code data-path-to-node=&quot;20,0,0&quot; data-index-in-node=&quot;39&quot;&gt;gsid&lt;/code&gt; (Global Sequence ID)." vertex="1">
+          <mxGeometry height="60" width="350" x="3800" y="1913" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-125" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;20,1,0&quot; data-index-in-node=&quot;0&quot;&gt;Comparison:&lt;/b&gt; The node checks if &lt;code data-path-to-node=&quot;20,1,0&quot; data-index-in-node=&quot;31&quot;&gt;gsid &amp;gt; local_checkpoint&lt;/code&gt;" vertex="1">
+          <mxGeometry height="60" width="430" x="3760" y="2016.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-126" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;20,2,0&quot; data-index-in-node=&quot;0&quot;&gt;Action:&lt;/b&gt; If yes, it looks at the &lt;b data-path-to-node=&quot;20,2,0&quot; data-index-in-node=&quot;32&quot;&gt;Inventory Index&lt;/b&gt; to see where the file belongs." vertex="1">
+          <mxGeometry height="60" width="387.5" x="3781.25" y="2123.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-127" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;20,3,0&quot; data-index-in-node=&quot;0&quot;&gt;Assembly:&lt;/b&gt; It pulls 10MB chunks from the &lt;b data-path-to-node=&quot;20,3,0&quot; data-index-in-node=&quot;40&quot;&gt;Transfer Index&lt;/b&gt; and uses &lt;code data-path-to-node=&quot;20,3,0&quot; data-index-in-node=&quot;64&quot;&gt;seek()&lt;/code&gt; to write them physically into the local disk." vertex="1">
+          <mxGeometry height="60" width="410" x="3770" y="2216" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-128" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-115" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-119" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2090" y="1984" as="sourcePoint" />
+            <mxPoint x="2140" y="1934" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-129" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-115" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-120" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2100" y="2084" as="sourcePoint" />
+            <mxPoint x="2150" y="2034" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-130" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-115" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-121" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2080" y="2164" as="sourcePoint" />
+            <mxPoint x="2130" y="2114" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-131" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-115" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-122" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2080" y="2244" as="sourcePoint" />
+            <mxPoint x="2130" y="2194" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-132" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-115" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-123" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2040" y="2364" as="sourcePoint" />
+            <mxPoint x="2090" y="2314" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-133" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-125" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-126" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3940" y="2124.5" as="sourcePoint" />
+            <mxPoint x="3990" y="2074.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-134" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-126" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-127" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3930" y="2224.5" as="sourcePoint" />
+            <mxPoint x="3980" y="2174.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-135" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-124" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-125" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3940" y="2034.5" as="sourcePoint" />
+            <mxPoint x="3990" y="1984.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-136" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-127" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-116" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4210" y="2274.5" as="sourcePoint" />
+            <mxPoint x="4260" y="2224.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-137" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-119" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-120" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2270" y="2024" as="sourcePoint" />
+            <mxPoint x="2320" y="1974" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-138" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-120" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-121" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2290" y="2104" as="sourcePoint" />
+            <mxPoint x="2340" y="2054" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-139" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-121" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-122" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2320" y="2184" as="sourcePoint" />
+            <mxPoint x="2370" y="2134" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-140" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-122" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-123" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2270" y="2274" as="sourcePoint" />
+            <mxPoint x="2320" y="2224" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-141" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-123" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-71" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="2750" y="2074" as="sourcePoint" />
+            <mxPoint x="2850" y="1974" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-142" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-71" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-124" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="3270" y="1904" as="sourcePoint" />
+            <mxPoint x="3370" y="1804" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-143" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-126" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-116" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4180" y="2164.5" as="sourcePoint" />
+            <mxPoint x="4230" y="2114.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-144" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-125" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-116" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4200" y="2054.5" as="sourcePoint" />
+            <mxPoint x="4250" y="2004.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-145" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-124" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-116" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4200" y="1944.5" as="sourcePoint" />
+            <mxPoint x="4250" y="1894.5" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-146" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&lt;b data-path-to-node=&quot;17,0,0&quot; data-index-in-node=&quot;0&quot;&gt;Acknowledgement (ACK):&lt;/b&gt; Once Step 9 is finished, the receiver updates the &lt;b data-path-to-node=&quot;17,0,0&quot; data-index-in-node=&quot;73&quot;&gt;Transfer Index&lt;/b&gt; to &lt;code data-path-to-node=&quot;17,0,0&quot; data-index-in-node=&quot;91&quot;&gt;status: COMPLETED&lt;/code&gt; for its specific &lt;code data-path-to-node=&quot;17,0,0&quot; data-index-in-node=&quot;126&quot;&gt;device_name&lt;/code&gt;." vertex="1">
+          <mxGeometry height="60" width="410" x="3770" y="2324.5" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-147" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-119" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-71" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="2740" y="1734" as="sourcePoint" />
+            <mxPoint x="3100" y="1784" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-148" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&#xa;The &lt;b data-path-to-node=&quot;17,1,0&quot; data-index-in-node=&quot;23&quot;&gt;Janitor thread&lt;/b&gt; on the original sender node (or any active node) monitors these completion signals.&#xa;&#xa;" vertex="1">
+          <mxGeometry height="60" width="350" x="2766" y="2644" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-149" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Only when the Janitor sees that the Inbound path has successfully consumed the bits does it delete the chunks from Google Drive." vertex="1">
+          <mxGeometry height="60" width="370" x="3204" y="2644" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-150" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-149" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-146" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="3700" y="2344" as="sourcePoint" />
+            <mxPoint x="3800" y="2244" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-151" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-123" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-148" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="2500" y="2344" as="sourcePoint" />
+            <mxPoint x="2600" y="2244" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-152" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-148" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-149" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="3110" y="2404" as="sourcePoint" />
+            <mxPoint x="3210" y="2304" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-153" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&#xa; &lt;b data-path-to-node=&quot;11,1,0&quot; data-index-in-node=&quot;4&quot;&gt;Transfer Index&lt;/b&gt; &#xa;&#xa;" vertex="1">
+          <mxGeometry height="60" width="120" x="3320" y="1354" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-154" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-121" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-159" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="2850" y="1664" as="sourcePoint" />
+            <mxPoint x="2860" y="1574" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-155" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-123" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-153" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="2900" y="1794" as="sourcePoint" />
+            <mxPoint x="3000" y="1694" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-156" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-159" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-124" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="3270" y="1494" as="sourcePoint" />
+            <mxPoint x="3370" y="1394" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-157" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-153" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-127" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="3390" y="1744" as="sourcePoint" />
+            <mxPoint x="3570" y="1844" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-158" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-71" style="endArrow=none;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-111" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3170" y="2110" as="sourcePoint" />
+            <mxPoint x="3170" y="1450" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-159" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="&#xa;Journal Index&#xa;&#xa;" vertex="1">
+          <mxGeometry height="60" width="120" x="2860" y="1354" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-160" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-71" style="shape=flexArrow;endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-146" value="">
+          <mxGeometry height="100" relative="1" width="100" as="geometry">
+            <mxPoint x="3400" y="2184" as="sourcePoint" />
+            <mxPoint x="3500" y="2084" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-161" parent="1" style="rounded=1;whiteSpace=wrap;html=1;" value="core.run_janitor()" vertex="1">
+          <mxGeometry height="60" width="120" x="3110" y="2514" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-162" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="&lt;b data-path-to-node=&quot;24,2,0&quot; data-index-in-node=&quot;0&quot;&gt;Structural Point:&lt;/b&gt; This is &lt;b data-path-to-node=&quot;24,2,0&quot; data-index-in-node=&quot;26&quot;&gt;Automated Resource Management&lt;/b&gt;. It proves the structure can handle infinite data transfers using only 15GB of physical space.&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="420" x="2960" y="3110" as="geometry" />
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-163" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-84" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-161" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2980" y="2524" as="sourcePoint" />
+            <mxPoint x="3030" y="2474" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-164" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-148" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-161" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3010" y="2634" as="sourcePoint" />
+            <mxPoint x="3060" y="2584" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-165" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-149" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-161" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3290" y="2634" as="sourcePoint" />
+            <mxPoint x="3340" y="2584" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-166" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-162" style="endArrow=classic;startArrow=classic;html=1;rounded=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-148" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3140" y="3010" as="sourcePoint" />
+            <mxPoint x="3190" y="2960" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-167" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-162" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-149" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3210" y="3060" as="sourcePoint" />
+            <mxPoint x="3260" y="3010" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-168" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-108" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-162" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="2430" y="3170" as="sourcePoint" />
+            <mxPoint x="2480" y="3120" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-169" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-146" style="endArrow=classic;startArrow=classic;html=1;rounded=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-116" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="4360" y="2370" as="sourcePoint" />
+            <mxPoint x="4410" y="2320" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-170" edge="1" parent="1" source="-Zav4_ws8Ll-enm0jow2-127" style="shape=flexArrow;endArrow=classic;html=1;rounded=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;flowAnimation=1;" target="-Zav4_ws8Ll-enm0jow2-146" value="">
+          <mxGeometry height="50" relative="1" width="50" as="geometry">
+            <mxPoint x="3730" y="2480" as="sourcePoint" />
+            <mxPoint x="3780" y="2430" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="-Zav4_ws8Ll-enm0jow2-171" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="" vertex="1">
+          <mxGeometry height="60" width="120" x="3420" y="840" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

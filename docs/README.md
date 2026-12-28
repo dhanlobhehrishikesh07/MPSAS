@@ -10,3 +10,7 @@
 1. One document or diagram has one file name. Edit that file; Git keeps the old revisions.
 2. Edit the source (`.drawio`, `.mmd`, `.md`), then export the picture again.
 3. Update documents and `DOCS_BY_VERSION.md` before tagging, so the tag contains them.
+
+## Local copy trail
+
+[Every file from the local copy, with its history](archive/local-copy-2026-12-28/README.md)

@@ -1,0 +1,605 @@
+%%{init: {'flowchart': {'nodeSpacing': 55, 'rankSpacing': 85, 'curve': 'basis', 'htmlLabels': true}}}%%
+flowchart TD
+
+%% =====================================================================
+%% GLOBAL / MODULE-LEVEL STATE PANEL — rendered first (top of canvas).
+%% Every module-level variable, constant, pool, lock or shared dict that
+%% any A1 function reads or writes lives here, never folded into a
+%% function node. Shape: subroutine [[ ]]. Color: gold (see classDef).
+%% =====================================================================
+
+%% GLOBAL STATE is wrapped in a real subgraph here. This is safe from the
+%% cluster-cycle crash (see Rule 7's "GLOBALS exception" in the plan doc)
+%% ONLY because every edge touching a global runs Function→Global, in both
+%% directions' worth of meaning (reads AND writes), never Global→Function.
+%% Direction here means "this function touches this global," not "which way
+%% the data moves" — the reads:/writes:/submits-task: label carries that.
+  subgraph GLOBALS["GLOBAL STATE — apply_ops.py / calibration.py / config.py / drive_client.py / firebase_client.py / fleet_client.py module level"]
+    G1[["DOWNLOAD_POOL<br/>(ElasticWorkerPool instance)<br/>apply_ops.py module global<br/>— file-level download concurrency"]]
+    G2[["DOWNLOAD_CHUNK_POOL<br/>(ElasticWorkerPool instance)<br/>apply_ops.py module global<br/>— chunk-level concurrency, separate pool to avoid self-deadlock"]]
+    G3[["_APPLYING_UUIDS<br/>(set, lock-guarded)<br/>apply_ops.py module global<br/>— in-flight file_uuids currently being applied"]]
+    G4[["STAGING_FILE_SUFFIX<br/>= '.mpsas-part'<br/>apply_ops.py constant"]]
+    G5[["MAX_DOWNLOAD_WAIT<br/>= 20 minutes<br/>apply_ops.py constant"]]
+    G6[["MAX_CORRUPTION_RETRIES<br/>+ per-file retry-count dict<br/>apply_ops.py constant + module global"]]
+    G7[["MAX_CHUNK_RETRY_ATTEMPTS<br/>apply_ops.py constant"]]
+    G8[["PROJECT_SYNC_STATE<br/>+ PROJECT_SYNC_LOCK<br/>apply_ops.py module global<br/>— shared per-project transfer/chunk state"]]
+    G9[["CHUNK_SIZE<br/>config.py constant<br/>(imported into calibration.py)"]]
+    G10[["FIREBASE_URL<br/>config.py constant"]]
+    G11[["FLEET_POOL_KEY<br/>config.py module global<br/>— set once at import"]]
+    G12[["HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD<br/>= 4.0<br/>config.py constant"]]
+    G13[["DYNAMIC_MAX_LANES<br/>config.py constant<br/>— fallback lane count"]]
+    G14[["TOKEN_FILE<br/>drive_client.py constant/path<br/>— cached OAuth token location"]]
+    G15[["DRIVE_FOLDER_ID<br/>drive_client.py constant"]]
+    G16[["MAX_RETRIES = 3<br/>drive_client.py constant"]]
+    G17[["_firebase_ready<br/>(bool, module global)<br/>firebase_client.py"]]
+    G18[["_firebase_error<br/>(module global)<br/>firebase_client.py"]]
+    G19[["_FIREBASE_META_KEYS<br/>(constant set)<br/>firebase_client.py"]]
+    G20[["device-name cache<br/>(module global)<br/>firebase_client.py"]]
+    G21[["_clock_skew_ms +<br/>_clock_skew_valid_until<br/>(module global)<br/>fleet_client.py"]]
+    G22[["CLOCK_SKEW_REFRESH_SECONDS = 30<br/>fleet_client.py constant"]]
+    G23[["DEFAULT_QUOTA_TOKENS_MAX<br/>fleet_client.py constant"]]
+    G24[["DEFAULT_QUOTA_REFILL_RATE<br/>fleet_client.py constant"]]
+    G25[["KNOWN_GATE_NAMES<br/>(constant/validation table)<br/>gate.py"]]
+    G26[["LIVE_STATE<br/>(module global dict)<br/>infra_stream.py<br/>— registered/online/offline/projects"]]
+    G27[["_active_listeners<br/>(module global list)<br/>infra_stream.py<br/>— shared with stream_bridge.py"]]
+    G28[["SERVER_DIR + APP_DIR<br/>infra_stream.py constants"]]
+    G29[["_inventory_ram<br/>(module global dict)<br/>inventory.py<br/>— RAM-first cache per project"]]
+    G30[["_flush_queue<br/>(module global Queue)<br/>inventory.py"]]
+    G31[["INVENTORY_FILE_LOCK<br/>(module global lock)<br/>inventory.py"]]
+    G32[["FLUSH_DEBOUNCE_SECONDS = 2<br/>inventory.py constant"]]
+    G33[["_name_index<br/>(module global dict)<br/>inventory.py<br/>— shared reverse-lookup, wired into IndexedDict shelves"]]
+    G34[["_project_locks<br/>(module global dict of RLocks)<br/>inventory.py"]]
+    G35[["TRANSFER_TIMEOUT<br/>janitor.py constant"]]
+  end
+
+%% =====================================================================
+%% BATCH A1 — apply_ops.py, calibration.py, config.py (34 functions)
+%% Node template: name(params) / file:line / IN / OUT / ⚠ risk
+%% =====================================================================
+
+  subgraph SG1["A1 · apply_ops.py — pool sizing & folder/move/copy/delete"]
+    P1["<b>_initial_download_pool_limit()</b><br/>apply_ops.py:144<br/>────────<br/>IN: (none)<br/>OUT: int — initial lane count<br/>────────<br/>⚠ only catches ImportError"]
+    P2["<b>resize_download_pool(new_limit)</b><br/>apply_ops.py:175<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new lane count"]
+    P3["<b>resize_download_chunk_pool(new_limit)</b><br/>apply_ops.py:243<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new lane count"]
+    P4["<b>_apply_create_folder(meta)</b><br/>apply_ops.py:255<br/>────────<br/>IN: meta: dict (op metadata)<br/>OUT: None — side effect: mkdir + inventory write<br/>────────<br/>⚠ mkdir failure only logged"]
+    P5["<b>_apply_move(item_uuid, meta)</b><br/>apply_ops.py:914<br/>────────<br/>IN: item_uuid: str, meta: dict<br/>OUT: None — side effect: inventory update + fs move<br/>────────<br/>⚠ inventory/FS can diverge"]
+    P6["<b>_apply_copy(item_uuid, meta)</b><br/>apply_ops.py:961<br/>────────<br/>IN: item_uuid: str, meta: dict<br/>OUT: None — side effect: new inventory record + fs copy<br/>────────<br/>⚠ folder copy unhandled"]
+    P7["<b>_apply_delete(item_uuid, meta)</b><br/>apply_ops.py:993<br/>────────<br/>IN: item_uuid: str, meta: dict<br/>OUT: None — side effect: fs delete + inventory prune<br/>────────<br/>⚠ rmtree(ignore_errors=True)"]
+  end
+  EXT_MOD(["module load"]) -- "calls once" --> P1
+
+  subgraph SG2["A1 · apply_ops.py — create/download pipeline"]
+    C1["<b>_apply_create_file(meta)</b><br/>apply_ops.py:315<br/>────────<br/>IN: meta: dict<br/>OUT: None — orchestrates create+download<br/>────────<br/>public CREATE entry point · ⚠ timed-out folder wait proceeds anyway"]
+    C2["<b>_try_start_apply(file_uuid)</b><br/>apply_ops.py:288<br/>────────<br/>IN: file_uuid: str<br/>OUT: bool — guard acquired?"]
+    C3["<b>_apply_create_file_body(meta)</b><br/>apply_ops.py:376<br/>────────<br/>IN: meta: dict<br/>OUT: bool — download thread launched?<br/>────────<br/>⚠ sparse-file pre-allocation"]
+    C4["<b>_staging_path(filename)</b><br/>apply_ops.py:305<br/>────────<br/>IN: filename: str<br/>OUT: str — path + suffix"]
+    C6["<b>_download_file_chunks(file_uuid, meta, staging_path, ...)</b><br/>apply_ops.py:640<br/>────────<br/>IN: file_uuid, meta, staging_path<br/>OUT: None — writes complete file to disk<br/>────────<br/>busiest fn in batch · ⚠ 20-min timeout fails silently"]
+    C7["<b>download_worker() [nested]</b><br/>apply_ops.py:745<br/>────────<br/>IN: chunk index (via closure)<br/>OUT: idx on success / None on failure<br/>────────<br/>⚠ hash mismatch → None, no internal retry"]
+    C8["<b>_dispatch_chunk() [nested]</b><br/>apply_ops.py:819<br/>────────<br/>IN: chunk index (via closure)<br/>OUT: None — pushes result onto chunk_done queue<br/>────────<br/>fire-and-forget"]
+    C9["<b>_write_chunk_with_backoff(chunk)</b><br/>apply_ops.py:544<br/>────────<br/>IN: chunk: bytes + byte offset<br/>OUT: bool — write success<br/>────────<br/>⚠ only FileNotFoundError retried"]
+    C10["<b>_quarantine_and_retry_corrupted_file()</b><br/>apply_ops.py:478<br/>────────<br/>IN: file_uuid, meta (via closure)<br/>OUT: None — re-invokes create body<br/>────────<br/>⚠ requires caller already hold the guard (unenforced)"]
+    C11["<b>_finish_apply(file_uuid)</b><br/>apply_ops.py:298<br/>────────<br/>IN: file_uuid: str<br/>OUT: None — releases guard"]
+  end
+  C1 -- "file_uuid" --> C2
+  C2 -- "guard acquired → meta" --> C3
+  C3 -- "filename" --> C4
+  C6 -- "filename (re-derive staging path)" --> C4
+  C6 -. "defines (nested scope)" .-> C7
+  C6 -. "defines (nested scope)" .-> C8
+  C8 -- "calls" --> C7
+  C8 -- "chunk_done queue: idx or None" --> C6
+  C7 -- "chunk bytes" --> C9
+  C6 -- "whole-file hash mismatch" --> C10
+  C10 -- "reuses caller's guard, re-invokes w/ meta" --> C3
+  C6 -- "finally: file_uuid" --> C11
+  C3 -. "no download thread launched: file_uuid" .-> C11
+  C3 -. "pre-allocated staging size constrains" .-> C6
+
+  subgraph SG3["A1 · calibration.py — baseline sampling"]
+    S1["<b>_calibration_blob_mb()</b><br/>calibration.py:179<br/>────────<br/>IN: (none)<br/>OUT: int — MB size (min 1)"]
+    S2["<b>_confidence_met(samples, cv_threshold)</b><br/>calibration.py:194<br/>────────<br/>IN: samples: list[float], cv_threshold: float<br/>OUT: bool — stop trial loop?"]
+    S3["<b>_sample_cpu_ram_baseline(window_seconds)</b><br/>calibration.py:366<br/>────────<br/>IN: window_seconds: float<br/>OUT: (cpu_pct, mem_pct, ram_available_mb)<br/>────────<br/>⚠ blocks synchronously ~window_seconds"]
+    S4["<b>_sample_bandwidth_baseline(min_trials, max_trials, cv_threshold)</b><br/>calibration.py:387<br/>────────<br/>IN: min_trials, max_trials, cv_threshold<br/>OUT: (up_median, down_median, up_samples, down_samples)<br/>────────<br/>⚠ bare except per trial"]
+    S5["<b>measure_bandwidth_probe()</b><br/>calibration.py:497<br/>────────<br/>IN: (none)<br/>OUT: (ok: bool, latency_ms: float)<br/>────────<br/>lightweight keepalive"]
+    S6["<b>_sample_large_payload_baseline(min_trials, max_trials, cv_threshold)</b><br/>calibration.py:563<br/>────────<br/>IN: min_trials, max_trials, cv_threshold<br/>OUT: (up_samples, down_samples) — or ([],[]) on failure<br/>────────<br/>⚠ empty ≠ zero speed"]
+    S7["<b>_sample_disk_baseline(min_trials, max_trials, cv_threshold)</b><br/>calibration.py:700<br/>────────<br/>IN: min_trials, max_trials, cv_threshold<br/>OUT: (write_median, write_samples, read_median)<br/>────────<br/>⚠ fails safe to (0.0,[],0.0)"]
+    S8["<b>_fleet_cooldown_active(project)</b><br/>calibration.py:336<br/>────────<br/>IN: project: str | None<br/>OUT: bool<br/>────────<br/>⚠ real caller never passes project → always False today"]
+  end
+  S1 -- "default blob size (MB)" --> S4
+  S4 -- "up/down samples" --> S2
+  S6 -- "up/down samples" --> S2
+  S7 -- "write samples" --> S2
+
+  subgraph SG4["A1 · calibration.py derivation/ceilings/orchestration + config.py"]
+    D1["<b>run_startup_calibration(project, largest_expected_file_mb)</b><br/>calibration.py:826<br/>────────<br/>IN: project: str, largest_expected_file_mb: float<br/>OUT: dict {gates, raw, taken_under_load, baseline_mbps_large}<br/>────────<br/>orchestrates entire startup pass · ⚠ project & largest_expected_file_mb are dead params in prod"]
+    D2["<b>derive_floor(samples, ceiling, decrease_factor, invariant)</b><br/>calibration.py:210<br/>────────<br/>IN: samples: list, ceiling, decrease_factor, invariant: float<br/>OUT: float — floor value"]
+    D3["<b>derive_bootstrap_p95_seconds(rate_samples, probe_mb)</b><br/>calibration.py:261<br/>────────<br/>IN: rate_samples: list[float], probe_mb: float<br/>OUT: float — p95 seconds (0.0 if unusable)"]
+    D4["<b>derive_large_payload_baseline(up_samples, down_samples)</b><br/>calibration.py:670<br/>────────<br/>IN: up_samples: list, down_samples: list<br/>OUT: float | None — bottleneck median"]
+    D5["<b>compute_admission_ceiling(ram_available_mb, avg_worker_mb_footprint, logical_cores)</b><br/>calibration.py:778<br/>────────<br/>IN: ram_available_mb, avg_worker_mb_footprint, logical_cores<br/>OUT: int — max admitted workers"]
+    D6["<b>compute_bandwidth_ceiling(up_mbps, down_mbps)</b><br/>calibration.py:791<br/>────────<br/>IN: up_mbps: float|None, down_mbps: float|None<br/>OUT: float — min(up,down) or 0.0"]
+    D7["<b>compute_disk_ceiling(free_mb, write_mbps, reserve_multiplier, largest_expected_file_mb)</b><br/>calibration.py:800<br/>────────<br/>IN: free_mb, write_mbps, reserve_multiplier, largest_expected_file_mb<br/>OUT: float — 0.0 if free below reserve, else write_mbps"]
+    D8["<b>_derive_fleet_pool_key()</b><br/>config.py:39<br/>────────<br/>IN: (none, reads FIREBASE_URL)<br/>OUT: str — fleet pool key<br/>────────<br/>runs once at import"]
+    D9["<b>is_huge_payload(chunk_count)</b><br/>config.py:139<br/>────────<br/>IN: chunk_count: float<br/>OUT: bool — chunk_count ≥ 4.0"]
+  end
+  D1 -- "samples" --> D2
+  D1 -- "rate samples, probe_mb" --> D3
+  D1 -- "ram_available_mb" --> D5
+  D1 -- "up/down mbps" --> D6
+  D1 -- "free_mb, write_mbps" --> D7
+  D4 -- "bottleneck median as ceiling" --> D2
+  D6 -. "informal ceiling input (not a direct call)" .-> D4
+  D1 -- "calls into SG3" --> S3
+  D1 -- "calls into SG3" --> S4
+  D1 -- "calls into SG3" --> S6
+  D1 -- "calls into SG3" --> S7
+  D1 -- "calls into SG3" --> S8
+
+%% =====================================================================
+%% BATCH A2 — drive_client.py, firebase_client.py, fleet_client.py (35 functions)
+%% =====================================================================
+
+  subgraph SG5["A2 · drive_client.py"]
+    DR1["<b>get_drive_service()</b><br/>drive_client.py:25<br/>────────<br/>IN: (none)<br/>OUT: Drive v3 service object | None<br/>────────<br/>⚠ None return, every caller must handle"]
+    DR2["<b>drive_upload_chunk(chunk_bytes)</b><br/>drive_client.py:89<br/>────────<br/>IN: chunk_bytes: bytes<br/>OUT: str gdrive_id | None<br/>────────<br/>⚠ fragile 'EOF'/'timed out' string-match retry classifier"]
+    DR3["<b>drive_download_chunk(gdrive_id)</b><br/>drive_client.py:181<br/>────────<br/>IN: gdrive_id: str<br/>OUT: bytes | None<br/>────────<br/>⚠ silent fall-through after exhausted retries"]
+    DR4["<b>drive_delete_file(gdrive_id)</b><br/>drive_client.py:271<br/>────────<br/>IN: gdrive_id: str<br/>OUT: None<br/>────────<br/>⚠ NO retry logic at all — can leak blobs"]
+  end
+  DR1 --> DR2
+  DR1 --> DR3
+  DR1 --> DR4
+
+  subgraph SG6["A2 · firebase_client.py — core primitives"]
+    FB1["<b>init_firebase(key_path)</b><br/>firebase_client.py:48<br/>────────<br/>IN: key_path: str<br/>OUT: bool<br/>────────<br/>⚠ 2nd call w/ different key is a no-op"]
+    FB2["<b>firebase_status()</b><br/>firebase_client.py:91<br/>────────<br/>IN: (none)<br/>OUT: str — status message"]
+    FB3["<b>_fb_ref(path)</b><br/>firebase_client.py:102<br/>────────<br/>IN: path: str<br/>OUT: db.Reference | None<br/>────────<br/>⚠ silent None if not ready"]
+    FB4["<b>_fb_set(path, data)</b><br/>firebase_client.py:115<br/>────────<br/>IN: path: str, data: Any<br/>OUT: None<br/>────────<br/>⚠ failure logged, not returned"]
+    FB5["<b>_fb_update(path, data)</b><br/>firebase_client.py:131<br/>────────<br/>IN: path: str, data: dict<br/>OUT: None<br/>────────<br/>⚠ failure logged, not returned"]
+    FB6["<b>_fb_push(path, data)</b><br/>firebase_client.py:147<br/>────────<br/>IN: path: str, data: Any<br/>OUT: None<br/>────────<br/>⚠ new key not returned to caller"]
+    FB7["<b>_fb_delete(path)</b><br/>firebase_client.py:165<br/>────────<br/>IN: path: str<br/>OUT: None<br/>────────<br/>⚠ failure logged, not returned"]
+    FB8["<b>_fb_transaction(path, update_fn)</b><br/>firebase_client.py:181<br/>────────<br/>IN: path: str, update_fn: Callable<br/>OUT: Any | None<br/>────────<br/>⚠ the one helper that DOES need a None check"]
+    FB9["<b>_fb_get(path)</b><br/>firebase_client.py:215<br/>────────<br/>IN: path: str<br/>OUT: Any | None<br/>────────<br/>⚠ None overloaded: missing/unreachable/failed"]
+    FB10["<b>_summarize_payload(data)</b><br/>firebase_client.py:32<br/>────────<br/>IN: data: Any<br/>OUT: str — log-safe summary"]
+    FB11["<b>_fb_server_now_ms()</b><br/>firebase_client.py:258<br/>────────<br/>IN: (none)<br/>OUT: int epoch_ms | None<br/>────────<br/>⚠ real network round trip, don't call every tick"]
+  end
+  FB1 -- "sets _firebase_ready" --> FB3
+  FB3 --> FB4
+  FB3 --> FB5
+  FB3 --> FB6
+  FB3 --> FB7
+  FB3 --> FB8
+  FB3 --> FB9
+  FB10 --> FB4
+  FB10 --> FB5
+  FB10 --> FB6
+  FB4 -- "SET sentinel" --> FB11
+  FB9 -- "GET readback" --> FB11
+  FB1 -. "status reflects ready/error flags" .-> FB2
+
+  subgraph SG7["A2 · firebase_client.py — device identity/validation"]
+    ID1["<b>get_device_name()</b><br/>firebase_client.py:297<br/>────────<br/>IN: (none)<br/>OUT: str — device_name (cached)<br/>────────<br/>⚠ cache never refreshes if hostname changes"]
+    ID2["<b>_is_valid_server_name(name)</b><br/>firebase_client.py:315<br/>────────<br/>IN: name: str<br/>OUT: bool"]
+  end
+
+  subgraph SG8["A2 · fleet_client.py — clock sync & quota bootstrap"]
+    CQ1["<b>_refresh_clock_skew(force)</b><br/>fleet_client.py:181<br/>────────<br/>IN: force: bool<br/>OUT: None — updates cached skew"]
+    CQ2["<b>_get_server_now_ms()</b><br/>fleet_client.py:214<br/>────────<br/>IN: (none)<br/>OUT: int epoch_ms | None<br/>────────<br/>⚠ 'never obtained' vs 'skew=0.0' conflated"]
+    CQ3["<b>init_fleet_quota(project)</b><br/>fleet_client.py:233<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ uses placeholder DEFAULT_QUOTA_* fallbacks"]
+    CQ4["<b>_set_if_absent(field, value) [nested]</b><br/>fleet_client.py:242<br/>────────<br/>IN: field: str, value: Any (via closure)<br/>OUT: None"]
+  end
+  CQ1 --> CQ2
+  CQ1 -- "probes" --> FB11
+  CQ3 -. "defines (nested scope)" .-> CQ4
+  CQ4 -- "×3 fields, via _fb_transaction" --> FB8
+
+  subgraph SG9["A2 · fleet_client.py — token leasing"]
+    TL1["<b>try_lease(project, requested)</b><br/>fleet_client.py:257<br/>────────<br/>IN: project: str, requested: int<br/>OUT: int — granted tokens (0..requested)<br/>────────<br/>⚠ negative requested silently coerced to 0"]
+    TL2["<b>_update_fn(pool) [nested]</b><br/>fleet_client.py:279<br/>────────<br/>IN: pool: int|None (via closure)<br/>OUT: int — new_pool = pool - grant"]
+    TL3["<b>_lease_update_fn(granted) [nested]</b><br/>fleet_client.py:307<br/>────────<br/>IN: lease_entry (closure), granted: int<br/>OUT: dict — new lease entry<br/>────────<br/>⚠ only runs when granted&gt;0 — 0-grant skips heartbeat"]
+    TL4["<b>_sv_timestamp()</b><br/>fleet_client.py:315<br/>────────<br/>IN: (none)<br/>OUT: dict {'.sv':'timestamp'}"]
+    TL5["<b>apply_token_refill(project, elapsed_seconds)</b><br/>fleet_client.py:330<br/>────────<br/>IN: project: str, elapsed_seconds: float<br/>OUT: float — new pool value<br/>────────<br/>⚠ returns 0 on failure — indistinguishable from real 0"]
+    TL6["<b>_update_fn(refill) [nested]</b><br/>fleet_client.py:356<br/>────────<br/>IN: pool: float|None (via closure)<br/>OUT: float — min(tokens_max, pool+refill)"]
+  end
+  TL1 -. "defines (nested scope)" .-> TL2
+  TL1 -. "defines (nested scope)" .-> TL3
+  TL1 -- "invokes transaction" --> TL2
+  TL2 -- "via _fb_transaction (pool)" --> FB8
+  TL2 -- "captured{granted,pool_before} written to closure" --> TL1
+  TL1 -- "granted" --> TL3
+  TL3 -- "via _fb_transaction (lease)" --> FB8
+  TL3 --> TL4
+  TL1 --> ID1
+  TL5 -. "defines (nested scope)" .-> TL6
+  TL5 --> TL6
+  TL6 -- "via _fb_transaction" --> FB8
+
+  subgraph SG10["A2 · fleet_client.py — cooldown, heartbeat & stale-lease reclaim"]
+    CH1["<b>write_global_cooldown(project, duration_seconds)</b><br/>fleet_client.py:375<br/>────────<br/>IN: project: str, duration_seconds: float<br/>OUT: bool — broadcast?<br/>────────<br/>⚠ returns False (no write) if server time unavailable"]
+    CH2["<b>is_global_cooldown_active(project)</b><br/>fleet_client.py:403<br/>────────<br/>IN: project: str<br/>OUT: bool<br/>────────<br/>⚠ fails toward True (conservative) on skew failure"]
+    CH3["<b>compute_resume_delay(base_tick_interval, jitter_max_pct)</b><br/>fleet_client.py:429<br/>────────<br/>IN: base_tick_interval: float, jitter_max_pct: float<br/>OUT: float — jittered delay<br/>────────<br/>⚠ CONFIRMED DEAD CODE — never called in prod"]
+    CH4["<b>write_heartbeat(project, files_per_hour, success_rate)</b><br/>fleet_client.py:454<br/>────────<br/>IN: project: str, files_per_hour: float|None, success_rate: float|None<br/>OUT: None"]
+    CH5["<b>reclaim_stale_leases(project, stale_after_seconds)</b><br/>fleet_client.py:472<br/>────────<br/>IN: project: str, stale_after_seconds: float<br/>OUT: (reclaimed_devices: list, reclaimed_tokens: int)<br/>────────<br/>⚠ skips whole pass if server time unavailable"]
+    CH6["<b>_reclaim_one_lease(project, device)</b><br/>fleet_client.py:542<br/>────────<br/>IN: project: str, device: str<br/>OUT: None<br/>────────<br/>⚠ crash between zero+credit can lose tokens (narrow window)"]
+    CH7["<b>_zero_fn(device) [nested]</b><br/>fleet_client.py:548<br/>────────<br/>IN: lease_entry (via closure)<br/>OUT: dict — zeroed entry"]
+    CH8["<b>_credit_fn(tokens) [nested]</b><br/>fleet_client.py:563<br/>────────<br/>IN: pool (closure), tokens: int (closure)<br/>OUT: int — new pool, capped at quota_tokens_max"]
+  end
+  CH1 --> CQ2
+  CH1 --> ID1
+  CH2 --> CQ2
+  CH4 --> TL4
+  CH4 --> ID1
+  CH5 --> CQ2
+  CH5 --> CH6
+  CH6 -. "defines (nested scope)" .-> CH7
+  CH6 -. "defines (nested scope)" .-> CH8
+  CH6 --> CH7
+  CH6 --> CH8
+  CH7 -- "via _fb_transaction" --> FB8
+  CH8 -- "via _fb_transaction" --> FB8
+  EXT_TESTS(["tests/test_fleet_section3.py<br/>— ONLY caller"]) -.-> CH3
+
+%% =====================================================================
+%% BATCH A3 — gate.py, indexed_store.py, infra_stream.py (33 functions)
+%% First batch with real classes: Gate, IndexedDict. Methods additionally
+%% state CLASS: ClassName per Rule 5.
+%% =====================================================================
+
+  subgraph SG11["A3 · gate.py — module-level helpers"]
+    GM1["<b>_percentile(samples, pct)</b><br/>gate.py:66<br/>────────<br/>IN: samples: list[float], pct: float<br/>OUT: float — percentile value (0.0 if empty)<br/>────────<br/>⚠ returns 0.0 on empty input, not None/raise"]
+    GM2["<b>rate_to_bytes_per_sec(rate_value, unit)</b><br/>gate.py:118<br/>────────<br/>IN: rate_value: float|None, unit: str<br/>OUT: float — bytes/sec<br/>────────<br/>⚠ raises on bad unit, but returns 0.0 on negative/None rate"]
+    GM3["<b>bdp_lanes(throughput_Bps, p95_latency_seconds, bytes_per_chunk)</b><br/>gate.py:190<br/>────────<br/>IN: throughput_Bps, p95_latency_seconds, bytes_per_chunk: float<br/>OUT: float — lane count<br/>────────<br/>THE lane-count formula · ⚠ returns 0.0 (never raises) on bad input — masks sensor glitches"]
+  end
+
+  subgraph SG12["A3 · gate.py — Gate class"]
+    GT1["<b>Gate.__init__(name, floor, ceiling, decrease_factor, safety_ceiling, ...)</b><br/>gate.py:300<br/>CLASS: Gate<br/>────────<br/>IN: name: str, floor/ceiling/decrease_factor/safety_ceiling: float<br/>OUT: None — constructs instance state<br/>────────<br/>⚠ silently clamps inverted floor&gt;ceiling"]
+    GT2["<b>Gate.seed_bootstrap(p95_latency_seconds)</b><br/>gate.py:381<br/>CLASS: Gate<br/>────────<br/>IN: p95_latency_seconds: float<br/>OUT: None — one-time cold-start seed<br/>────────<br/>⚠ silently no-ops on non-positive value"]
+    GT3["<b>Gate.record_sample(ok, latency_ms)</b><br/>gate.py:455<br/>CLASS: Gate<br/>────────<br/>IN: ok: bool, latency_ms: float<br/>OUT: None — updates rolling window + EWMA<br/>────────<br/>⚠ window and EWMA serve different purposes, easy to break one editing the other"]
+    GT4["<b>Gate.evaluate()</b><br/>gate.py:484<br/>CLASS: Gate<br/>────────<br/>IN: (none, self only)<br/>OUT: float — current_limit<br/>────────<br/>AIMD decision, called every tick · ⚠ can hold steady many ticks if traffic sparse"]
+    GT5["<b>Gate.current_p95_latency_seconds()</b><br/>gate.py:410<br/>CLASS: Gate<br/>────────<br/>IN: (none)<br/>OUT: float — blended bootstrap→live p95 estimate<br/>────────<br/>the ONE sanctioned p95 read path"]
+    GT6["<b>Gate.in_decrease_state()</b><br/>gate.py:537<br/>CLASS: Gate<br/>────────<br/>IN: (none)<br/>OUT: bool — last evaluate() outcome"]
+  end
+  GT1 --> GT2
+  GT1 --> GT3
+  GT1 --> GT4
+  GT3 -- "feeds" --> GT5
+  GT2 -- "feeds" --> GT5
+  GT4 -- "uses" --> GM1
+  GT4 -- "sets p95_latency_ms" --> GT5
+  GT4 -- "sets _last_evaluate_was_decrease" --> GT6
+
+  subgraph SG13["A3 · indexed_store.py — IndexedDict class"]
+    IX1["<b>IndexedDict.__init__(key_fn, index, lock)</b><br/>indexed_store.py:55<br/>CLASS: IndexedDict<br/>────────<br/>IN: key_fn: Callable, index: dict, lock: RLock<br/>OUT: None"]
+    IX2["<b>IndexedDict._index_key(record)</b><br/>indexed_store.py:69<br/>CLASS: IndexedDict<br/>────────<br/>IN: record: dict<br/>OUT: key | None<br/>────────<br/>⚠ swallows ALL exceptions from key_fn silently"]
+    IX3["<b>IndexedDict.__setitem__(uid, value)</b><br/>indexed_store.py:75<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str, value: dict<br/>OUT: None<br/>────────<br/>⚠ depends on 'never mutate in place' convention"]
+    IX4["<b>IndexedDict.__delitem__(uid)</b><br/>indexed_store.py:87<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str<br/>OUT: None<br/>────────<br/>raises KeyError if uid absent, unlike pop()"]
+    IX5["<b>IndexedDict.pop(uid, default)</b><br/>indexed_store.py:96<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str, default: Any (optional)<br/>OUT: value removed"]
+    IX6["<b>IndexedDict.setdefault(uid, default)</b><br/>indexed_store.py:106<br/>CLASS: IndexedDict<br/>────────<br/>IN: uid: str, default: Any<br/>OUT: existing or default value<br/>────────<br/>⚠ relies on lock being an RE-ENTRANT RLock"]
+    IX7["<b>IndexedDict.update(*args, **kwargs)</b><br/>indexed_store.py:114<br/>CLASS: IndexedDict<br/>────────<br/>IN: *args/**kwargs (dict-like)<br/>OUT: None"]
+    IX8["<b>IndexedDict.clear()</b><br/>indexed_store.py:120<br/>CLASS: IndexedDict<br/>────────<br/>IN: (none)<br/>OUT: None"]
+    IX9["<b>IndexedDict.get_or_create(lookup_key, factory)</b><br/>indexed_store.py:125<br/>CLASS: IndexedDict<br/>────────<br/>IN: lookup_key, factory: Callable<br/>OUT: (uid, created: bool)<br/>────────<br/>⚠ factory must NOT re-acquire this lock"]
+  end
+  IX2 --> IX3
+  IX2 --> IX4
+  IX2 --> IX5
+  IX2 --> IX9
+  IX6 -- "delegates to" --> IX3
+  IX7 -- "per item, delegates to" --> IX3
+  IX8 -- "per key, calls" --> IX4
+
+  subgraph SG14["A3 · infra_stream.py — Firebase listener & event merge"]
+    IE1["<b>_handle_infra_event(event, firebase_path)</b><br/>infra_stream.py:29<br/>────────<br/>IN: event, firebase_path: str<br/>OUT: None<br/>────────<br/>single listener callback for all 3 streams · ⚠ bare except swallows any handler error"]
+    IE2["<b>_merge_presence_event(key, event)</b><br/>infra_stream.py:55<br/>────────<br/>IN: key: str, event<br/>OUT: None<br/>────────<br/>⚠ mutates state[key] list in place"]
+    IE3["<b>_merge_projects_event(event)</b><br/>infra_stream.py:79<br/>────────<br/>IN: event<br/>OUT: None<br/>────────<br/>⚠ deep-field update dropped if top-level entry missing"]
+    IE4["<b>_recalc_offline()</b><br/>infra_stream.py:22<br/>────────<br/>IN: (none)<br/>OUT: None — recomputes LIVE_STATE['offline']<br/>────────<br/>⚠ O(n) full recompute, no lock"]
+    IE5["<b>_ensure_project_local_folders()</b><br/>infra_stream.py:102<br/>────────<br/>IN: (none)<br/>OUT: None — mkdir per known project"]
+    IE6["<b>start_infrastructure_stream(server_name)</b><br/>infra_stream.py:113<br/>────────<br/>IN: server_name: str<br/>OUT: None<br/>────────<br/>⚠ partial subscription possible (2 of 3 live)"]
+    IE7["<b>stop_all_streams()</b><br/>infra_stream.py:130<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ must mutate _active_listeners, never rebind"]
+  end
+  IE1 -- "dispatches by firebase_path" --> IE2
+  IE1 -- "dispatches by firebase_path" --> IE3
+  IE1 --> IE4
+  IE1 --> IE5
+  IE2 -- "for registered/online events" --> IE4
+  IE3 -- "feeds" --> IE5
+  IE6 -- "registers callback" --> IE1
+  IE2 -- "validates via" --> ID2
+
+  subgraph SG15["A3 · infra_stream.py — server/project registration & status"]
+    IR1["<b>ensure_dirs()</b><br/>infra_stream.py:160<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ NO error handling at all"]
+    IR2["<b>register_server(name)</b><br/>infra_stream.py:166<br/>────────<br/>IN: name: str<br/>OUT: str — success/error message<br/>────────<br/>⚠ error returned as plain string, not exception/bool"]
+    IR3["<b>mark_online(name)</b><br/>infra_stream.py:182<br/>────────<br/>IN: name: str<br/>OUT: None<br/>────────<br/>⚠ no name validation"]
+    IR4["<b>mark_offline(name)</b><br/>infra_stream.py:190<br/>────────<br/>IN: name: str<br/>OUT: None<br/>────────<br/>⚠ deletes node, no offline timestamp kept"]
+    IR5["<b>get_status_snapshot()</b><br/>infra_stream.py:195<br/>────────<br/>IN: (none)<br/>OUT: dict — status snapshot<br/>────────<br/>⚠ not a fully atomic snapshot across fields"]
+    IR6["<b>read_projects()</b><br/>infra_stream.py:212<br/>────────<br/>IN: (none)<br/>OUT: list[[id, name]]<br/>────────<br/>⚠ silently drops non-dict project entries"]
+    IR7["<b>register_project(name)</b><br/>infra_stream.py:220<br/>────────<br/>IN: name: str<br/>OUT: None — creates project, assigns sequential id<br/>────────<br/>⚠ duplicate check against LOCAL cache — race risk"]
+    IR8["<b>get_project_dir(project_name)</b><br/>infra_stream.py:242<br/>────────<br/>IN: project_name: str<br/>OUT: Path — SERVER_DIR/project_name"]
+  end
+  IR2 --> IR1
+  IR7 --> IR1
+  IR5 --> IR6
+  IR7 -- "uses" --> IR6
+  IR7 -- "device identity" --> ID1
+  IR7 -- "atomic multi-path write via _fb_ref('/').update()" --> FB3
+  IR2 -- "full overwrite" --> FB4
+  IR3 --> FB4
+  IR4 --> FB7
+  IR5 --> FB2
+  IR7 -- "new project flows back through" --> IE3
+
+%% =====================================================================
+%% BATCH A4 — inventory.py, janitor.py (27 functions)
+%% =====================================================================
+
+  subgraph SG16["A4 · inventory.py — path helpers & per-project locking"]
+    PL1["<b>inventory_path(project)</b><br/>inventory.py:39<br/>────────<br/>IN: project: str<br/>OUT: str — Firebase path"]
+    PL2["<b>local_inventory_path(project)</b><br/>inventory.py:43<br/>────────<br/>IN: project: str<br/>OUT: Path — local cache path"]
+    PL3["<b>_project_lock(project)</b><br/>inventory.py:75<br/>────────<br/>IN: project: str<br/>OUT: RLock — per-project lock<br/>────────<br/>⚠ subtle double-checked-locking, easy to break"]
+    PL4["<b>_make_indexed_type(project, item_type)</b><br/>inventory.py:88<br/>────────<br/>IN: project: str, item_type: str<br/>OUT: IndexedDict instance"]
+  end
+  PL3 --> PL4
+  PL4 -- "constructs" --> IX1
+
+  subgraph SG17["A4 · inventory.py — RAM-first load & async flush-to-disk pipeline"]
+    FL1["<b>find_uuid_by_name(project, item_type, parent_id, name)</b><br/>inventory.py:98<br/>────────<br/>IN: project, item_type, parent_id, name: str<br/>OUT: str uuid | None"]
+    FL2["<b>_load_inventory_from_disk(project)</b><br/>inventory.py:105<br/>────────<br/>IN: project: str<br/>OUT: dict {files:{}, folders:{}}<br/>────────<br/>⚠ corrupted cache → silently starts fresh"]
+    FL3["<b>get_local_inventory(project)</b><br/>inventory.py:124<br/>────────<br/>IN: project: str<br/>OUT: dict — RAM inventory (files_shelf, folders_shelf)<br/>────────<br/>THE central accessor · ⚠ meta-lock closes a real prior race"]
+    FL4["<b>_ensure_flush_thread_running()</b><br/>inventory.py:195<br/>────────<br/>IN: (none)<br/>OUT: None"]
+    FL5["<b>_flush_loop()</b><br/>inventory.py:207<br/>────────<br/>IN: (none)<br/>OUT: None — infinite loop, never returns<br/>────────<br/>⚠ no exit condition; unhandled exception could kill it silently"]
+    FL6["<b>_snapshot_inventory(project)</b><br/>inventory.py:234<br/>────────<br/>IN: project: str<br/>OUT: dict — plain-dict snapshot"]
+    FL7["<b>_flush_one(project)</b><br/>inventory.py:249<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ failure re-queues forever, no backoff/give-up"]
+    FL8["<b>flush_inventory_now(project, timeout)</b><br/>inventory.py:270<br/>────────<br/>IN: project: str|None, timeout: float (unused)<br/>OUT: None<br/>────────<br/>⚠ timeout param accepted but never used"]
+    FL9["<b>_flush_all_on_exit()</b><br/>inventory.py:280<br/>────────<br/>IN: (none)<br/>OUT: None<br/>────────<br/>⚠ only fires on normal exit, not SIGKILL"]
+    FL10["<b>save_local_inventory(project)</b><br/>inventory.py:290<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ returns before disk write — 'save' ≠ durable yet"]
+  end
+  FL1 --> FL3
+  FL3 --> FL2
+  FL3 --> PL4
+  FL3 --> PL3
+  FL10 --> FL4
+  FL4 -- "starts" --> FL5
+  FL10 -- "enqueues project" --> FL5
+  FL5 --> FL7
+  FL6 --> PL3
+  FL7 --> FL6
+  FL8 --> FL7
+  FL9 --> FL7
+  FL2 --> PL2
+  FL7 --> PL2
+
+  subgraph SG18["A4 · inventory.py — CRUD, path resolution & recursive delete support"]
+    CR1["<b>add_to_inventory(project, item_uuid, meta)</b><br/>inventory.py:301<br/>────────<br/>IN: project: str, item_uuid: str, meta: dict<br/>OUT: None<br/>────────<br/>⚠ local write + Firebase write NOT atomic together"]
+    CR2["<b>remove_from_inventory(project, item_uuid)</b><br/>inventory.py:315<br/>────────<br/>IN: project: str, item_uuid: str<br/>OUT: None<br/>────────<br/>⚠ same local/Firebase non-atomicity as add"]
+    CR3["<b>get_inventory_item(project, item_uuid)</b><br/>inventory.py:328<br/>────────<br/>IN: project: str, item_uuid: str<br/>OUT: dict | None<br/>────────<br/>⚠ 'or' chain mis-treats falsy-but-present {} as not-found"]
+    CR4["<b>uuid_to_local_path(project, item_uuid)</b><br/>inventory.py:336<br/>────────<br/>IN: project: str, item_uuid: str<br/>OUT: Path | None"]
+    CR5["<b>_uuid_to_local_path_from_inv(inv, item_uuid)</b><br/>inventory.py:344<br/>────────<br/>IN: inv: dict, item_uuid: str<br/>OUT: Path | None<br/>────────<br/>⚠ cycle/missing-parent → silently TRUNCATED path, not failure"]
+    CR6["<b>find_children_uuids(project, folder_uuid)</b><br/>inventory.py:375<br/>────────<br/>IN: project: str, folder_uuid: str<br/>OUT: list[str] — child uuids<br/>────────<br/>⚠ {**files,**folders} could let a same-uuid collision silently overwrite"]
+    CR7["<b>uuid_to_local_path_from_meta(project, item_uuid, meta)</b><br/>inventory.py:388<br/>────────<br/>IN: project: str, item_uuid: str, meta: dict<br/>OUT: Path | None<br/>────────<br/>⚠ same truncation caveat as CR5"]
+    CR8["<b>_get_or_create_folder_uuid(project, parent_id, name)</b><br/>inventory.py:415<br/>────────<br/>IN: project: str, parent_id: str, name: str<br/>OUT: str — folder uuid<br/>────────<br/>closes a real prior duplicate-folder race"]
+    CR9["<b>_factory() [nested]</b><br/>inventory.py:428<br/>────────<br/>IN: name, parent_id (via closure)<br/>OUT: (uuid, metadata dict)<br/>────────<br/>⚠ must never acquire the shelf's own lock"]
+    CR10["<b>_collect_recursive_uuids(project, folder_uuid)</b><br/>inventory.py:452<br/>────────<br/>IN: project: str, folder_uuid: str<br/>OUT: list[str] — all descendant uuids<br/>────────<br/>⚠ NO cycle/depth guard — can stack-overflow if a cycle exists"]
+  end
+  CR1 --> FL3
+  CR1 --> FL10
+  CR2 --> FL3
+  CR2 --> FL10
+  CR4 --> CR5
+  CR6 --> CR10
+  CR8 -. "defines (nested scope)" .-> CR9
+  CR8 --> FL10
+  CR8 -- "calls, passing _factory (CR9) as callback" --> IX9
+  CR10 --> CR6
+  CR1 --> FB4
+  CR2 --> FB7
+  CR8 --> FB4
+
+  subgraph SG19["A4 · janitor.py — periodic per-project maintenance"]
+    JN1["<b>run_janitor(project)</b><br/>janitor.py:39<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>reap → reconcile → process ≤500 transfer entries → prune · ⚠ each stage isolated, a stuck stage never surfaces beyond a log"]
+    JN2["<b>_janitor_process_entry(project, entry, service)</b><br/>janitor.py:90<br/>────────<br/>IN: project: str, entry: dict, service: Any|None<br/>OUT: None<br/>────────<br/>⚠ consensus check misses late-joining servers"]
+    JN3["<b>_prune_journal(project)</b><br/>janitor.py:170<br/>────────<br/>IN: project: str<br/>OUT: None<br/>────────<br/>⚠ ONE missing publisher blocks the ENTIRE prune cycle"]
+  end
+  JN1 --> JN2
+  JN1 --> JN3
+  JN2 -- "calls" --> DR1
+  JN2 -- "calls" --> DR4
+  JN2 -- "calls" --> FB7
+  JN2 -- "calls" --> ID1
+  JN3 -- "calls" --> FB9
+  JN3 -- "calls" --> FB7
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS (A1 ↔ A4) — resolving A1's EXT_INV stub, plus
+%% new real connections found while reading A4's Connections text.
+%% =====================================================================
+
+  P4 -- "get/save local inventory" --> FL3
+  P4 --> FL10
+  P5 --> FL3
+  P5 --> FL10
+  P5 --> CR4
+  P6 --> FL3
+  P6 --> FL10
+  P6 --> CR3
+  P6 --> CR4
+  P7 --> FL3
+  P7 --> FL10
+  P7 --> CR4
+  P7 --> CR10
+  C3 --> CR7
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS (A1/A2 ↔ A3) — resolving A1's EXT_GATE stub,
+%% plus new real connections found while reading A3's Connections text.
+%% =====================================================================
+
+  D1 -- "constructs 3 gates (admission/bandwidth/disk_io)" --> GT1
+  D3 -- "seeds" --> GT2
+  D3 -- "via rate_to_bytes_per_sec()" --> GM2
+
+%% =====================================================================
+%% CROSS-BATCH CONNECTIONS (A1 ↔ A2) — resolving A1's EXT_FLEET stub
+%% now that fleet_client.py is real, plus calibration.py/apply_ops.py's
+%% real calls into drive_client.py.
+%% =====================================================================
+
+  S4 -- "uploads/downloads probe blob" --> DR2
+  S4 -- "uploads/downloads probe blob" --> DR3
+  S4 -- "cleanup" --> DR4
+  S5 -- "small round-trip upload" --> DR2
+  S5 -- "small round-trip download" --> DR3
+  S5 -- "cleanup" --> DR4
+  S6 -- "large payload upload/download" --> DR2
+  S6 -- "large payload upload/download" --> DR3
+  S6 -- "cleanup" --> DR4
+  C7 -- "real chunk download" --> DR3
+  S8 -. "forwards to is_global_cooldown_active() — dead path today" .-> CH2
+  D8 -. "FLEET_POOL_KEY used across fleet_client.py (module const)" .-> CQ3
+
+%% =====================================================================
+%% GLOBAL STATE READ/WRITE EDGES — direction = real data flow direction.
+%% READ edges point from the global node to the function (data leaves the global, enters the function).
+%% WRITE edges point from the function to the global (data leaves the function, enters the global).
+%% Dispatch (submit to a pool) gets its own verb, not read/write.
+%% =====================================================================
+
+  P1 -- "reads: fallback lane count" --> G13
+  P1 -- "writes: return value constructs" --> G1
+  P2 -- "writes: resize(new_limit)" --> G1
+  P2 -- "reads: returns new lane count" --> G1
+  P3 -- "writes: resize(new_limit)" --> G2
+  P3 -- "reads: returns new lane count" --> G2
+  C2 -- "writes: adds file_uuid" --> G3
+  C11 -- "writes: removes file_uuid" --> G3
+  C4 -- "reads: suffix string" --> G4
+  C9 -- "reads: max attempts" --> G7
+  C10 -- "reads: max retries" --> G6
+  C10 -- "writes: increments retry count" --> G6
+  C6 -- "reads: chunk/transfer state" --> G8
+  C6 -- "writes: marks chunk done" --> G8
+  C6 -- "reads: timeout threshold" --> G5
+  C3 -- "submits task" --> G1
+  C6 -- "invoked via worker-thread dispatch" --> G1
+  C6 -- "submits chunk tasks" --> G2
+  C8 -- "invoked via worker-thread dispatch" --> G2
+  S1 -- "reads: CHUNK_SIZE" --> G9
+  D8 -- "reads: FIREBASE_URL" --> G10
+  D8 -- "writes: sets FLEET_POOL_KEY" --> G11
+  D9 -- "reads: threshold" --> G12
+
+  DR1 -- "reads: cached token" --> G14
+  DR1 -- "writes: refreshed/new token" --> G14
+  DR2 -- "reads: target folder id" --> G15
+  DR2 -- "reads: max retry count" --> G16
+  DR3 -- "reads: max retry count" --> G16
+  FB1 -- "writes: sets ready flag" --> G17
+  FB1 -- "writes: sets error msg (on failure)" --> G18
+  FB2 -- "reads: ready flag" --> G17
+  FB2 -- "reads: error msg" --> G18
+  FB3 -- "reads: ready flag (gate check)" --> G17
+  ID2 -- "reads: reserved key set" --> G19
+  ID1 -- "writes: caches device name" --> G20
+  ID1 -- "reads: cached name (after first call)" --> G20
+  CQ1 -- "writes: updates skew cache" --> G21
+  CQ1 -- "reads: TTL seconds" --> G22
+  CQ2 -- "reads: cached skew + validity" --> G21
+  CQ3 -- "reads: fallback max (bootstrap defaults)" --> G23
+  CQ3 -- "reads: fallback refill rate (bootstrap default)" --> G24
+  TL2 -- "reads: fallback if pool unset" --> G23
+  TL6 -- "reads: fallback if Firebase has neither" --> G23
+  TL6 -- "reads: fallback if Firebase has neither" --> G24
+
+  GT1 -- "reads: validates name against" --> G25
+  IE2 -- "writes: registered/online list" --> G26
+  IE3 -- "writes: projects dict" --> G26
+  IE4 -- "reads+writes: offline/registered/online" --> G26
+  IE5 -- "reads: projects dict" --> G26
+  IR5 -- "reads: registered/online/offline lists" --> G26
+  IR6 -- "reads: projects dict" --> G26
+  IR7 -- "reads: projects dict (duplicate check)" --> G26
+  IE6 -- "writes: appends listener" --> G27
+  IE7 -- "reads+writes: iterates & clears in place" --> G27
+  IR1 -- "reads: SERVER_DIR + APP_DIR paths" --> G28
+  IE5 -- "reads: SERVER_DIR path" --> G28
+  IR8 -- "reads: SERVER_DIR path" --> G28
+
+  FL3 -- "reads+writes: cache entry" --> G29
+  FL10 -- "writes: updates cache entry" --> G29
+  FL5 -- "reads: iterates pending projects" --> G29
+  FL6 -- "reads: copies shelves" --> G29
+  FL9 -- "reads: iterates all projects" --> G29
+  FL8 -- "reads: iterates all projects (if none named)" --> G29
+  FL10 -- "writes: enqueues project" --> G30
+  FL5 -- "reads+writes: dequeues, drains queue" --> G30
+  FL2 -- "reads: file lock" --> G31
+  FL7 -- "reads: file lock" --> G31
+  FL5 -- "reads: debounce timeout" --> G32
+  FL1 -- "reads: reverse lookup" --> G33
+  PL4 -- "writes: wires shelf to shared index" --> G33
+  PL3 -- "reads+writes: lazy-create per-project lock" --> G34
+  JN2 -- "reads: stale threshold" --> G35
+  JN2 -- "reads: registered_servers" --> G26
+
+%% =====================================================================
+%% EXTERNAL DEPENDENCIES — outside A1 scope (not yet analyzed/drawn).
+%% One consolidated node per external file; rewired to real nodes as
+%% later batches bring those files in-scope.
+%% =====================================================================
+
+  EXT_TM(["throttle_monitor.py<br/>— not yet drawn"])
+  EXT_STATE(["state.py<br/>— not yet drawn"])
+  EXT_SO(["sync_ops.py<br/>— not yet drawn"])
+  EXT_SETUP(["setup.py / GUI first run<br/>— not yet drawn"])
+  EXT_STREAMBRIDGE(["stream_bridge.py<br/>— batch A7, not yet drawn"])
+  EXT_JOURNAL(["journal.py<br/>— batch A5, text done, not yet drawn"])
+  EXT_RECON(["reconciliation.py<br/>— batch A5, text done, not yet drawn"])
+
+  EXT_TM -- "every tick: new_limit" --> P2
+  EXT_TM -- "every tick: new_limit" --> P3
+  EXT_TM -- "_fire_bandwidth_probe()" --> S5
+  EXT_TM -- "_select_active_baseline(): chunk_count" --> D9
+  EXT_TM -- "start_monitor(), every server start" --> CQ3
+  EXT_TM -- "every tick: try_lease()" --> TL1
+  EXT_TM -- "once/tick, real elapsed_seconds: apply_token_refill()" --> TL5
+  EXT_TM -. "on 429/503 observed: write_global_cooldown()" .-> CH1
+  EXT_TM -- "every tick: is_global_cooldown_active()" --> CH2
+  EXT_TM -- "every FLEET_UPKEEP_EVERY_N_TICKS: write_heartbeat()" --> CH4
+  EXT_TM -- "every FLEET_UPKEEP_EVERY_N_TICKS: reclaim_stale_leases()" --> CH5
+  EXT_TM -- "every tick: Gate.evaluate()" --> GT4
+  EXT_TM -- "combines with Gate.current_p95_latency_seconds()" --> GT5
+  EXT_TM -- "calls" --> GM3
+  EXT_TM -- "_derive_small_pool_target(), Section 7C: in_decrease_state()" --> GT6
+
+  P4 -- "op metadata" --> EXT_STATE
+  P5 -- "op metadata" --> EXT_STATE
+  P7 -- "item_uuid" --> EXT_STATE
+  IE1 -- "fires GUI update: _fire_gui_update()" --> EXT_STATE
+  EXT_STATE -- "_adjust_velocity() calls" --> GT3
+
+  EXT_SO -- "calls: chunk_count" --> D9
+  EXT_SO -- "real chunk upload" --> DR2
+
+  EXT_SETUP -- "calls" --> IR2
+  IE7 -- "flushes dirty checkpoints: _flush_checkpoint()" --> EXT_JOURNAL
+  IE7 -. "shares _active_listeners (must mutate in place)" .-> EXT_STREAMBRIDGE
+
+  JN1 -- "calls: _reap_stale_sender_marks()" --> EXT_STATE
+  JN1 -- "calls: run_reconciliation()" --> EXT_RECON
+  JN3 -- "calls: publish_safe_checkpoint()" --> EXT_JOURNAL
+
+%% =====================================================================
+%% STYLING
+%% =====================================================================
+
+  classDef risky fill:#4a1f1f,stroke:#ff6b6b,stroke-width:2px,color:#fff;
+  classDef clean fill:#1f2937,stroke:#6b7280,stroke-width:1px,color:#fff;
+  classDef global fill:#3f2d0a,stroke:#f59e0b,stroke-width:2px,color:#fde68a;
+  classDef ext fill:#1e1b4b,stroke:#818cf8,stroke-width:1px,color:#c7d2fe,stroke-dasharray: 5 5;
+
+  class P1,P4,P5,P6,P7,C1,C3,C6,C7,C9,C10,S3,S4,S6,S7,S8,D1 risky
+  class P2,P3,C2,C4,C8,C11,S1,S2,S5,D2,D3,D4,D5,D6,D7,D8,D9 clean
+  class DR1,DR2,DR3,DR4,FB1,FB3,FB4,FB5,FB6,FB7,FB8,FB9,FB11,ID1,CQ3,TL1,TL3,TL5,CH1,CH2,CH5,CH6 risky
+  class FB2,FB10,ID2,CQ1,CQ2,CQ4,TL2,TL4,TL6,CH3,CH4,CH7,CH8 clean
+  class GM1,GM2,GM3,GT1,GT2,GT3,GT4,IX2,IX3,IX6,IX9,IE1,IE2,IE3,IE4,IE6,IE7,IR1,IR2,IR3,IR4,IR5,IR6,IR7 risky
+  class GT5,GT6,IX1,IX4,IX5,IX7,IX8,IE5,IR8 clean
+  class PL3,FL2,FL3,FL5,FL7,FL8,FL9,FL10,CR1,CR2,CR3,CR4,CR5,CR6,CR7,CR8,CR9,CR10,JN1,JN2,JN3 risky
+  class PL1,PL2,PL4,FL1,FL4,FL6 clean
+  class G1,G2,G3,G4,G5,G6,G7,G8,G9,G10,G11,G12,G13,G14,G15,G16,G17,G18,G19,G20,G21,G22,G23,G24,G25,G26,G27,G28,G29,G30,G31,G32,G33,G34,G35 global
+  class EXT_MOD,EXT_TM,EXT_STATE,EXT_SO,EXT_TESTS,EXT_SETUP,EXT_STREAMBRIDGE,EXT_JOURNAL,EXT_RECON ext

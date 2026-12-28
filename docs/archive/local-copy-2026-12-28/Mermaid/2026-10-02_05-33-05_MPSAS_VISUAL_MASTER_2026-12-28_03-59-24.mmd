@@ -1,0 +1,131 @@
+%%{init: {'flowchart': {'nodeSpacing': 55, 'rankSpacing': 85, 'curve': 'basis', 'htmlLabels': true}}}%%
+flowchart TD
+
+%% =====================================================================
+%% BATCH A1 — apply_ops.py, calibration.py, config.py (34 functions)
+%% Node template: name(params) / file:line / IN: ... / OUT: ... / ⚠ risk
+%% =====================================================================
+
+  subgraph SG1["A1 · apply_ops.py — pool sizing & folder/move/copy/delete"]
+    P1["<b>_initial_download_pool_limit()</b><br/>apply_ops.py:144<br/>────────<br/>IN: (none)<br/>OUT: int — initial lane count<br/>────────<br/>⚠ only catches ImportError"]
+    P2["<b>resize_download_pool(new_limit)</b><br/>apply_ops.py:175<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new lane count"]
+    P3["<b>resize_download_chunk_pool(new_limit)</b><br/>apply_ops.py:243<br/>────────<br/>IN: new_limit: int<br/>OUT: int — new lane count"]
+    P4["<b>_apply_create_folder(meta)</b><br/>apply_ops.py:255<br/>────────<br/>IN: meta: dict (op metadata)<br/>OUT: None — side effect: mkdir + inventory write<br/>────────<br/>⚠ mkdir failure only logged"]
+    P5["<b>_apply_move(item_uuid, meta)</b><br/>apply_ops.py:914<br/>────────<br/>IN: item_uuid: str, meta: dict<br/>OUT: None — side effect: inventory update + fs move<br/>────────<br/>⚠ inventory/FS can diverge"]
+    P6["<b>_apply_copy(item_uuid, meta)</b><br/>apply_ops.py:961<br/>────────<br/>IN: item_uuid: str, meta: dict<br/>OUT: None — side effect: new inventory record + fs copy<br/>────────<br/>⚠ folder copy unhandled"]
+    P7["<b>_apply_delete(item_uuid, meta)</b><br/>apply_ops.py:993<br/>────────<br/>IN: item_uuid: str, meta: dict<br/>OUT: None — side effect: fs delete + inventory prune<br/>────────<br/>⚠ rmtree(ignore_errors=True)"]
+  end
+  EXT_MOD(["module load"]) -- "constructs DOWNLOAD_POOL" --> P1
+
+  subgraph SG2["A1 · apply_ops.py — create/download pipeline"]
+    C1["<b>_apply_create_file(meta)</b><br/>apply_ops.py:315<br/>────────<br/>IN: meta: dict<br/>OUT: None — orchestrates create+download<br/>────────<br/>public CREATE entry point · ⚠ timed-out folder wait proceeds anyway"]
+    C2["<b>_try_start_apply(file_uuid)</b><br/>apply_ops.py:288<br/>────────<br/>IN: file_uuid: str<br/>OUT: bool — guard acquired?"]
+    C3["<b>_apply_create_file_body(meta)</b><br/>apply_ops.py:376<br/>────────<br/>IN: meta: dict<br/>OUT: bool — download thread launched?<br/>────────<br/>⚠ sparse-file pre-allocation"]
+    C4["<b>_staging_path(filename)</b><br/>apply_ops.py:305<br/>────────<br/>IN: filename: str<br/>OUT: str — path + .mpsas-part suffix"]
+    C5(["DOWNLOAD_POOL.submit()<br/>— thread-pool infra, not a function"])
+    C6["<b>_download_file_chunks(file_uuid, meta, staging_path, ...)</b><br/>apply_ops.py:640<br/>────────<br/>IN: file_uuid, meta, staging_path<br/>OUT: None — writes complete file to disk<br/>────────<br/>busiest fn in batch · ⚠ 20-min timeout fails silently"]
+    C7["<b>download_worker() [nested]</b><br/>apply_ops.py:745<br/>────────<br/>IN: chunk index (via closure)<br/>OUT: idx on success / None on failure<br/>────────<br/>⚠ hash mismatch → None, no internal retry"]
+    C8["<b>_dispatch_chunk() [nested]</b><br/>apply_ops.py:819<br/>────────<br/>IN: chunk index (via closure)<br/>OUT: None — pushes result onto chunk_done queue<br/>────────<br/>fire-and-forget"]
+    C9["<b>_write_chunk_with_backoff(chunk)</b><br/>apply_ops.py:544<br/>────────<br/>IN: chunk: bytes + byte offset<br/>OUT: bool — write success<br/>────────<br/>⚠ only FileNotFoundError retried"]
+    C10["<b>_quarantine_and_retry_corrupted_file()</b><br/>apply_ops.py:478<br/>────────<br/>IN: file_uuid, meta (via closure)<br/>OUT: None — re-invokes create body<br/>────────<br/>⚠ requires caller already hold the guard (unenforced)"]
+    C11["<b>_finish_apply(file_uuid)</b><br/>apply_ops.py:298<br/>────────<br/>IN: file_uuid: str<br/>OUT: None — releases _APPLYING_UUIDS slot"]
+  end
+  C1 -- "file_uuid" --> C2
+  C2 -- "guard acquired → meta" --> C3
+  C3 -- "filename" --> C4
+  C3 -- "submits (file_uuid, meta, staging_path)" --> C5 --> C6
+  C6 -- "filename (re-derive staging path)" --> C4
+  C6 -- "dispatches chunk index" --> C7
+  C7 --> C8
+  C8 -- "chunk_done queue: idx or None" --> C6
+  C7 -- "chunk bytes" --> C9
+  C6 -- "whole-file hash mismatch" --> C10
+  C10 -- "reuses caller's guard, re-invokes w/ meta" --> C3
+  C6 -- "finally: file_uuid" --> C11
+  C3 -. "no download thread launched: file_uuid" .-> C11
+
+  subgraph SG3["A1 · calibration.py — baseline sampling"]
+    S1["<b>_calibration_blob_mb()</b><br/>calibration.py:179<br/>────────<br/>IN: (none)<br/>OUT: int — MB size (min 1)"]
+    S2["<b>_confidence_met(samples, cv_threshold)</b><br/>calibration.py:194<br/>────────<br/>IN: samples: list[float], cv_threshold: float<br/>OUT: bool — stop trial loop?"]
+    S3["<b>_sample_cpu_ram_baseline(window_seconds)</b><br/>calibration.py:366<br/>────────<br/>IN: window_seconds: float<br/>OUT: (cpu_pct, mem_pct, ram_available_mb)<br/>────────<br/>⚠ blocks synchronously ~window_seconds"]
+    S4["<b>_sample_bandwidth_baseline(min_trials, max_trials, cv_threshold)</b><br/>calibration.py:387<br/>────────<br/>IN: min_trials, max_trials, cv_threshold<br/>OUT: (up_median, down_median, up_samples, down_samples)<br/>────────<br/>⚠ bare except per trial"]
+    S5["<b>measure_bandwidth_probe()</b><br/>calibration.py:497<br/>────────<br/>IN: (none)<br/>OUT: (ok: bool, latency_ms: float)<br/>────────<br/>lightweight keepalive"]
+    S6["<b>_sample_large_payload_baseline(min_trials, max_trials, cv_threshold)</b><br/>calibration.py:563<br/>────────<br/>IN: min_trials, max_trials, cv_threshold<br/>OUT: (up_samples, down_samples) — or ([],[]) on failure<br/>────────<br/>⚠ empty ≠ zero speed"]
+    S7["<b>_sample_disk_baseline(min_trials, max_trials, cv_threshold)</b><br/>calibration.py:700<br/>────────<br/>IN: min_trials, max_trials, cv_threshold<br/>OUT: (write_median, write_samples, read_median)<br/>────────<br/>⚠ fails safe to (0.0,[],0.0)"]
+    S8["<b>_fleet_cooldown_active(project)</b><br/>calibration.py:336<br/>────────<br/>IN: project: str | None<br/>OUT: bool<br/>────────<br/>⚠ real caller never passes project → always False today"]
+  end
+  S1 -- "default blob size (MB)" --> S4
+  S4 -- "up/down samples" --> S2
+  S6 -- "up/down samples" --> S2
+  S7 -- "write samples" --> S2
+
+  subgraph SG4["A1 · calibration.py derivation/ceilings/orchestration + config.py"]
+    D1["<b>run_startup_calibration(project, largest_expected_file_mb)</b><br/>calibration.py:826<br/>────────<br/>IN: project: str, largest_expected_file_mb: float<br/>OUT: dict {gates, raw, taken_under_load, baseline_mbps_large}<br/>────────<br/>orchestrates entire startup pass · ⚠ project & largest_expected_file_mb are dead params in prod"]
+    D2["<b>derive_floor(samples, ceiling, decrease_factor, invariant)</b><br/>calibration.py:210<br/>────────<br/>IN: samples: list, ceiling, decrease_factor, invariant: float<br/>OUT: float — floor value"]
+    D3["<b>derive_bootstrap_p95_seconds(rate_samples, probe_mb)</b><br/>calibration.py:261<br/>────────<br/>IN: rate_samples: list[float], probe_mb: float<br/>OUT: float — p95 seconds (0.0 if unusable)"]
+    D4["<b>derive_large_payload_baseline(up_samples, down_samples)</b><br/>calibration.py:670<br/>────────<br/>IN: up_samples: list, down_samples: list<br/>OUT: float | None — bottleneck median"]
+    D5["<b>compute_admission_ceiling(ram_available_mb, avg_worker_mb_footprint, logical_cores)</b><br/>calibration.py:778<br/>────────<br/>IN: ram_available_mb, avg_worker_mb_footprint, logical_cores<br/>OUT: int — max admitted workers"]
+    D6["<b>compute_bandwidth_ceiling(up_mbps, down_mbps)</b><br/>calibration.py:791<br/>────────<br/>IN: up_mbps: float|None, down_mbps: float|None<br/>OUT: float — min(up,down) or 0.0"]
+    D7["<b>compute_disk_ceiling(free_mb, write_mbps, reserve_multiplier, largest_expected_file_mb)</b><br/>calibration.py:800<br/>────────<br/>IN: free_mb, write_mbps, reserve_multiplier, largest_expected_file_mb<br/>OUT: float — 0.0 if free below reserve, else write_mbps"]
+    D8["<b>_derive_fleet_pool_key()</b><br/>config.py:39<br/>────────<br/>IN: (none, reads FIREBASE_URL)<br/>OUT: str — fleet pool key<br/>────────<br/>runs once at import"]
+    D9["<b>is_huge_payload(chunk_count)</b><br/>config.py:139<br/>────────<br/>IN: chunk_count: float<br/>OUT: bool — chunk_count ≥ 4.0"]
+  end
+  D1 -- "samples" --> D2
+  D1 -- "rate samples, probe_mb" --> D3
+  D1 -- "ram_available_mb" --> D5
+  D1 -- "up/down mbps" --> D6
+  D1 -- "free_mb, write_mbps" --> D7
+  D4 -- "bottleneck median as ceiling" --> D2
+  D6 -. "feeds" .-> D4
+  D1 -- "calls into SG3" --> S3
+  D1 -- "calls into SG3" --> S4
+  D1 -- "calls into SG3" --> S6
+  D1 -- "calls into SG3" --> S7
+  D1 -- "calls into SG3" --> S8
+
+%% =====================================================================
+%% EXTERNAL DEPENDENCIES — outside A1 scope (not yet analyzed/drawn).
+%% One consolidated node per external file; rewired to real nodes as
+%% later batches bring those files in-scope.
+%% =====================================================================
+
+  EXT_TM(["throttle_monitor.py<br/>— not yet drawn"])
+  EXT_STATE(["state.py<br/>— not yet drawn"])
+  EXT_SO(["sync_ops.py<br/>— not yet drawn"])
+  EXT_FLEET(["fleet_client.py<br/>— not yet drawn"])
+  EXT_GATE(["gate.py<br/>— not yet drawn"])
+  EXT_INV(["inventory.py<br/>— not yet drawn"])
+
+  EXT_TM -- "every tick: new_limit" --> P2
+  EXT_TM -- "every tick: new_limit" --> P3
+  EXT_TM -- "_fire_bandwidth_probe()" --> S5
+  EXT_TM -- "_select_active_baseline(): chunk_count" --> D9
+
+  P4 -- "op metadata" --> EXT_STATE
+  P5 -- "op metadata" --> EXT_STATE
+  P7 -- "item_uuid" --> EXT_STATE
+
+  D9 --- EXT_SO
+
+  S8 -. "forwards to is_global_cooldown_active() — dead path today" .-> EXT_FLEET
+  D3 -. "seeds Gate.seed_bootstrap()" .-> EXT_GATE
+  D8 -. "sets FLEET_POOL_KEY, used across fleet_client.py" .-> EXT_FLEET
+  P4 -. "get/save local inventory" .-> EXT_INV
+  P5 -. "get/save local inventory" .-> EXT_INV
+  P6 -. "get/save local inventory" .-> EXT_INV
+  P7 -. "get/save local inventory" .-> EXT_INV
+
+%% =====================================================================
+%% STYLING — risk-flagged functions highlighted so they stand out
+%% visually without reading every label.
+%% =====================================================================
+
+  classDef risky fill:#4a1f1f,stroke:#ff6b6b,stroke-width:2px,color:#fff;
+  classDef clean fill:#1f2937,stroke:#6b7280,stroke-width:1px,color:#fff;
+  classDef infra fill:#111827,stroke:#4b5563,stroke-width:1px,color:#9ca3af,stroke-dasharray: 3 3;
+  classDef ext fill:#1e1b4b,stroke:#818cf8,stroke-width:1px,color:#c7d2fe,stroke-dasharray: 5 5;
+
+  class P1,P4,P5,P6,P7,C1,C3,C6,C7,C9,C10,S3,S4,S6,S7,S8,D1 risky
+  class P2,P3,C2,C4,C8,C11,S1,S2,S5,D2,D3,D4,D5,D6,D7,D8,D9 clean
+  class C5 infra
+  class EXT_MOD,EXT_TM,EXT_STATE,EXT_SO,EXT_FLEET,EXT_GATE,EXT_INV ext
