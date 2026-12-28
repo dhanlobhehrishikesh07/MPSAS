@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 # MPSAS Multi-Gate Adaptive Throttling — Blueprint (Discussion Draft)
 
 ## 1. Your idea vs. the design — verdict

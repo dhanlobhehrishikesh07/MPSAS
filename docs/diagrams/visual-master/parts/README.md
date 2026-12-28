@@ -1,3 +1,5 @@
+> **Document status: Partly old.** See the [register](../../../DOCUMENT_REGISTER.md).
+
 # Visual Master by part
 
 Arrows between different boxes are only in the [full picture](../visual-master.svg).

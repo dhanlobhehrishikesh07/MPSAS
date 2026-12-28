@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS Issue 1 Fix — Developer Guide**
 
 *O(1) Name-Index for Watcher Dedup / Folder Lookup*

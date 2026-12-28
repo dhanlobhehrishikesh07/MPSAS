@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS SYNC ENGINE**
 
 **Real-Hardware Sender ↔ Receiver Audit Report**

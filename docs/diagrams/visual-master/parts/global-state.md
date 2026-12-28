@@ -1,3 +1,5 @@
+> **Document status: Partly old.** See the [register](../../../DOCUMENT_REGISTER.md).
+
 # Visual Master: global-state
 
 [All parts](README.md) · [Full source](../visual-master.mmd)

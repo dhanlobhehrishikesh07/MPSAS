@@ -1,3 +1,5 @@
+> **Document status: Partly old.** See the [register](../DOCUMENT_REGISTER.md).
+
 MPSAS — Dynamic Multi-Gate Adaptive Throttling
 
 *Full Developer Reference — derived directly from the shipped source

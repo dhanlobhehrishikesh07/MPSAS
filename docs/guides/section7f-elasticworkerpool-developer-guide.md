@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — Section 7F Developer Guide**
 
 *Elastic Worker Pool Surgery — Replacing Thread-Per-File Dispatch with

@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 MPSAS — Section 4 Developer Guide (Split Edition)
 
 *Integration, Testing & Rollout — broken into three

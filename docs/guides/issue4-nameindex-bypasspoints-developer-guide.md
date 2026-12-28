@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS Issue 4 — Developer Guide**
 
 *\_name_index Bypass Points Introduced by the Issue-1 Fix*

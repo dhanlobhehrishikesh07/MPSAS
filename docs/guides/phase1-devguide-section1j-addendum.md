@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — Phase 1 Developer Guide, Addendum**
 
 **Section 1J — Outbound File-Level Dispatch Correction**

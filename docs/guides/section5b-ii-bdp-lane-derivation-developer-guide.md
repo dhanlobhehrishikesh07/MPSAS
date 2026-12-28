@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 MPSAS — Section 5B‑ii Developer Guide
 
 Dynamic BDP-Based Lane Derivation (Regression Fix for Section 5B)

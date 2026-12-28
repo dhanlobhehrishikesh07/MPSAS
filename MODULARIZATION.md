@@ -1,3 +1,5 @@
+> **Document status: Partly old.** See the [register](docs/DOCUMENT_REGISTER.md).
+
 # core.py → sync_engine/ — what was done and why
 
 ## 1. Were the audit report and the modularization plan correct?

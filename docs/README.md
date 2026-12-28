@@ -1,16 +1,22 @@
-# Documentation
+# MPSAS documentation
 
-- [Documents by version](DOCS_BY_VERSION.md): the trail
-- [Version notes](versions/README.md)
-- Diagrams: [Visual Master by part](diagrams/visual-master/parts/README.md) · [full picture](diagrams/visual-master/visual-master.svg) · [overview](diagrams/overview/MPSAS.drawio.png) · [function batches](diagrams/function-batches/)
+Check a document's status in the [document register](DOCUMENT_REGISTER.md) before you trust it.
+
+## Developers
+1. [Project overview and layout](../README.md)
+2. [How to add a version](../CONTRIBUTING.md)
+3. [Version notes](versions/README.md)
+4. [Diagrams by part](diagrams/visual-master/parts/README.md) (partly old)
+
+## Faculty and interviewers
+[Journey](../JOURNEY.md), then section B of any [version note](versions/README.md).
+
+## Everyone
+[Journey](../JOURNEY.md), then section C of any [version note](versions/README.md).
+
+## All material
+- Diagrams: [full picture](diagrams/visual-master/visual-master.svg) · [overview](diagrams/overview/MPSAS.drawio.png) · [function batches](diagrams/function-batches/)
 - [Guides](guides/) · [Plans](plans/) · [Audits](audits/) · [Testing](testing/) · [Reference](reference/)
-
-## Keeping it up to date
-
-1. One document or diagram has one file name. Edit that file; Git keeps the old revisions.
-2. Edit the source (`.drawio`, `.mmd`, `.md`), then export the picture again.
-3. Update documents and `DOCS_BY_VERSION.md` before tagging, so the tag contains them.
-
-## Local copy trail
-
-[Every file from the local copy, with its history](archive/local-copy-2026-12-28/README.md)
+- [Documents by version](DOCS_BY_VERSION.md)
+- [Policy](DOCUMENTATION_POLICY.md) · [Gap list](GAP_LIST.md)
+- [Local copy trail](archive/local-copy-2026-12-28/README.md) (frozen)

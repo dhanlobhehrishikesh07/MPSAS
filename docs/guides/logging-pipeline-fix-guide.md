@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 # MPSAS — GUI Logging Pipeline Fix
 ### Developer Guide & Implementation Manual
 **Applies to:** `debug_logger.py`, `gui.py`

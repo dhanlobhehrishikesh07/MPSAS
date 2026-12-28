@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 MPSAS — Real-Hardware Verification Checklist
 
 *Section 7 (7A + 7B + 7C) + Concurrency Fix (7E/7F) — closes Section 5C

@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — Full Code & Documentation Audit Report**
 
 *Scope: v25.5B-ii codebase (MPSAS_v25_5B-ii_full.zip) against all six

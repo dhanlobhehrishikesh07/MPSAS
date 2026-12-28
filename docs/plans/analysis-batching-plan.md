@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 # MPSAS Codebase — Function Analysis Batching Plan
 
 **Source:** `MPSAS_RESTRUCTURED_v25_8F_1J/MPSAS_RESTRUCTURED/CODE/final_project`

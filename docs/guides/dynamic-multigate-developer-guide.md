@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 MPSAS — Dynamic Multi-Gate AIMD Throttling
 
 *Developer Guide — Upgrade to the sync_engine core sync module*

@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 *Sender / Receiver / Server Log Forensic Audit — All 5 Tested Builds*
 
 Prepared from: check_versions_sender.zip, check_versions_receiverr.zip,

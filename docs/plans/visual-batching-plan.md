@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 # MPSAS Codebase — Visual Auditing Plan (Diagram Layer)
 
 **Revision 4 — factory-precision rulebook, full restart.** Supersedes Revision 3's node format.

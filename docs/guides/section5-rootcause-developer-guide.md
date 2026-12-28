@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — Section 5 Developer Guide**
 
 *Root-Cause Remediation & Full Adaptive Wire-Up*

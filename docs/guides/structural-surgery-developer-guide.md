@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — Structural Surgery Developer Guide**
 
 *Replaces the Issue 1 / Issue 4 patch lineage with a single structural

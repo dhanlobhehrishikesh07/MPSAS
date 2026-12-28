@@ -15,6 +15,8 @@ git push origin HEAD
 git push origin vNN
 ```
 
+Before you push, update the [document register](docs/DOCUMENT_REGISTER.md) and run `python tools/check_docs.py`. See the [documentation policy](docs/DOCUMENTATION_POLICY.md).
+
 ## Commit messages
 
 Start with the type, then say what changed in a few words.

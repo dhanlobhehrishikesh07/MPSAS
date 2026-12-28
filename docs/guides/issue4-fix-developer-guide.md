@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS Issue 4 Fix — Developer Guide**
 
 *\_name_index Bypass Points in sync_ops.py / apply_ops.py*

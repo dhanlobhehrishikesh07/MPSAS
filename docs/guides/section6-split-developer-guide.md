@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — Section 6 Developer Guide (Split Edition)**
 
 *Estimator Robustness, Direction-Agnostic Instrumentation & Bounded

@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS v25.5C‑i — Reference-Hardware Closure Checklist**
 
 *Final outstanding item before Section 5C is closed and 5D begins*

@@ -1,3 +1,5 @@
+> **Document status: Partly old.** See the [register](../DOCUMENT_REGISTER.md).
+
 # MPSAS v25.4C — Real-Hardware Test Guide
 ### Dynamic Multi-Gate Throttling: full end-to-end test plan
 

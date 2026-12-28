@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 MPSAS — Section 5C Split Developer Guide
 
 5C‑i (Dedicated Pool & Proportional Capping) and 5C‑ii (Real Baseline &

@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 MPSAS — Section 7 Developer Guide (Split Edition)
 
 *Small-File Pool Concurrency Model — Root-Cause Fix (post-6C

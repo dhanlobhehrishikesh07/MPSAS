@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — MultiGate Adaptive Throttling Engine**
 
 **Current Status & Phased Completion Roadmap**

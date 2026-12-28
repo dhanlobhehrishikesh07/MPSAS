@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS — MultiGate Phase 1–3**
 
 **TEST REQUIREMENTS & VERIFICATION CHECKLIST**

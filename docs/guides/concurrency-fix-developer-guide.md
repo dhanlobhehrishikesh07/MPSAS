@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 **MPSAS**
 
 **Concurrency Fix — Final Upgrade Plan & Developer Guide**

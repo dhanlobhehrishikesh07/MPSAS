@@ -1,3 +1,5 @@
+> **Document status: History.** See the [register](../DOCUMENT_REGISTER.md).
+
 # MPSAS Function Analysis — Audit Checklist
 
 **Purpose:** Track which batches (from `MPSAS_ANALYSIS_BATCHING_PLAN.md`) have been analyzed,
