@@ -4,7 +4,7 @@
 
 | ID | Gap | Priority |
 |---|---|---|
-| GAP-01 | No diagram covers catch_up, engine_settings, lifecycle, pending, pending_resume, run_state, stop_status, transfer_control | High |
+| GAP-01 | No diagram covers catch_up, engine_settings, lifecycle, pending, pending_resume, run_state, stop_status, transfer_control | Closed: [module page](../current/stop-and-recovery-modules.md) |
 | GAP-02 | No small flowcharts for start, sync, safe stop, recovery, remote control | Closed: [flowcharts](../current/flowcharts.md) |
 | GAP-03 | MODULARIZATION.md does not describe the present modules | High |
 | GAP-04 | Throttling reference names functions that are not in the code | Medium |

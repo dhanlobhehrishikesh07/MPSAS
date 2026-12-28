@@ -23,3 +23,14 @@ __pycache__/
 
 # Created by test runs
 Server/
+
+# Local engine state
+engine_settings.json
+engine_run_state.json
+pending_work.json
+stop_status.json
+force_stop.flag
+current_run.pid
+*.tmp
+*.bad
+*.newer-format
