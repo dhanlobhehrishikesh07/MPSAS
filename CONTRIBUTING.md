@@ -6,7 +6,7 @@ Use these steps so that new versions stay as clear as the old ones. Replace `NN`
 2. Commit the code with a clear message (see below).
 3. Write `docs/versions/vNN.md` from the [template](docs/VERSION_NOTE_TEMPLATE.md).
 4. Add one row to the [index](docs/versions/README.md).
-5. Commit the note and the index together.
+5. Update changed documents and diagrams, and add them to [Documents by version](docs/DOCS_BY_VERSION.md). Commit them with the note and the index.
 6. Tag the version and push:
 
 ```

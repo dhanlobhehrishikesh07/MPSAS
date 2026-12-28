@@ -61,3 +61,5 @@ See [CHANGELOG.md](CHANGELOG.md), or compare any two versions: [v35 to v36](http
 > Dates are the last code edit times of saved folders. `v07` and `v19` may be incomplete copies. “Why it matters” describes what each change was meant to do.
 
 <!-- UPDATING: for each new stage, add one line to the timeline, one table row, and one version and line count to the chart. -->
+
+See also: [DOCS_BY_VERSION.md](docs/DOCS_BY_VERSION.md)

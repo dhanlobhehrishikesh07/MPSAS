@@ -2,6 +2,8 @@
 
 All 72 versions, oldest first. Select a version to read its note.
 
+[Documents by version](../DOCS_BY_VERSION.md) links each document to these notes.
+
 Dates come from file edit times. A later version may be a side copy that lacks an earlier fix; its note says so where this was found.
 
 **Risk:** 🟢 small and local · 🟡 changes behaviour · 🔴 can affect data, startup or shutdown

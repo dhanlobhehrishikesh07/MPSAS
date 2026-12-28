@@ -31,10 +31,13 @@ To try two servers on one PC, place two copies in two different folders and run 
 | `gate_visualizer/` | Log replay tool |
 | `tests/` | Automated tests |
 | `docs/versions/` | One note for each version |
+| [`docs/`](docs/README.md) | Diagrams, guides, plans, audits and tests |
 
 ## History
 
 - [Notes for all 72 versions](docs/versions/README.md): what changed, why, and what was checked
+- [Documents by version](docs/DOCS_BY_VERSION.md): which document belongs to which version
+- [Diagrams](docs/README.md)
 - [Journey](JOURNEY.md): how the project grew
 - [Changelog](CHANGELOG.md)
 - [Module design](MODULARIZATION.md)

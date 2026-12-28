@@ -134,3 +134,5 @@ version control / any place they might get shared more broadly than
 intended). `gui.py`, `threads.py`, `main.py`, `initiator.py`,
 `debug_logger.py`, `rect.py`, `setup.py`, `scl_handlers/` are byte-for-byte
 copies of your originals — none of them needed to change.
+
+See also: [README.md](docs/diagrams/visual-master/parts/README.md)
