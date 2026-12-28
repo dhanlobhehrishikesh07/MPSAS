@@ -8,16 +8,16 @@ One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.m
 |---|---|---|---|---|---|
 | DOC-001 | [CHANGELOG.md](../../CHANGELOG.md) | project | Current | 2026-12-28 @ 4d29dd3 | Every tag v01 to v72 is listed |
 | DOC-002 | [CONTRIBUTING.md](../../CONTRIBUTING.md) | project | Current | 2026-12-28 @ 41e1cbc | Paths and check command checked |
-| DOC-003 | [GITHUB_UPDATES.md](../../GITHUB_UPDATES.md) | project | Not checked | - | Living document; content not yet compared with code |
-| DOC-004 | [JOURNEY.md](../../JOURNEY.md) | project | Not checked | - | Living document; content not yet compared with code |
+| DOC-003 | [GITHUB_UPDATES.md](../../GITHUB_UPDATES.md) | project | Current | 2026-12-28 @ f717528 | Matches the account guideline |
+| DOC-004 | [JOURNEY.md](../../JOURNEY.md) | project | Current | 2026-12-28 @ f717528 | Line counts, dates and version ranges checked against tags |
 | DOC-005 | [MODULARIZATION.md](../../MODULARIZATION.md) | project | Current | 2026-12-28 @ 46fd290 | Rewritten from the code; app not run |
 | DOC-006 | [README.md](../../README.md) | project | Current | 2026-12-28 @ 41e1cbc | Layout, run steps and tests checked; app not run by hand |
-| DOC-007 | [docs/DOCS_BY_VERSION.md](../DOCS_BY_VERSION.md) | project | Not checked | - | Living document; content not yet compared with code |
+| DOC-007 | [docs/DOCS_BY_VERSION.md](../DOCS_BY_VERSION.md) | project | Current | 2026-12-28 @ f717528 | Links and version matching checked |
 | DOC-008 | [docs/governance/DOCUMENTATION_POLICY.md](DOCUMENTATION_POLICY.md) | project | Current | 2026-12-28 @ ac79e89 | Added in Phase 1 |
 | DOC-009 | [docs/governance/DOCUMENT_REGISTER.md](DOCUMENT_REGISTER.md) | project | Current | 2026-12-28 @ ac79e89 | Added in Phase 1 |
 | DOC-010 | [docs/governance/GAP_LIST.md](GAP_LIST.md) | project | Current | 2026-12-28 @ ac79e89 | Added in Phase 1 |
 | DOC-011 | [docs/README.md](../README.md) | project | Current | 2026-12-28 @ 41e1cbc | Links checked |
-| DOC-012 | [docs/governance/VERSION_NOTE_TEMPLATE.md](VERSION_NOTE_TEMPLATE.md) | project | Not checked | - | Living document; content not yet compared with code |
+| DOC-012 | [docs/governance/VERSION_NOTE_TEMPLATE.md](VERSION_NOTE_TEMPLATE.md) | project | Current | 2026-12-28 @ f717528 | Matches the section layout of all 72 notes |
 | DOC-014 | [docs/history/audits/5-version-audit-report.md](../history/audits/5-version-audit-report.md) | audits | History | - | Record of its time |
 | DOC-015 | [docs/history/audits/certificate-of-audit-completion.pdf](../history/audits/certificate-of-audit-completion.pdf) | audits | History | - | Record of its time |
 | DOC-017 | [docs/history/audits/full-audit-report.md](../history/audits/full-audit-report.md) | audits | History | - | Record of its time |

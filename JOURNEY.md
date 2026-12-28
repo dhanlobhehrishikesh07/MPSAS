@@ -58,7 +58,7 @@ Tests grew from **0** to **14,428** lines 🧪
 
 See [CHANGELOG.md](CHANGELOG.md), or compare any two versions: [v35 to v36](https://github.com/dhanlobhehrishikesh07/MPSAS/compare/v35...v36).
 
-> Dates are the last code edit times of saved folders. `v07` and `v19` may be incomplete copies. “Why it matters” describes what each change was meant to do.
+> Dates are the last code edit times of saved folders. `v07` and `v19` may be incomplete copies. The line chart leaves out tests and `gate_visualizer`. “Why it matters” describes what each change was meant to do.
 
 <!-- UPDATING: for each new stage, add one line to the timeline, one table row, and one version and line count to the chart. -->
 

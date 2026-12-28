@@ -54,5 +54,10 @@ for f in sorted(glob.glob("sync_engine/*.py")):
     if name != "__init__.py" and "| `%s` |" % name not in design:
         print("::warning file=%s::%s has no row in MODULARIZATION.md" % (f.replace(os.sep, "/"), name))
 
+# Warning only: very long paths break cloning on Windows.
+for f in glob.glob("**/*", recursive=True):
+    if len(f) > 160 and os.path.isfile(f):
+        print("::warning::path too long for Windows (%d characters): %s" % (len(f), f.replace(os.sep, "/")))
+
 print("\n".join(errors) or "Documentation check passed (%d documents)." % len(listed))
 sys.exit(1 if errors else 0)

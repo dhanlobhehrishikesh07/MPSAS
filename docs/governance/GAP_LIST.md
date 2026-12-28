@@ -10,4 +10,4 @@
 | GAP-04 | Throttling reference names functions that are not in the code | Medium |
 | GAP-05 | Hardware test guide assumes the monitor is started by hand | Medium |
 | GAP-06 | Full master diagram is too large to read | Medium |
-| GAP-07 | Living documents not yet compared with the code | Medium |
+| GAP-07 | Living documents not yet compared with the code | Closed: [register](DOCUMENT_REGISTER.md) |
