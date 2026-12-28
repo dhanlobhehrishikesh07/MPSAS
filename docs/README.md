@@ -1,6 +1,6 @@
 # MPSAS documentation
 
-Check a document's status in the [document register](DOCUMENT_REGISTER.md) before you trust it.
+Check a document's status in the [document register](governance/DOCUMENT_REGISTER.md) before you trust it.
 
 ## Developers
 1. [Project overview and layout](../README.md)
@@ -16,7 +16,7 @@ Check a document's status in the [document register](DOCUMENT_REGISTER.md) befor
 
 ## All material
 - Diagrams: [full picture](diagrams/visual-master/visual-master.svg) · [overview](diagrams/overview/MPSAS.drawio.png) · [function batches](diagrams/function-batches/)
-- [Guides](guides/) · [Plans](plans/) · [Audits](audits/) · [Testing](testing/) · [Reference](reference/)
+- [Guides](history/guides/) · [Plans](history/plans/) · [Audits](history/audits/) · [Testing](history/testing/) · [Reference](history/reference/)
 - [Documents by version](DOCS_BY_VERSION.md)
-- [Policy](DOCUMENTATION_POLICY.md) · [Gap list](GAP_LIST.md)
+- [Policy](governance/DOCUMENTATION_POLICY.md) · [Gap list](governance/GAP_LIST.md)
 - [Local copy trail](archive/local-copy-2026-12-28/README.md) (frozen)

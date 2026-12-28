@@ -1,4 +1,4 @@
-> **Document status: Partly old.** See the [register](docs/DOCUMENT_REGISTER.md).
+> **Document status: Partly old.** See the [register](docs/governance/DOCUMENT_REGISTER.md).
 
 # core.py → sync_engine/ — what was done and why
 

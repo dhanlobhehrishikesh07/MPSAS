@@ -4,7 +4,7 @@ Use these steps so that new versions stay as clear as the old ones. Replace `NN`
 
 1. Make one change at a time, then run the tests.
 2. Commit the code with a clear message (see below).
-3. Write `docs/versions/vNN.md` from the [template](docs/VERSION_NOTE_TEMPLATE.md).
+3. Write `docs/versions/vNN.md` from the [template](docs/governance/VERSION_NOTE_TEMPLATE.md).
 4. Add one row to the [index](docs/versions/README.md).
 5. Update changed documents and diagrams, and add them to [Documents by version](docs/DOCS_BY_VERSION.md). Commit them with the note and the index.
 6. Tag the version and push:
@@ -15,7 +15,7 @@ git push origin HEAD
 git push origin vNN
 ```
 
-Before you push, update the [document register](docs/DOCUMENT_REGISTER.md) and run `python tools/check_docs.py`. See the [documentation policy](docs/DOCUMENTATION_POLICY.md).
+Before you push, update the [document register](docs/governance/DOCUMENT_REGISTER.md) and run `python tools/check_docs.py`. See the [documentation policy](docs/governance/DOCUMENTATION_POLICY.md).
 
 ## Commit messages
 

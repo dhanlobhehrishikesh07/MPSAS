@@ -1,4 +1,4 @@
-> **Document status: Partly old.** See the [register](../../../DOCUMENT_REGISTER.md).
+> **Document status: Partly old.** See the [register](../../../governance/DOCUMENT_REGISTER.md).
 
 # Visual Master by part
 
