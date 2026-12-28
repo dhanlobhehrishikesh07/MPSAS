@@ -21,11 +21,10 @@ it in the next CHANGES file, matching the v25.1–v25.3 convention.
   same `FIREBASE_KEY` / `FIREBASE_URL` your app normally uses.
 - [ ] `ENABLE_THROUGHPUT_FLOOR_ENFORCEMENT` stays `False` for now — you're
   measuring, not enforcing yet.
-- [ ] `BASELINE_MBPS_LARGE` stays `None` for now — test 2 below is what
-  fills this in.
-- [ ] Confirm nothing calls `start_monitor()` automatically anywhere —
-  you'll trigger it manually for each test (`grep -rn "start_monitor(" .`
-  should only show the definition + your manual test scripts).
+- [ ] The large-file baseline (`LOCAL_BASELINE_MBPS_LARGE`) is measured by
+  the startup calibration. You do not set it by hand.
+- [ ] The monitor starts by itself: `threads.py` calls
+  `start_monitor()` on every server start. You do not start it manually.
 
 **Hardware you need — 3 machines minimum:**
 
@@ -47,17 +46,13 @@ variance.
 
 There's no single "run all" button for the real-hardware pass —
 `run_against_real_hardware()` in `tests/test_throttle_monitor_section4b.py`
-is intentionally just a checklist docstring, so you drive it manually:
+is only a checklist docstring, so you run each test by hand.
 
-```python
-import sync_engine as core
+Start the application and its server as usual; the monitor starts with it.
+Run the test for the duration given below. Wherever a test says
+`start_monitor()`, it now means "start the server".
 
-core.start_monitor("your_project_name")   # tick_interval defaults to 5s
-# ... let it run for the duration specified per test below ...
-core.stop_monitor()
-```
-
-While it's running, pull live numbers any time with:
+The running values are available inside the application process through:
 
 ```python
 core.get_gate4_limit()                 # current derived concurrency limit
@@ -164,12 +159,9 @@ hardware used, per the file's own instructions.
 
 ## 4. Only after all 8 pass for real
 
-1. Hand-set `BASELINE_MBPS_LARGE` from test 2's measured number.
+1. Compare the calibrated large-file baseline with test 2's measured number.
 2. Flip `ENABLE_THROUGHPUT_FLOOR_ENFORCEMENT = True`.
-3. Wire `start_monitor()` into actual startup (`threads.py` or wherever
-   your other background threads — janitor, reconciliation — get
-   started), replacing "must be called explicitly."
-4. Watch it in production for a while before fully trusting it — the
+3. Watch it in production for a while before fully trusting it — the
    guide's own step 6 note applies: *if the floor triggers constantly,
    something upstream is miscalibrated, investigate before disabling
    the check.*

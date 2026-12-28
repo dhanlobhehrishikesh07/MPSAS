@@ -66,7 +66,7 @@ if len(window) \< window.maxlen: \# not enough data (\< 20 samples)
 return current_limit \# hold  
   
 failures = count of (ok == False) in window  
-p95 = nearest_rank_percentile(latencies_in_window, 95)  
+p95 = \_percentile(latencies_in_window, 95)  
 self.p95_latency_ms = p95 \# published for bdp_lanes() callers  
   
 if failures \>= 2 or p95 \> latency_threshold_ms: \# TWO corroborating

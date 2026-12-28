@@ -75,11 +75,11 @@ One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.m
 | DOC-089 | [docs/history/plans/visual-batching-plan.md](../history/plans/visual-batching-plan.md) | plans | History | - | Record of its time |
 | DOC-090 | [docs/history/reference/functions-list.xlsx](../history/reference/functions-list.xlsx) | reference | History | - | Record of its time |
 | DOC-091 | [docs/history/reference/latency-by-api-method-median.csv](../history/reference/latency-by-api-method-median.csv) | reference | History | - | Record of its time |
-| DOC-093 | [docs/current/multigate-adaptive-throttling-developer-reference.md](../current/multigate-adaptive-throttling-developer-reference.md) | reference | Partly old | 2026-12-28 @ ac79e89 | Some function names (for example rate_to_lanes) are not in the code |
+| DOC-093 | [docs/current/multigate-adaptive-throttling-developer-reference.md](../current/multigate-adaptive-throttling-developer-reference.md) | reference | Partly old | 2026-12-28 @ a90fd03 | Function names checked; formulas not re-checked |
 | DOC-095 | [docs/history/testing/5c-i-closure-checklist.md](../history/testing/5c-i-closure-checklist.md) | testing | History | - | Record of its time |
 | DOC-096 | [docs/history/testing/audit-checklist.md](../history/testing/audit-checklist.md) | testing | History | - | Record of its time |
 | DOC-098 | [docs/history/testing/phase1-3-test-checklist.md](../history/testing/phase1-3-test-checklist.md) | testing | History | - | Record of its time |
-| DOC-099 | [docs/current/real-hardware-test-guide.md](../current/real-hardware-test-guide.md) | testing | Partly old | 2026-12-28 @ ac79e89 | Says nothing calls start_monitor(); threads.py now does |
+| DOC-099 | [docs/current/real-hardware-test-guide.md](../current/real-hardware-test-guide.md) | testing | Partly old | 2026-12-28 @ a90fd03 | Monitor and baseline steps corrected; tests not run |
 | DOC-101 | [docs/history/testing/section7-verification-checklist.md](../history/testing/section7-verification-checklist.md) | testing | History | - | Record of its time |
 | DOC-102 | [docs/history/version_report.pdf](../history/version_report.pdf) | project | History | - | Record of its time |
 | DOC-103 | [docs/versions/README.md](../versions/README.md) | versions | Current | 2026-12-28 @ 41e1cbc | 72 notes match 72 tags; note text not re-checked |
