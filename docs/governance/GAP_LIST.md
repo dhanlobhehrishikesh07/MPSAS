@@ -1,3 +1,5 @@
+> **Status:** Current · **Last checked:** 2026-12-28 @ ac79e89
+
 # Documentation gap list (input for Phase 2)
 
 | ID | Gap | Priority |

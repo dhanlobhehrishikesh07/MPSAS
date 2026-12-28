@@ -20,3 +20,8 @@ Check a document's status in the [document register](governance/DOCUMENT_REGISTE
 - [Documents by version](DOCS_BY_VERSION.md)
 - [Policy](governance/DOCUMENTATION_POLICY.md) · [Gap list](governance/GAP_LIST.md)
 - [Local copy trail](archive/local-copy-2026-12-28/README.md) (frozen)
+
+## Folders
+- [current/](current/) · maintained documents
+- [history/](history/) · audits, guides, plans, tests and reference records
+- [governance/](governance/DOCUMENTATION_POLICY.md) · rules, register and gaps

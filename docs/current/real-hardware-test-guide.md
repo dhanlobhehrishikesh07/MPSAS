@@ -1,4 +1,4 @@
-> **Document status: Partly old.** See the [register](../governance/DOCUMENT_REGISTER.md).
+> **Status:** Partly old · **Last checked:** 2026-12-28 @ ac79e89
 
 # MPSAS v25.4C — Real-Hardware Test Guide
 ### Dynamic Multi-Gate Throttling: full end-to-end test plan

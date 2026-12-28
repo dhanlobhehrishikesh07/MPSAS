@@ -1,4 +1,4 @@
-> **Document status: Partly old.** See the [register](../governance/DOCUMENT_REGISTER.md).
+> **Status:** Partly old · **Last checked:** 2026-12-28 @ ac79e89
 
 MPSAS — Dynamic Multi-Gate Adaptive Throttling
 

@@ -1,3 +1,5 @@
+> **Status:** Current · **Last checked:** 2026-12-28 @ ac79e89
+
 # Document register
 
 One row for every document. Rules: [documentation policy](DOCUMENTATION_POLICY.md). Version notes `versions/vNN.md` are listed in their [index](../versions/README.md); `archive/` is frozen.

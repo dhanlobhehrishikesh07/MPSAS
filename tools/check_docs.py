@@ -2,9 +2,9 @@
 import glob, os, re, sys, urllib.parse
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-REG = "docs/DOCUMENT_REGISTER.md"
+REG = "docs/governance/DOCUMENT_REGISTER.md"
 STATUS = {"Current", "Partly old", "History", "Not checked"}
-errors, listed, ids = [], set(), set()
+errors, listed, ids, seen = [], set(), set(), {}
 
 for line in open(REG, encoding="utf-8"):
     m = re.match(r"\| (DOC-\d+) \| \[([^\]]+)\]\([^)]+\) \|[^|]*\| ([^|]+) \|", line)
@@ -31,6 +31,21 @@ for f in found:
                 target = os.path.join(os.path.dirname(f), urllib.parse.unquote(link))
                 if not os.path.exists(target):
                     errors.append("broken link in %s: %s" % (f, link))
+
+for f in found:
+    f = f.replace(os.sep, "/")
+    if not os.path.isfile(f) or f.startswith("docs/archive/"):
+        continue
+    if f.endswith(".docx") and os.path.isfile(f[:-5] + ".md"):
+        errors.append("second copy of a .md document: " + f)
+    if f.startswith(("docs/current/", "docs/governance/")) and f.endswith(".md") and not f.endswith("TEMPLATE.md"):
+        if not open(f, encoding="utf-8").readline().startswith("> **Status:**"):
+            errors.append("no status line: " + f)
+    with open(f, "rb") as fh:
+        data = fh.read()
+    if data in seen:
+        errors.append("identical files: %s and %s" % (seen[data], f))
+    seen[data] = f
 
 print("\n".join(errors) or "Documentation check passed (%d documents)." % len(listed))
 sys.exit(1 if errors else 0)
