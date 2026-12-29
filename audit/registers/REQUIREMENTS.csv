@@ -1,8 +1,15 @@
 id,kind,text,acceptance,status,note
-E-01,expectation,"With a fast network and a free PC, files per hour rises to the highest sustainable level",compare with the best fixed lane count,DRAFT,
-E-02,expectation,"When the network drops or Drive or Firebase return errors, it slows down",cut the network and inject errors,DRAFT,
-E-03,expectation,All devices count against the same Firebase and Drive limits and together stay within them,"simulate 1, 2 and 3 devices",DRAFT,sharing between devices not decided (Q-01)
-E-04,expectation,"Speed climbs and backs down smoothly, with small controlled probes",plot speed over time and measure swings,DRAFT,
-E-05,expectation,After conditions improve it climbs back by itself,"drop the network, restore it, time the recovery",DRAFT,
-Q-01,open-question,"Do devices get equal shares, or does the faster or busier one get more?",owner decides at A2,OPEN,
-Q-02,open-question,What must never happen?,owner decides at A2,OPEN,"suggested: no lost or corrupt file, no permanent stall, no retry flood"
+E-01,expectation,"With a fast network and a free PC, files per hour rises to the highest sustainable level","On a steady simulated network, median files per hour of 5 runs is at least 90% of the best fixed lane count, for each workload W1, W2, W3",DRAFT,"number proposed in A2, not yet approved"
+E-02,expectation,"When the network drops or Drive or Firebase return errors, it slows down","After a network drop, or when 20% or more of requests return 429 or 5xx, the active limit is at most half within 30 s",DRAFT,"number proposed in A2, not yet approved"
+E-03,expectation,All devices count against the same Firebase and Drive limits and together stay within them,"With 1, 2 and 3 simulated devices, total lanes and requests in any 10 s window never exceed the shared limit set for the test",DRAFT,"sharing between devices not decided (Q-01); number proposed in A2, not yet approved"
+E-04,expectation,"Speed climbs and backs down smoothly, with small controlled probes","After 3 minutes of steady conditions the limit stays within 25% of its median; one probe adds at most 25% or 2 lanes, whichever is larger",DRAFT,"number proposed in A2, not yet approved"
+E-05,expectation,After conditions improve it climbs back by itself,"After conditions are restored, speed returns to at least 80% of its earlier level within 5 minutes with no manual action",DRAFT,"number proposed in A2, not yet approved"
+Q-01,open-question,"Do devices get equal shares, or does the faster or busier one get more?",owner decides at A2,OPEN,proposed in A2: each active device has an equal minimum share; unused share goes to busy devices
+Q-02,open-question,What must never happen?,owner decides at A2,OPEN,"proposed in A2: S-01, S-02, S-03"
+S-01,must-never,A file is never lost or corrupted,"At the end of every scenario, including drop, crash and restart, every source file is at the destination with a matching checksum",DRAFT,proposed in A2
+S-02,must-never,Work never stalls for good,"With work pending and services healthy again, some transfer progresses within 5 minutes with no manual action",DRAFT,proposed in A2
+S-03,must-never,Errors never cause a retry flood,"At most 5 attempts per chunk in one try, with growing delays; requests during an outage do not exceed the rate before it",DRAFT,proposed in A2
+P-01,proposed,Each limit change can be explained from the log,"For every change the log gives time, inputs with units, old limit, new limit and reason",DRAFT,"auditor proposal, not an owner wish"
+W-01,workload,W1 small files,500 files of 200 KB,DRAFT,proposed in A2
+W-02,workload,W2 mixed files,200 files of 200 KB and 20 files of 50 MB,DRAFT,proposed in A2
+W-03,workload,W3 large files,5 files of 1 GB,DRAFT,proposed in A2
