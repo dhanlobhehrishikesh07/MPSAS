@@ -1,0 +1,3 @@
+id,risk,effect,response,status
+R-001,Open security leads are public,others can read where to look,check Firebase and Drive access rules early,OPEN
+R-002,No real-device or multi-device evidence yet,results may differ in real use,label evidence level; collect run logs,OPEN

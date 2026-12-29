@@ -1,0 +1,8 @@
+id,kind,text,acceptance,status,note
+E-01,expectation,"With a fast network and a free PC, files per hour rises to the highest sustainable level",compare with the best fixed lane count,DRAFT,
+E-02,expectation,"When the network drops or Drive or Firebase return errors, it slows down",cut the network and inject errors,DRAFT,
+E-03,expectation,All devices count against the same Firebase and Drive limits and together stay within them,"simulate 1, 2 and 3 devices",DRAFT,sharing between devices not decided (Q-01)
+E-04,expectation,"Speed climbs and backs down smoothly, with small controlled probes",plot speed over time and measure swings,DRAFT,
+E-05,expectation,After conditions improve it climbs back by itself,"drop the network, restore it, time the recovery",DRAFT,
+Q-01,open-question,"Do devices get equal shares, or does the faster or busier one get more?",owner decides at A2,OPEN,
+Q-02,open-question,What must never happen?,owner decides at A2,OPEN,"suggested: no lost or corrupt file, no permanent stall, no retry flood"

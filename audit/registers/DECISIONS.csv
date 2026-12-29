@@ -1,0 +1,5 @@
+id,date,decision,reason
+D-001,2026-12-30,"Audit records are public and kept in full; never keys, tokens or personal data",owner: transparency
+D-002,2026-12-30,"Audit the whole project, deepest on adaptive throttling",the files holding the logic are not yet confirmed
+D-003,2026-12-30,"Find all issues first, fix later, then re-audit",owner
+D-004,2026-12-30,Use expectations and simulation now; real run logs later,real-device proof is hard at present

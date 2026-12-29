@@ -56,3 +56,7 @@ Latest run (28 December 2026, commit `41e1cbc`, Linux): 470 passed, 4 failed, 13
 ## License
 
 GNU GPL v3. See [LICENSE](LICENSE).
+
+## Audit
+
+A public, session-by-session audit is in progress. Status, findings and evidence: [audit/](audit/START_HERE.md).

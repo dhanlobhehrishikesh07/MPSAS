@@ -1,0 +1,11 @@
+id,severity,status,level,requirement,where,finding,evidence,note
+F-001,S3,CONFIRMED,simulated,,tests/test_pool_split_section5c_i.py,3 tests fail in the full run and pass when the file runs alone,evidence/A0-tests.txt,"in a pre-audit trial, clearing completion history between tests fixed them; recheck"
+F-002,S3,CONFIRMED,simulated,,tests/test_apply_ops_section6c.py,"1 test is flaky: it fails in some runs, also when run alone",evidence/A0-tests.txt,cause not known; an earlier chat claim that it always passes alone was wrong
+F-003,S2,LEAD,,E-02,sync_engine/throttle_monitor.py _derive_small_pool_target,Bandwidth and disk veto compares a rate with a lane count,,seen in a pre-audit chat review; verify in A4
+F-004,S2,LEAD,,E-04,sync_engine/gate.py evaluate,Old samples can be judged again after a cooldown,,seen in a pre-audit chat review; verify in A4; shown only with no new samples
+F-005,S2,LEAD,,E-03,sync_engine/fleet_client.py apply_token_refill,"Each device refills the shared pool, so the limit may grow with device count",,seen in a pre-audit chat review; verify in A4
+F-006,S3,LEAD,,E-03,sync_engine/fleet_client.py try_lease,Active devices do not return leased tokens,,seen in a pre-audit chat review; verify in A4
+F-007,S2,LEAD,,E-02,sync_engine/fleet_client.py write_global_cooldown,No caller found for the global cooldown,,seen in a pre-audit chat review; verify in A4
+F-008,S4,LEAD,,E-04,sync_engine/gate.py evaluate,Increase is multiplicative although documents call it AIMD,,seen in a pre-audit chat review; verify in A4
+F-009,S1,LEAD,,,cc_bridge.py,Local bridge uses a fixed key in public code and unpickles messages,,seen in a pre-audit chat review; verify in A4
+F-010,S1,LEAD,,,service account setup,Each device holds a service account key that normally has wide access,,seen in a pre-audit chat review; verify in A4; check the access rules
