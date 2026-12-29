@@ -4,7 +4,7 @@ E-02,expectation,"When the network drops or Drive or Firebase return errors, it 
 E-03,expectation,All devices count against the same Firebase and Drive limits and together stay within them,"With 1, 2 and 3 simulated devices, total lanes and requests in any 10 s window never exceed the shared limit set for the test",DRAFT,"sharing between devices not decided (Q-01); number proposed in A2, not yet approved"
 E-04,expectation,"Speed climbs and backs down smoothly, with small controlled probes","After 3 minutes of steady conditions the limit stays within 25% of its median; one probe adds at most 25% or 2 lanes, whichever is larger",DRAFT,"number proposed in A2, not yet approved"
 E-05,expectation,After conditions improve it climbs back by itself,"After conditions are restored, speed returns to at least 80% of its earlier level within 5 minutes with no manual action",DRAFT,"number proposed in A2, not yet approved"
-Q-01,open-question,"Do devices get equal shares, or does the faster or busier one get more?",owner decides at A2,OPEN,proposed in A2: each active device has an equal minimum share; unused share goes to busy devices
+Q-01,open-question,"Do devices get equal shares, or does the faster or busier one get more?",owner decides at A2,DECIDED,"D-005: guaranteed minimum for each device, spare shared"
 Q-02,open-question,What must never happen?,owner decides at A2,OPEN,"proposed in A2: S-01, S-02, S-03"
 S-01,must-never,A file is never lost or corrupted,"At the end of every scenario, including drop, crash and restart, every source file is at the destination with a matching checksum",DRAFT,proposed in A2
 S-02,must-never,Work never stalls for good,"With work pending and services healthy again, some transfer progresses within 5 minutes with no manual action",DRAFT,proposed in A2
@@ -13,3 +13,4 @@ P-01,proposed,Each limit change can be explained from the log,"For every change 
 W-01,workload,W1 small files,500 files of 200 KB,DRAFT,proposed in A2
 W-02,workload,W2 mixed files,200 files of 200 KB and 20 files of 50 MB,DRAFT,proposed in A2
 W-03,workload,W3 large files,5 files of 1 GB,DRAFT,proposed in A2
+E-06,expectation,Sharing is the main aim: the whole system stays alive and every online device always keeps at least a minimum share; spare capacity is shared,"With 1, 2 and 3 simulated devices, one of them much faster or busier, every device with pending work makes progress within every 5 minute window",DRAFT,"owner aim (D-005); test and numbers proposed, not yet approved; minimum of 1 lane proposed; if devices outnumber lanes they take turns"
