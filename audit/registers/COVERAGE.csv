@@ -1,365 +1,365 @@
 path,depth,status,note
-.github/pull_request_template.md,TBD,TODO,
-.github/workflows/docs.yml,TBD,TODO,
-.gitignore,TBD,TODO,
-CHANGELOG.md,TBD,TODO,
-CONTRIBUTING.md,TBD,TODO,
-GITHUB_UPDATES.md,TBD,TODO,
-JOURNEY.md,TBD,TODO,
-LICENSE,TBD,TODO,
-MODULARIZATION.md,TBD,TODO,
-README.md,TBD,TODO,
-RUN_ALL_6D4.bat,TBD,TODO,
-auto_6d4.py,TBD,TODO,
-auto_6d4_gui.py,TBD,TODO,
-cc_bridge.py,TBD,TODO,
-command_center.py,TBD,TODO,
-core.py,TBD,TODO,
-debug_logger.py,TBD,TODO,
-docs/DOCS_BY_VERSION.md,TBD,TODO,
-docs/README.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/.gitattributes,TBD,TODO,
-docs/archive/local-copy-2026-12-28/MPSAS_Diagrams_Report.xlsx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/MPSAS_Organization_Report.xlsx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-27-58_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-33-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-11-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-16-57_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-21-46_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_04-39-35_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_05-00-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_09-36-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_16-39-34_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-04_13-43-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-07_09-02-52_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-08_08-56-24_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-12_14-57-04_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/VB-A1_ALL_apply_ops_calibration_config_2026-09-25_13-40-14.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/VB-A2_ALL_drive_firebase_fleet_2026-09-25_13-45-22.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/VB-A4_ALL_inventory_janitor_2026-09-25_13-49-28.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_CORRECTED_2026-09-26_01-22-25.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2 (1)_2026-09-26_18-41-37.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2_2026-09-26_18-40-21.mmd,TBD,TODO,
-docs/archive/local-copy-2026-12-28/README.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/2026-04-26_17-33-52_MPSAS_2026-12-28_03-59-24.drawio,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-01-37_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-08-00_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/2026-10-12_14-59-07_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.png,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.svg,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.xml,TBD,TODO,
-docs/archive/local-copy-2026-12-28/XML/Untitled Diagram.drawio_2026-12-28_03-48-39.xml,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-05-05_17-34-01_Latency_by_API_method_median.csv,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-04_11-10-22_MPSAS_5_Version_Audit_Report.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-14_09-37-03_MPSAS_Logging_Pipeline_Fix_Guide.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-14_10-11-28_MPSAS_Sync_Audit_Report.pdf,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-14_15-17-12_MPSAS_multigate_blueprint.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-15_09-20-17_MPSAS_Dynamic_MultiGate_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-15_11-20-06_MPSAS_Section4_Split_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-15_12-47-10_MPSAS_Real_Hardware_Test_Guide.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-15_20-59-01_MPSAS_v25.4E_Real_World_Sync_Audit_Report.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-16_10-23-28_MPSAS_Sender_Receiver_Audit_Report.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-16_11-14-57_MPSAS_Section5_RootCause_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-16_12-32-01_MPSAS_Section5C_Split_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-16_19-55-34_MPSAS_5C-i_Closure_Checklist.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-16_21-07-34_MPSAS_Section5B-ii_BDP_Lane_Derivation_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-17_07-25-25_MPSAS_Full_Audit_Report.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-17_09-32-01_MPSAS_Section6_Split_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-17_11-05-52_MPSAS_Section7_Split_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-17_19-37-54_MPSAS_Issue1_O1_NameIndex_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-18_07-03-30_MPSAS_Section7_Real_Hardware_Verification_Checklist.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-18_07-32-08_MPSAS_test_gui.py,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-18_08-47-11_MPSAS_Section7_Real_Hardware_Verification_Checklist_FILLED.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-19_07-58-42_MPSAS_Issue4_NameIndex_BypassPoints_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-19_07-58-43_MPSAS_Issue4_Fix_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-19_09-37-36_MPSAS_Structural_Surgery_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-19_17-49-32_MPSAS_Section7F_ElasticWorkerPool_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-19_18-34-09_MPSAS_Concurrency_Fix_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-19_19-06-48_MPSAS_test_gui.py,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-20_08-24-18_MPSAS_Section7_Real_Hardware_Verification_Checklist_LATEST.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-07-20_10-41-52_MPSAS_MultiGate_Adaptive_Throttling_Developer_Reference.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-08-23_14-12-34_MultiGate_Status_and_Roadmap.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-08-23_14-12-39_MultiGate_Status_and_Roadmap.pdf,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-08-23_14-22-15_MPSAS_Phase1_Developer_Guide.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-08-25_05-05-06_MPSAS_Phase1_DevGuide_Section1J_Addendum.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-08-25_05-23-05_MPSAS_Phase1_DevGuide_Section1J_Subsections.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-08-25_06-47-26_MPSAS_Phase1-3_Test_Checklist.docx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_ANALYSIS_BATCHING_PLAN.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_AUDIT_CHECKLIST.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-09-26_13-20-29_MPSAS_functions_list.xlsx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-09-30_09-24-13_MPSAS_functions_list.xlsx,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-10-01_11-03-52_MPSAS_Certificate_of_Audit_Completion.pdf,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-10-02_10-21-35_MPSAS_VISUAL_BATCHING_PLAN.md,TBD,TODO,
-docs/archive/local-copy-2026-12-28/files/2026-10-12_05-42-33_MPSAS_VISUAL_MASTER.png,TBD,TODO,
-docs/current/architecture.md,TBD,TODO,
-docs/current/flowcharts.md,TBD,TODO,
-docs/current/multigate-adaptive-throttling-developer-reference.md,TBD,TODO,
-docs/current/real-hardware-test-guide.md,TBD,TODO,
-docs/current/stop-and-recovery-modules.md,TBD,TODO,
-docs/diagrams/function-batches/a1-a4-combined.md,TBD,TODO,
-docs/diagrams/function-batches/a1-a4-combined.mmd,TBD,TODO,
-docs/diagrams/function-batches/a1.md,TBD,TODO,
-docs/diagrams/function-batches/a1.mmd,TBD,TODO,
-docs/diagrams/function-batches/a2.md,TBD,TODO,
-docs/diagrams/function-batches/a2.mmd,TBD,TODO,
-docs/diagrams/function-batches/a4.md,TBD,TODO,
-docs/diagrams/function-batches/a4.mmd,TBD,TODO,
-docs/diagrams/overview/MPSAS.drawio.html,TBD,TODO,
-docs/diagrams/overview/MPSAS.drawio.png,TBD,TODO,
-docs/diagrams/overview/mpsas-overview.drawio,TBD,TODO,
-docs/diagrams/visual-master/parts/README.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a1.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a2.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a3.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a4.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a5.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a6.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a7.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a8.md,TBD,TODO,
-docs/diagrams/visual-master/parts/a9.md,TBD,TODO,
-docs/diagrams/visual-master/parts/b1.md,TBD,TODO,
-docs/diagrams/visual-master/parts/c1.md,TBD,TODO,
-docs/diagrams/visual-master/parts/global-state.md,TBD,TODO,
-docs/diagrams/visual-master/visual-master.drawio,TBD,TODO,
-docs/diagrams/visual-master/visual-master.mmd,TBD,TODO,
-docs/diagrams/visual-master/visual-master.png,TBD,TODO,
-docs/diagrams/visual-master/visual-master.svg,TBD,TODO,
-docs/governance/DOCUMENTATION_POLICY.md,TBD,TODO,
-docs/governance/DOCUMENT_REGISTER.md,TBD,TODO,
-docs/governance/GAP_LIST.md,TBD,TODO,
-docs/governance/VERSION_NOTE_TEMPLATE.md,TBD,TODO,
-docs/history/audits/5-version-audit-report.md,TBD,TODO,
-docs/history/audits/certificate-of-audit-completion.pdf,TBD,TODO,
-docs/history/audits/full-audit-report.md,TBD,TODO,
-docs/history/audits/sender-receiver-audit-report.md,TBD,TODO,
-docs/history/audits/sync-audit-report.pdf,TBD,TODO,
-docs/history/audits/v25.4e-real-world-sync-audit-report.md,TBD,TODO,
-docs/history/guides/concurrency-fix-developer-guide.md,TBD,TODO,
-docs/history/guides/dynamic-multigate-developer-guide.md,TBD,TODO,
-docs/history/guides/issue1-o1-nameindex-developer-guide.md,TBD,TODO,
-docs/history/guides/issue4-fix-developer-guide.md,TBD,TODO,
-docs/history/guides/issue4-nameindex-bypasspoints-developer-guide.md,TBD,TODO,
-docs/history/guides/logging-pipeline-fix-guide.md,TBD,TODO,
-docs/history/guides/phase1-developer-guide.md,TBD,TODO,
-docs/history/guides/phase1-devguide-section1j-addendum.md,TBD,TODO,
-docs/history/guides/phase1-devguide-section1j-subsections.md,TBD,TODO,
-docs/history/guides/section4-split-developer-guide.md,TBD,TODO,
-docs/history/guides/section5-rootcause-developer-guide.md,TBD,TODO,
-docs/history/guides/section5b-ii-bdp-lane-derivation-developer-guide.md,TBD,TODO,
-docs/history/guides/section5c-split-developer-guide.md,TBD,TODO,
-docs/history/guides/section6-split-developer-guide.md,TBD,TODO,
-docs/history/guides/section7-split-developer-guide.md,TBD,TODO,
-docs/history/guides/section7f-elasticworkerpool-developer-guide.md,TBD,TODO,
-docs/history/guides/structural-surgery-developer-guide.md,TBD,TODO,
-docs/history/plans/analysis-batching-plan.md,TBD,TODO,
-docs/history/plans/multigate-blueprint.md,TBD,TODO,
-docs/history/plans/multigate-status-and-roadmap.md,TBD,TODO,
-docs/history/plans/visual-batching-plan.md,TBD,TODO,
-docs/history/reference/functions-list.xlsx,TBD,TODO,
-docs/history/reference/latency-by-api-method-median.csv,TBD,TODO,
-docs/history/reference/modularization-record.md,TBD,TODO,
-docs/history/testing/5c-i-closure-checklist.md,TBD,TODO,
-docs/history/testing/audit-checklist.md,TBD,TODO,
-docs/history/testing/phase1-3-test-checklist.md,TBD,TODO,
-docs/history/testing/section7-verification-checklist.md,TBD,TODO,
-docs/history/version_report.pdf,TBD,TODO,
-docs/versions/README.md,TBD,TODO,
-docs/versions/v01.md,TBD,TODO,
-docs/versions/v02.md,TBD,TODO,
-docs/versions/v03.md,TBD,TODO,
-docs/versions/v04.md,TBD,TODO,
-docs/versions/v05.md,TBD,TODO,
-docs/versions/v06.md,TBD,TODO,
-docs/versions/v07.md,TBD,TODO,
-docs/versions/v08.md,TBD,TODO,
-docs/versions/v09.md,TBD,TODO,
-docs/versions/v10.md,TBD,TODO,
-docs/versions/v11.md,TBD,TODO,
-docs/versions/v12.md,TBD,TODO,
-docs/versions/v13.md,TBD,TODO,
-docs/versions/v14.md,TBD,TODO,
-docs/versions/v15.md,TBD,TODO,
-docs/versions/v16.md,TBD,TODO,
-docs/versions/v17.md,TBD,TODO,
-docs/versions/v18.md,TBD,TODO,
-docs/versions/v19.md,TBD,TODO,
-docs/versions/v20.md,TBD,TODO,
-docs/versions/v21.md,TBD,TODO,
-docs/versions/v22.md,TBD,TODO,
-docs/versions/v23.md,TBD,TODO,
-docs/versions/v24.md,TBD,TODO,
-docs/versions/v25.md,TBD,TODO,
-docs/versions/v26.md,TBD,TODO,
-docs/versions/v27.md,TBD,TODO,
-docs/versions/v28.md,TBD,TODO,
-docs/versions/v29.md,TBD,TODO,
-docs/versions/v30.md,TBD,TODO,
-docs/versions/v31.md,TBD,TODO,
-docs/versions/v32.md,TBD,TODO,
-docs/versions/v33.md,TBD,TODO,
-docs/versions/v34.md,TBD,TODO,
-docs/versions/v35.md,TBD,TODO,
-docs/versions/v36.md,TBD,TODO,
-docs/versions/v37.md,TBD,TODO,
-docs/versions/v38.md,TBD,TODO,
-docs/versions/v39.md,TBD,TODO,
-docs/versions/v40.md,TBD,TODO,
-docs/versions/v41.md,TBD,TODO,
-docs/versions/v42.md,TBD,TODO,
-docs/versions/v43.md,TBD,TODO,
-docs/versions/v44.md,TBD,TODO,
-docs/versions/v45.md,TBD,TODO,
-docs/versions/v46.md,TBD,TODO,
-docs/versions/v47.md,TBD,TODO,
-docs/versions/v48.md,TBD,TODO,
-docs/versions/v49.md,TBD,TODO,
-docs/versions/v50.md,TBD,TODO,
-docs/versions/v51.md,TBD,TODO,
-docs/versions/v52.md,TBD,TODO,
-docs/versions/v53.md,TBD,TODO,
-docs/versions/v54.md,TBD,TODO,
-docs/versions/v55.md,TBD,TODO,
-docs/versions/v56.md,TBD,TODO,
-docs/versions/v57.md,TBD,TODO,
-docs/versions/v58.md,TBD,TODO,
-docs/versions/v59.md,TBD,TODO,
-docs/versions/v60.md,TBD,TODO,
-docs/versions/v61.md,TBD,TODO,
-docs/versions/v62.md,TBD,TODO,
-docs/versions/v63.md,TBD,TODO,
-docs/versions/v64.md,TBD,TODO,
-docs/versions/v65.md,TBD,TODO,
-docs/versions/v66.md,TBD,TODO,
-docs/versions/v67.md,TBD,TODO,
-docs/versions/v68.md,TBD,TODO,
-docs/versions/v69.md,TBD,TODO,
-docs/versions/v70.md,TBD,TODO,
-docs/versions/v71.md,TBD,TODO,
-docs/versions/v72.md,TBD,TODO,
-gate_visualizer/README.md,TBD,TODO,
-gate_visualizer/core/__init__.py,TBD,TODO,
-gate_visualizer/core/debug_log.py,TBD,TODO,
-gate_visualizer/core/log_parser.py,TBD,TODO,
-gate_visualizer/core/models.py,TBD,TODO,
-gate_visualizer/core/sim_engine.py,TBD,TODO,
-gate_visualizer/gui/__init__.py,TBD,TODO,
-gate_visualizer/gui/aimd_panel.py,TBD,TODO,
-gate_visualizer/gui/app.py,TBD,TODO,
-gate_visualizer/gui/chart_canvas.py,TBD,TODO,
-gate_visualizer/gui/combined_pipeline_canvas.py,TBD,TODO,
-gate_visualizer/gui/console_panel.py,TBD,TODO,
-gate_visualizer/gui/controls_panel.py,TBD,TODO,
-gate_visualizer/gui/gauge_panel.py,TBD,TODO,
-gate_visualizer/gui/pipeline_canvas.py,TBD,TODO,
-gate_visualizer/gui/run_panel.py,TBD,TODO,
-gate_visualizer/gui/theme.py,TBD,TODO,
-gate_visualizer/main.py,TBD,TODO,
-gate_visualizer/requirements.txt,TBD,TODO,
-gui.py,TBD,TODO,
-gui_stop_controller.py,TBD,TODO,
-icl_handlers/__init__.py,TBD,TODO,
-icl_handlers/restart_server_instance.py,TBD,TODO,
-icl_handlers/shutdown_server_instance.py,TBD,TODO,
-icl_handlers/start_server_instance.py,TBD,TODO,
-icl_loader.py,TBD,TODO,
-initiator.py,TBD,TODO,
-main.py,TBD,TODO,
-rect.py,TBD,TODO,
-run.bat,TBD,TODO,
-scl_handlers/__init__.py,TBD,TODO,
-scl_handlers/_drain_wait.py,TBD,TODO,
-scl_handlers/_icl_bridge.py,TBD,TODO,
-scl_handlers/_pid_lock.py,TBD,TODO,
-scl_handlers/force_restart_server.py,TBD,TODO,
-scl_handlers/force_shutdown.py,TBD,TODO,
-scl_handlers/force_startup.py,TBD,TODO,
-scl_handlers/shutdown_layer1.py,TBD,TODO,
-scl_handlers/shutdown_server.py,TBD,TODO,
-scl_handlers/start_server.py,TBD,TODO,
-scl_handlers/start_server_room.py,TBD,TODO,
-setup.py,TBD,TODO,
-sync_engine/__init__.py,TBD,TODO,
-sync_engine/apply_ops.py,TBD,TODO,
-sync_engine/calibration.py,TBD,TODO,
-sync_engine/catch_up.py,TBD,TODO,
-sync_engine/config.py,TBD,TODO,
-sync_engine/drive_client.py,TBD,TODO,
-sync_engine/engine_settings.py,TBD,TODO,
-sync_engine/firebase_client.py,TBD,TODO,
-sync_engine/fleet_client.py,TBD,TODO,
-sync_engine/gate.py,TBD,TODO,
-sync_engine/indexed_store.py,TBD,TODO,
-sync_engine/infra_stream.py,TBD,TODO,
-sync_engine/inventory.py,TBD,TODO,
-sync_engine/janitor.py,TBD,TODO,
-sync_engine/journal.py,TBD,TODO,
-sync_engine/lifecycle.py,TBD,TODO,
-sync_engine/pending.py,TBD,TODO,
-sync_engine/pending_resume.py,TBD,TODO,
-sync_engine/readiness.py,TBD,TODO,
-sync_engine/reconciliation.py,TBD,TODO,
-sync_engine/replay.py,TBD,TODO,
-sync_engine/run_state.py,TBD,TODO,
-sync_engine/state.py,TBD,TODO,
-sync_engine/stop_status.py,TBD,TODO,
-sync_engine/stream_bridge.py,TBD,TODO,
-sync_engine/sync_ops.py,TBD,TODO,
-sync_engine/thread_registry.py,TBD,TODO,
-sync_engine/throttle_monitor.py,TBD,TODO,
-sync_engine/transfer.py,TBD,TODO,
-sync_engine/transfer_control.py,TBD,TODO,
-sync_engine/utils.py,TBD,TODO,
-sync_engine/watcher.py,TBD,TODO,
-sync_engine/worker_pool.py,TBD,TODO,
-system_actions.py,TBD,TODO,
-tests/_crash_child.py,TBD,TODO,
-tests/conftest.py,TBD,TODO,
-tests/test_6d5_fixes.py,TBD,TODO,
-tests/test_apply_ops_section1f.py,TBD,TODO,
-tests/test_apply_ops_section1i.py,TBD,TODO,
-tests/test_apply_ops_section6c.py,TBD,TODO,
-tests/test_apply_ops_staging.py,TBD,TODO,
-tests/test_calibration_section5a.py,TBD,TODO,
-tests/test_calibration_section5c_ii.py,TBD,TODO,
-tests/test_catch_up.py,TBD,TODO,
-tests/test_concurrency_fix.py,TBD,TODO,
-tests/test_crash_recovery_process.py,TBD,TODO,
-tests/test_engine_lifecycle.py,TBD,TODO,
-tests/test_fleet_section3.py,TBD,TODO,
-tests/test_gate_section2.py,TBD,TODO,
-tests/test_gate_section6a.py,TBD,TODO,
-tests/test_gui_stop_controller.py,TBD,TODO,
-tests/test_gui_stop_smoke.py,TBD,TODO,
-tests/test_icl_drain_progress.py,TBD,TODO,
-tests/test_pending_desk.py,TBD,TODO,
-tests/test_pending_stop_resume.py,TBD,TODO,
-tests/test_phase1_download_baseline.py,TBD,TODO,
-tests/test_phase1_resize_under_load.py,TBD,TODO,
-tests/test_pool_resize_real_concurrency.py,TBD,TODO,
-tests/test_pool_split_section5c_i.py,TBD,TODO,
-tests/test_readiness_gate.py,TBD,TODO,
-tests/test_replay_after_crash.py,TBD,TODO,
-tests/test_run_state.py,TBD,TODO,
-tests/test_scl_drain_wait.py,TBD,TODO,
-tests/test_shutdown_real_transfers.py,TBD,TODO,
-tests/test_state_sync_dispatch_pool.py,TBD,TODO,
-tests/test_stop_closer.py,TBD,TODO,
-tests/test_surgery.py,TBD,TODO,
-tests/test_sync_ops_section1e.py,TBD,TODO,
-tests/test_sync_ops_section1j.py,TBD,TODO,
-tests/test_thread_registry.py,TBD,TODO,
-tests/test_throttle_monitor_section1g.py,TBD,TODO,
-tests/test_throttle_monitor_section1j3.py,TBD,TODO,
-tests/test_throttle_monitor_section4b.py,TBD,TODO,
-tests/test_throttle_monitor_section6b.py,TBD,TODO,
-tests/test_throttle_monitor_section7a.py,TBD,TODO,
-tests/test_throttle_monitor_section7b.py,TBD,TODO,
-tests/test_throttle_monitor_section7c.py,TBD,TODO,
-tests/test_units_section5b_ii.py,TBD,TODO,
-tests/test_worker_pool.py,TBD,TODO,
-tests/test_worker_pool_badges.py,TBD,TODO,
-tests/test_worker_pool_shrink_under_backlog.py,TBD,TODO,
-tests/test_worker_pool_shutdown.py,TBD,TODO,
-threads.py,TBD,TODO,
-tools/check_docs.py,TBD,TODO,
-vtest_race_suite.py,TBD,TODO,
+.github/pull_request_template.md,D1,TODO,project support file
+.github/workflows/docs.yml,D1,TODO,project support file
+.gitignore,D1,TODO,project support file
+CHANGELOG.md,D1,TODO,project support file
+CONTRIBUTING.md,D1,TODO,project support file
+GITHUB_UPDATES.md,D1,TODO,project support file
+JOURNEY.md,D1,TODO,project support file
+LICENSE,D1,TODO,project support file
+MODULARIZATION.md,D1,TODO,project support file
+README.md,D1,TODO,project support file
+RUN_ALL_6D4.bat,D1,TODO,project support file
+auto_6d4.py,D2,TODO,real-device test driver
+auto_6d4_gui.py,D2,TODO,real-device test driver
+cc_bridge.py,D2,TODO,local socket; security (F-009)
+command_center.py,D2,TODO,remote command writer; security
+core.py,D2,TODO,facade over engine
+debug_logger.py,D2,TODO,"logging on the hot path, run-log source"
+docs/DOCS_BY_VERSION.md,D1,TODO,document: claims only; content not read in A1
+docs/README.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/.gitattributes,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/MPSAS_Diagrams_Report.xlsx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/MPSAS_Organization_Report.xlsx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-27-58_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-33-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-11-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-16-57_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-21-46_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_04-39-35_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_05-00-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_09-36-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_16-39-34_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-04_13-43-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-07_09-02-52_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-08_08-56-24_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-12_14-57-04_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/VB-A1_ALL_apply_ops_calibration_config_2026-09-25_13-40-14.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/VB-A2_ALL_drive_firebase_fleet_2026-09-25_13-45-22.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/VB-A4_ALL_inventory_janitor_2026-09-25_13-49-28.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_CORRECTED_2026-09-26_01-22-25.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2 (1)_2026-09-26_18-41-37.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2_2026-09-26_18-40-21.mmd,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/README.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/2026-04-26_17-33-52_MPSAS_2026-12-28_03-59-24.drawio,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-01-37_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-08-00_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/2026-10-12_14-59-07_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.png,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.svg,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.xml,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/XML/Untitled Diagram.drawio_2026-12-28_03-48-39.xml,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-05-05_17-34-01_Latency_by_API_method_median.csv,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-04_11-10-22_MPSAS_5_Version_Audit_Report.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-14_09-37-03_MPSAS_Logging_Pipeline_Fix_Guide.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-14_10-11-28_MPSAS_Sync_Audit_Report.pdf,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-14_15-17-12_MPSAS_multigate_blueprint.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-15_09-20-17_MPSAS_Dynamic_MultiGate_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-15_11-20-06_MPSAS_Section4_Split_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-15_12-47-10_MPSAS_Real_Hardware_Test_Guide.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-15_20-59-01_MPSAS_v25.4E_Real_World_Sync_Audit_Report.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-16_10-23-28_MPSAS_Sender_Receiver_Audit_Report.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-16_11-14-57_MPSAS_Section5_RootCause_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-16_12-32-01_MPSAS_Section5C_Split_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-16_19-55-34_MPSAS_5C-i_Closure_Checklist.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-16_21-07-34_MPSAS_Section5B-ii_BDP_Lane_Derivation_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-17_07-25-25_MPSAS_Full_Audit_Report.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-17_09-32-01_MPSAS_Section6_Split_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-17_11-05-52_MPSAS_Section7_Split_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-17_19-37-54_MPSAS_Issue1_O1_NameIndex_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-18_07-03-30_MPSAS_Section7_Real_Hardware_Verification_Checklist.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-18_07-32-08_MPSAS_test_gui.py,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-18_08-47-11_MPSAS_Section7_Real_Hardware_Verification_Checklist_FILLED.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-19_07-58-42_MPSAS_Issue4_NameIndex_BypassPoints_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-19_07-58-43_MPSAS_Issue4_Fix_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-19_09-37-36_MPSAS_Structural_Surgery_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-19_17-49-32_MPSAS_Section7F_ElasticWorkerPool_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-19_18-34-09_MPSAS_Concurrency_Fix_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-19_19-06-48_MPSAS_test_gui.py,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-20_08-24-18_MPSAS_Section7_Real_Hardware_Verification_Checklist_LATEST.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-07-20_10-41-52_MPSAS_MultiGate_Adaptive_Throttling_Developer_Reference.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-08-23_14-12-34_MultiGate_Status_and_Roadmap.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-08-23_14-12-39_MultiGate_Status_and_Roadmap.pdf,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-08-23_14-22-15_MPSAS_Phase1_Developer_Guide.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-08-25_05-05-06_MPSAS_Phase1_DevGuide_Section1J_Addendum.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-08-25_05-23-05_MPSAS_Phase1_DevGuide_Section1J_Subsections.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-08-25_06-47-26_MPSAS_Phase1-3_Test_Checklist.docx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_ANALYSIS_BATCHING_PLAN.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_AUDIT_CHECKLIST.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-09-26_13-20-29_MPSAS_functions_list.xlsx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-09-30_09-24-13_MPSAS_functions_list.xlsx,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-10-01_11-03-52_MPSAS_Certificate_of_Audit_Completion.pdf,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-10-02_10-21-35_MPSAS_VISUAL_BATCHING_PLAN.md,D1,TODO,document: claims only; content not read in A1
+docs/archive/local-copy-2026-12-28/files/2026-10-12_05-42-33_MPSAS_VISUAL_MASTER.png,D1,TODO,document: claims only; content not read in A1
+docs/current/architecture.md,D1,TODO,document: claims only; content not read in A1
+docs/current/flowcharts.md,D1,TODO,document: claims only; content not read in A1
+docs/current/multigate-adaptive-throttling-developer-reference.md,D2,TODO,claims about the focus; input to A2
+docs/current/real-hardware-test-guide.md,D2,TODO,test procedure; input to A2
+docs/current/stop-and-recovery-modules.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a1-a4-combined.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a1-a4-combined.mmd,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a1.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a1.mmd,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a2.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a2.mmd,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a4.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/function-batches/a4.mmd,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/overview/MPSAS.drawio.html,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/overview/MPSAS.drawio.png,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/overview/mpsas-overview.drawio,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/README.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a1.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a2.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a3.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a4.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a5.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a6.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a7.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a8.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/a9.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/b1.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/c1.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/parts/global-state.md,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/visual-master.drawio,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/visual-master.mmd,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/visual-master.png,D1,TODO,document: claims only; content not read in A1
+docs/diagrams/visual-master/visual-master.svg,D1,TODO,document: claims only; content not read in A1
+docs/governance/DOCUMENTATION_POLICY.md,D1,TODO,document: claims only; content not read in A1
+docs/governance/DOCUMENT_REGISTER.md,D1,TODO,document: claims only; content not read in A1
+docs/governance/GAP_LIST.md,D1,TODO,document: claims only; content not read in A1
+docs/governance/VERSION_NOTE_TEMPLATE.md,D1,TODO,document: claims only; content not read in A1
+docs/history/audits/5-version-audit-report.md,D1,TODO,document: claims only; content not read in A1
+docs/history/audits/certificate-of-audit-completion.pdf,D1,TODO,document: claims only; content not read in A1
+docs/history/audits/full-audit-report.md,D1,TODO,document: claims only; content not read in A1
+docs/history/audits/sender-receiver-audit-report.md,D1,TODO,document: claims only; content not read in A1
+docs/history/audits/sync-audit-report.pdf,D1,TODO,document: claims only; content not read in A1
+docs/history/audits/v25.4e-real-world-sync-audit-report.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/concurrency-fix-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/dynamic-multigate-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/issue1-o1-nameindex-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/issue4-fix-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/issue4-nameindex-bypasspoints-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/logging-pipeline-fix-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/phase1-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/phase1-devguide-section1j-addendum.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/phase1-devguide-section1j-subsections.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/section4-split-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/section5-rootcause-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/section5b-ii-bdp-lane-derivation-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/section5c-split-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/section6-split-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/section7-split-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/section7f-elasticworkerpool-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/guides/structural-surgery-developer-guide.md,D1,TODO,document: claims only; content not read in A1
+docs/history/plans/analysis-batching-plan.md,D1,TODO,document: claims only; content not read in A1
+docs/history/plans/multigate-blueprint.md,D1,TODO,document: claims only; content not read in A1
+docs/history/plans/multigate-status-and-roadmap.md,D1,TODO,document: claims only; content not read in A1
+docs/history/plans/visual-batching-plan.md,D1,TODO,document: claims only; content not read in A1
+docs/history/reference/functions-list.xlsx,D1,TODO,document: claims only; content not read in A1
+docs/history/reference/latency-by-api-method-median.csv,D1,TODO,document: claims only; content not read in A1
+docs/history/reference/modularization-record.md,D1,TODO,document: claims only; content not read in A1
+docs/history/testing/5c-i-closure-checklist.md,D1,TODO,document: claims only; content not read in A1
+docs/history/testing/audit-checklist.md,D1,TODO,document: claims only; content not read in A1
+docs/history/testing/phase1-3-test-checklist.md,D1,TODO,document: claims only; content not read in A1
+docs/history/testing/section7-verification-checklist.md,D1,TODO,document: claims only; content not read in A1
+docs/history/version_report.pdf,D1,TODO,document: claims only; content not read in A1
+docs/versions/README.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v01.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v02.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v03.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v04.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v05.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v06.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v07.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v08.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v09.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v10.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v11.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v12.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v13.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v14.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v15.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v16.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v17.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v18.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v19.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v20.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v21.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v22.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v23.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v24.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v25.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v26.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v27.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v28.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v29.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v30.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v31.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v32.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v33.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v34.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v35.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v36.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v37.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v38.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v39.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v40.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v41.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v42.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v43.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v44.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v45.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v46.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v47.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v48.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v49.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v50.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v51.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v52.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v53.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v54.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v55.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v56.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v57.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v58.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v59.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v60.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v61.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v62.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v63.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v64.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v65.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v66.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v67.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v68.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v69.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v70.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v71.md,D1,TODO,document: claims only; content not read in A1
+docs/versions/v72.md,D1,TODO,document: claims only; content not read in A1
+gate_visualizer/README.md,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/core/__init__.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/core/debug_log.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/core/log_parser.py,D2,TODO,reads throttle logs (possible evidence tool)
+gate_visualizer/core/models.py,D2,TODO,data model for those logs
+gate_visualizer/core/sim_engine.py,D2,TODO,replay model
+gate_visualizer/gui/__init__.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/aimd_panel.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/app.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/chart_canvas.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/combined_pipeline_canvas.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/console_panel.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/controls_panel.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/gauge_panel.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/pipeline_canvas.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/run_panel.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/gui/theme.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/main.py,D1,TODO,standalone visualiser; not imported by the app
+gate_visualizer/requirements.txt,D1,TODO,standalone visualiser; not imported by the app
+gui.py,D2,TODO,starts and stops engine
+gui_stop_controller.py,D2,TODO,stop control
+icl_handlers/__init__.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+icl_handlers/restart_server_instance.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+icl_handlers/shutdown_server_instance.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+icl_handlers/start_server_instance.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+icl_loader.py,D2,TODO,runs remote commands; security
+initiator.py,D2,TODO,"process control, remote commands; security"
+main.py,D1,TODO,project support file
+rect.py,D1,TODO,project support file
+run.bat,D1,TODO,project support file
+scl_handlers/__init__.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/_drain_wait.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/_icl_bridge.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/_pid_lock.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/force_restart_server.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/force_shutdown.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/force_startup.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/shutdown_layer1.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/shutdown_server.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/start_server.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+scl_handlers/start_server_room.py,D2,TODO,starts/stops engine or process; unfinished files at risk
+setup.py,D2,TODO,installs packages at start; security
+sync_engine/__init__.py,D2,TODO,public facade
+sync_engine/apply_ops.py,D3,TODO,"receiver samples, retries, pools"
+sync_engine/calibration.py,D3,TODO,starting values and ceilings
+sync_engine/catch_up.py,D2,TODO,recovery: missed files
+sync_engine/config.py,D3,TODO,constants and limits
+sync_engine/drive_client.py,D3,TODO,how Drive errors are retried and reported
+sync_engine/engine_settings.py,D2,TODO,drain and stall settings
+sync_engine/firebase_client.py,D3,TODO,transactions used by leases
+sync_engine/fleet_client.py,D3,TODO,"shared tokens, cooldown, leases"
+sync_engine/gate.py,D3,TODO,AIMD gates and lane maths
+sync_engine/indexed_store.py,D2,TODO,inventory storage
+sync_engine/infra_stream.py,D2,TODO,"Firebase streams, checkpoints"
+sync_engine/inventory.py,D2,TODO,file records and integrity
+sync_engine/janitor.py,D2,TODO,times out transfers
+sync_engine/journal.py,D2,TODO,change journal
+sync_engine/lifecycle.py,D3,TODO,pool close/reopen around stop and restart
+sync_engine/pending.py,D2,TODO,saved unfinished work
+sync_engine/pending_resume.py,D2,TODO,resumes saved work
+sync_engine/readiness.py,D2,TODO,"waits before upload, affects rate"
+sync_engine/reconciliation.py,D2,TODO,repairs differences
+sync_engine/replay.py,D2,TODO,replays journal
+sync_engine/run_state.py,D2,TODO,clean-stop marker
+sync_engine/state.py,D3,TODO,"pools, gate samples, completion rates"
+sync_engine/stop_status.py,D2,TODO,stop progress
+sync_engine/stream_bridge.py,D2,TODO,receiver intake queue
+sync_engine/sync_ops.py,D3,TODO,"sender samples, retries, pools"
+sync_engine/thread_registry.py,D3,TODO,worker identity during resize
+sync_engine/throttle_monitor.py,D3,TODO,control loop
+sync_engine/transfer.py,D2,TODO,"Firebase writes per chunk, counts against quota"
+sync_engine/transfer_control.py,D2,TODO,stop/force flag
+sync_engine/utils.py,D3,TODO,CPU/RAM headroom fed to admission gate
+sync_engine/watcher.py,D2,TODO,sender intake
+sync_engine/worker_pool.py,D3,TODO,resized pools (actuator)
+system_actions.py,D2,TODO,remote action table
+tests/_crash_child.py,D2,TODO,tests: check they can detect faults
+tests/conftest.py,D2,TODO,tests: check they can detect faults
+tests/test_6d5_fixes.py,D2,TODO,tests: check they can detect faults
+tests/test_apply_ops_section1f.py,D2,TODO,tests: check they can detect faults
+tests/test_apply_ops_section1i.py,D2,TODO,tests: check they can detect faults
+tests/test_apply_ops_section6c.py,D2,TODO,tests: check they can detect faults
+tests/test_apply_ops_staging.py,D2,TODO,tests: check they can detect faults
+tests/test_calibration_section5a.py,D2,TODO,tests: check they can detect faults
+tests/test_calibration_section5c_ii.py,D2,TODO,tests: check they can detect faults
+tests/test_catch_up.py,D2,TODO,tests: check they can detect faults
+tests/test_concurrency_fix.py,D2,TODO,tests: check they can detect faults
+tests/test_crash_recovery_process.py,D2,TODO,tests: check they can detect faults
+tests/test_engine_lifecycle.py,D2,TODO,tests: check they can detect faults
+tests/test_fleet_section3.py,D2,TODO,tests: check they can detect faults
+tests/test_gate_section2.py,D2,TODO,tests: check they can detect faults
+tests/test_gate_section6a.py,D2,TODO,tests: check they can detect faults
+tests/test_gui_stop_controller.py,D2,TODO,tests: check they can detect faults
+tests/test_gui_stop_smoke.py,D2,TODO,tests: check they can detect faults
+tests/test_icl_drain_progress.py,D2,TODO,tests: check they can detect faults
+tests/test_pending_desk.py,D2,TODO,tests: check they can detect faults
+tests/test_pending_stop_resume.py,D2,TODO,tests: check they can detect faults
+tests/test_phase1_download_baseline.py,D2,TODO,tests: check they can detect faults
+tests/test_phase1_resize_under_load.py,D2,TODO,tests: check they can detect faults
+tests/test_pool_resize_real_concurrency.py,D2,TODO,tests: check they can detect faults
+tests/test_pool_split_section5c_i.py,D2,TODO,tests: check they can detect faults
+tests/test_readiness_gate.py,D2,TODO,tests: check they can detect faults
+tests/test_replay_after_crash.py,D2,TODO,tests: check they can detect faults
+tests/test_run_state.py,D2,TODO,tests: check they can detect faults
+tests/test_scl_drain_wait.py,D2,TODO,tests: check they can detect faults
+tests/test_shutdown_real_transfers.py,D2,TODO,tests: check they can detect faults
+tests/test_state_sync_dispatch_pool.py,D2,TODO,tests: check they can detect faults
+tests/test_stop_closer.py,D2,TODO,tests: check they can detect faults
+tests/test_surgery.py,D2,TODO,tests: check they can detect faults
+tests/test_sync_ops_section1e.py,D2,TODO,tests: check they can detect faults
+tests/test_sync_ops_section1j.py,D2,TODO,tests: check they can detect faults
+tests/test_thread_registry.py,D2,TODO,tests: check they can detect faults
+tests/test_throttle_monitor_section1g.py,D2,TODO,tests: check they can detect faults
+tests/test_throttle_monitor_section1j3.py,D2,TODO,tests: check they can detect faults
+tests/test_throttle_monitor_section4b.py,D2,TODO,tests: check they can detect faults
+tests/test_throttle_monitor_section6b.py,D2,TODO,tests: check they can detect faults
+tests/test_throttle_monitor_section7a.py,D2,TODO,tests: check they can detect faults
+tests/test_throttle_monitor_section7b.py,D2,TODO,tests: check they can detect faults
+tests/test_throttle_monitor_section7c.py,D2,TODO,tests: check they can detect faults
+tests/test_units_section5b_ii.py,D2,TODO,tests: check they can detect faults
+tests/test_worker_pool.py,D2,TODO,tests: check they can detect faults
+tests/test_worker_pool_badges.py,D2,TODO,tests: check they can detect faults
+tests/test_worker_pool_shrink_under_backlog.py,D2,TODO,tests: check they can detect faults
+tests/test_worker_pool_shutdown.py,D2,TODO,tests: check they can detect faults
+threads.py,D2,TODO,starts and stops monitor and pools
+tools/check_docs.py,D1,TODO,project support file
+vtest_race_suite.py,D2,TODO,race tests

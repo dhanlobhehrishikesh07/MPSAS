@@ -1,0 +1,230 @@
+A1 trace. Static reading only (AST imports + pattern search); nothing was run.
+code commit: c4c3681f8550388f72452059bf4e4b48d7a3d2f0
+
+IMPORTS (tests omitted)
+auto_6d4.py -> command_center.py core.py system_actions.py
+auto_6d4_gui.py -> gui.py
+cc_bridge.py -> 
+command_center.py -> debug_logger.py system_actions.py
+core.py -> debug_logger.py sync_engine/__init__.py sync_engine/firebase_client.py sync_engine/state.py
+debug_logger.py -> 
+gate_visualizer/core/__init__.py -> 
+gate_visualizer/core/debug_log.py -> 
+gate_visualizer/core/log_parser.py -> gate_visualizer/core/models.py
+gate_visualizer/core/models.py -> 
+gate_visualizer/core/sim_engine.py -> gate_visualizer/core/models.py
+gate_visualizer/gui/__init__.py -> 
+gate_visualizer/gui/aimd_panel.py -> gate_visualizer/core/models.py gate_visualizer/gui/__init__.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/app.py -> gate_visualizer/gui/__init__.py gate_visualizer/gui/combined_pipeline_canvas.py gate_visualizer/gui/run_panel.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/chart_canvas.py -> gate_visualizer/core/models.py gate_visualizer/gui/__init__.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/combined_pipeline_canvas.py -> gate_visualizer/core/models.py gate_visualizer/gui/__init__.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/console_panel.py -> gate_visualizer/core/models.py gate_visualizer/gui/__init__.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/controls_panel.py -> gate_visualizer/core/sim_engine.py gate_visualizer/gui/__init__.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/gauge_panel.py -> gate_visualizer/core/models.py gate_visualizer/gui/__init__.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/pipeline_canvas.py -> gate_visualizer/core/models.py gate_visualizer/gui/__init__.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/run_panel.py -> gate_visualizer/core/log_parser.py gate_visualizer/core/models.py gate_visualizer/core/sim_engine.py gate_visualizer/gui/__init__.py gate_visualizer/gui/aimd_panel.py gate_visualizer/gui/chart_canvas.py gate_visualizer/gui/console_panel.py gate_visualizer/gui/controls_panel.py gate_visualizer/gui/gauge_panel.py gate_visualizer/gui/pipeline_canvas.py gate_visualizer/gui/theme.py
+gate_visualizer/gui/theme.py -> 
+gate_visualizer/main.py -> gate_visualizer/core/debug_log.py gate_visualizer/gui/app.py
+gui.py -> cc_bridge.py command_center.py core.py debug_logger.py gui_stop_controller.py icl_loader.py system_actions.py threads.py
+gui_stop_controller.py -> debug_logger.py sync_engine/__init__.py sync_engine/engine_settings.py
+icl_handlers/__init__.py -> 
+icl_handlers/restart_server_instance.py -> debug_logger.py icl_handlers/shutdown_server_instance.py
+icl_handlers/shutdown_server_instance.py -> debug_logger.py
+icl_handlers/start_server_instance.py -> debug_logger.py
+icl_loader.py -> debug_logger.py system_actions.py
+initiator.py -> cc_bridge.py debug_logger.py scl_handlers/__init__.py scl_handlers/start_server.py scl_handlers/start_server_room.py system_actions.py
+main.py -> debug_logger.py gui.py setup.py
+rect.py -> debug_logger.py
+scl_handlers/__init__.py -> 
+scl_handlers/_drain_wait.py -> debug_logger.py scl_handlers/__init__.py scl_handlers/_icl_bridge.py
+scl_handlers/_icl_bridge.py -> debug_logger.py system_actions.py
+scl_handlers/_pid_lock.py -> 
+scl_handlers/force_restart_server.py -> debug_logger.py scl_handlers/__init__.py scl_handlers/_drain_wait.py scl_handlers/shutdown_server.py scl_handlers/start_server.py
+scl_handlers/force_shutdown.py -> debug_logger.py scl_handlers/__init__.py scl_handlers/_drain_wait.py scl_handlers/shutdown_layer1.py scl_handlers/shutdown_server.py
+scl_handlers/force_startup.py -> debug_logger.py scl_handlers/__init__.py scl_handlers/start_server.py
+scl_handlers/shutdown_layer1.py -> debug_logger.py
+scl_handlers/shutdown_server.py -> debug_logger.py
+scl_handlers/start_server.py -> debug_logger.py scl_handlers/__init__.py scl_handlers/_pid_lock.py
+scl_handlers/start_server_room.py -> debug_logger.py scl_handlers/__init__.py scl_handlers/_pid_lock.py
+setup.py -> debug_logger.py
+sync_engine/__init__.py -> sync_engine/apply_ops.py sync_engine/calibration.py sync_engine/catch_up.py sync_engine/config.py sync_engine/drive_client.py sync_engine/engine_settings.py sync_engine/firebase_client.py sync_engine/fleet_client.py sync_engine/gate.py sync_engine/infra_stream.py sync_engine/inventory.py sync_engine/janitor.py sync_engine/journal.py sync_engine/lifecycle.py sync_engine/pending.py sync_engine/pending_resume.py sync_engine/reconciliation.py sync_engine/replay.py sync_engine/run_state.py sync_engine/state.py sync_engine/stream_bridge.py sync_engine/sync_ops.py sync_engine/throttle_monitor.py sync_engine/transfer.py sync_engine/utils.py sync_engine/watcher.py
+sync_engine/apply_ops.py -> debug_logger.py sync_engine/__init__.py sync_engine/config.py sync_engine/drive_client.py sync_engine/firebase_client.py sync_engine/inventory.py sync_engine/pending.py sync_engine/state.py sync_engine/throttle_monitor.py sync_engine/transfer.py sync_engine/transfer_control.py sync_engine/utils.py sync_engine/worker_pool.py
+sync_engine/calibration.py -> debug_logger.py sync_engine/__init__.py sync_engine/config.py sync_engine/drive_client.py sync_engine/fleet_client.py sync_engine/gate.py sync_engine/utils.py
+sync_engine/catch_up.py -> debug_logger.py sync_engine/__init__.py sync_engine/config.py sync_engine/firebase_client.py sync_engine/inventory.py sync_engine/reconciliation.py sync_engine/state.py sync_engine/watcher.py
+sync_engine/config.py -> debug_logger.py
+sync_engine/drive_client.py -> debug_logger.py sync_engine/config.py
+sync_engine/engine_settings.py -> debug_logger.py
+sync_engine/firebase_client.py -> debug_logger.py sync_engine/config.py
+sync_engine/fleet_client.py -> debug_logger.py sync_engine/firebase_client.py
+sync_engine/gate.py -> debug_logger.py
+sync_engine/indexed_store.py -> 
+sync_engine/infra_stream.py -> debug_logger.py sync_engine/config.py sync_engine/firebase_client.py sync_engine/journal.py sync_engine/state.py sync_engine/utils.py
+sync_engine/inventory.py -> debug_logger.py sync_engine/config.py sync_engine/firebase_client.py sync_engine/indexed_store.py sync_engine/utils.py
+sync_engine/janitor.py -> debug_logger.py sync_engine/config.py sync_engine/drive_client.py sync_engine/firebase_client.py sync_engine/journal.py sync_engine/reconciliation.py sync_engine/state.py sync_engine/transfer.py sync_engine/utils.py
+sync_engine/journal.py -> debug_logger.py sync_engine/config.py sync_engine/firebase_client.py sync_engine/state.py sync_engine/utils.py
+sync_engine/lifecycle.py -> debug_logger.py sync_engine/__init__.py sync_engine/apply_ops.py sync_engine/state.py sync_engine/sync_ops.py sync_engine/transfer_control.py
+sync_engine/pending.py -> debug_logger.py
+sync_engine/pending_resume.py -> debug_logger.py sync_engine/apply_ops.py sync_engine/firebase_client.py sync_engine/inventory.py sync_engine/journal.py sync_engine/pending.py sync_engine/readiness.py sync_engine/state.py sync_engine/sync_ops.py sync_engine/utils.py
+sync_engine/readiness.py -> debug_logger.py sync_engine/config.py
+sync_engine/reconciliation.py -> debug_logger.py sync_engine/apply_ops.py sync_engine/firebase_client.py sync_engine/inventory.py sync_engine/journal.py sync_engine/utils.py
+sync_engine/replay.py -> debug_logger.py sync_engine/apply_ops.py sync_engine/firebase_client.py sync_engine/journal.py sync_engine/state.py
+sync_engine/run_state.py -> debug_logger.py
+sync_engine/state.py -> debug_logger.py sync_engine/__init__.py sync_engine/calibration.py sync_engine/config.py sync_engine/gate.py sync_engine/throttle_monitor.py sync_engine/utils.py sync_engine/worker_pool.py
+sync_engine/stop_status.py -> sync_engine/__init__.py sync_engine/transfer_control.py
+sync_engine/stream_bridge.py -> debug_logger.py sync_engine/config.py sync_engine/firebase_client.py sync_engine/journal.py sync_engine/replay.py sync_engine/state.py sync_engine/transfer.py
+sync_engine/sync_ops.py -> debug_logger.py sync_engine/__init__.py sync_engine/config.py sync_engine/drive_client.py sync_engine/firebase_client.py sync_engine/inventory.py sync_engine/journal.py sync_engine/pending.py sync_engine/state.py sync_engine/transfer.py sync_engine/transfer_control.py sync_engine/utils.py
+sync_engine/thread_registry.py -> debug_logger.py
+sync_engine/throttle_monitor.py -> debug_logger.py sync_engine/__init__.py sync_engine/apply_ops.py sync_engine/calibration.py sync_engine/config.py sync_engine/fleet_client.py sync_engine/gate.py sync_engine/state.py
+sync_engine/transfer.py -> debug_logger.py sync_engine/firebase_client.py sync_engine/state.py sync_engine/utils.py
+sync_engine/transfer_control.py -> 
+sync_engine/utils.py -> debug_logger.py
+sync_engine/watcher.py -> debug_logger.py sync_engine/config.py sync_engine/inventory.py sync_engine/readiness.py sync_engine/state.py sync_engine/sync_ops.py
+sync_engine/worker_pool.py -> debug_logger.py sync_engine/thread_registry.py
+system_actions.py -> 
+threads.py -> core.py debug_logger.py sync_engine/__init__.py sync_engine/engine_settings.py sync_engine/stop_status.py
+tools/check_docs.py -> 
+vtest_race_suite.py -> sync_engine/__init__.py sync_engine/config.py sync_engine/indexed_store.py sync_engine/inventory.py sync_engine/reconciliation.py sync_engine/watcher.py
+
+FOCUS CALL SITES (file:line:text)
+sync_engine/__init__.py:29:# start_monitor() runs (see below — wired into threads.py by default),
+sync_engine/__init__.py:31:# state.resize_transfer_semaphore(get_gate4_limit()), so the live
+sync_engine/__init__.py:44:# throttle_monitor's start_monitor() IS called by default now — see
+sync_engine/__init__.py:45:# threads.py:81 (core.start_monitor(core.FLEET_POOL_KEY), unconditional
+sync_engine/__init__.py:56:# state.initialize_local_gates() <- throttle_monitor.start_monitor() <-
+sync_engine/apply_ops.py:136:# import DOWNLOAD_POOL (or a resize_download_pool() wrapper) FROM
+sync_engine/apply_ops.py:141:# [Section 1G — DONE] Landed: resize_download_pool() below, imported
+sync_engine/apply_ops.py:174:         f"Section 1G (see resize_download_pool() below).")
+sync_engine/apply_ops.py:177:def resize_download_pool(new_limit: int) -> int:
+sync_engine/apply_ops.py:179:    shaped to match state.resize_transfer_semaphore() /
+sync_engine/apply_ops.py:180:    state.resize_large_payload_semaphore() — the same "returns the new
+sync_engine/apply_ops.py:242:         "throttle_monitor.py (see resize_download_chunk_pool() below).")
+sync_engine/apply_ops.py:245:def resize_download_chunk_pool(new_limit: int) -> int:
+sync_engine/apply_ops.py:247:    same named-wrapper shape as resize_download_pool() immediately
+sync_engine/apply_ops.py:467:    accepted = DOWNLOAD_POOL.submit(
+sync_engine/apply_ops.py:608:      - report_chunk_result("disk_io", ...) is called exactly ONCE per
+sync_engine/apply_ops.py:631:            report_chunk_result("disk_io", False, 0.0)  # exactly ONE
+sync_engine/apply_ops.py:641:            report_chunk_result("disk_io", True, write_latency_ms)
+sync_engine/apply_ops.py:651:                report_chunk_result("disk_io", False, 0.0)
+sync_engine/apply_ops.py:668:            report_chunk_result("disk_io", False, write_latency_ms)
+sync_engine/apply_ops.py:807:                        report_chunk_result("bandwidth", False, (time.monotonic() - t_net_start) * 1000.0)
+sync_engine/apply_ops.py:813:                        report_chunk_result("bandwidth", False, net_latency_ms)
+sync_engine/apply_ops.py:818:                        report_chunk_result("bandwidth", False, net_latency_ms)
+sync_engine/apply_ops.py:822:                    report_chunk_result("bandwidth", True, net_latency_ms)
+sync_engine/apply_ops.py:882:                    DOWNLOAD_CHUNK_POOL.submit(_dispatch_chunk, i, g, h)
+sync_engine/apply_ops.py:915:                    _adjust_velocity(False)
+sync_engine/apply_ops.py:918:                _adjust_velocity(True)
+sync_engine/apply_ops.py:921:                # _run_tick() reads this every tick (start_monitor() runs
+sync_engine/apply_ops.py:927:                record_file_completed(chunk_count=total_chunks, byte_count=byte_count)
+sync_engine/apply_ops.py:934:                _adjust_velocity(False)
+sync_engine/calibration.py:17:start_monitor() calls at the start of every monitor run — and
+sync_engine/calibration.py:18:threads.py:81 calls start_monitor() unconditionally on every server
+sync_engine/calibration.py:35:_fleet_cooldown_active() now calls fleet_client.is_global_cooldown_active()
+sync_engine/calibration.py:351:    really does call fleet_client.is_global_cooldown_active(project) when
+sync_engine/calibration.py:363:    return fleet_client.is_global_cooldown_active(project)
+sync_engine/calibration.py:509:    feeding the result into report_chunk_result("bandwidth", ...) — this
+sync_engine/config.py:314:# monitor's first tick overwrites it via resize_transfer_semaphore(
+sync_engine/fleet_client.py:18:  * 3.3 — `try_lease()`, a bounded token-bucket lease extending the existing
+sync_engine/fleet_client.py:20:  * 3.4 — `write_global_cooldown()` / `is_global_cooldown_active()`, the
+sync_engine/fleet_client.py:23:  * 3.5 — `compute_resume_delay()`, the jitter-on-re-increase formula,
+sync_engine/fleet_client.py:35:every tick — init_fleet_quota() (on start_monitor()), is_global_cooldown_
+sync_engine/fleet_client.py:36:active(), try_lease(), apply_token_refill(), write_heartbeat(), and
+sync_engine/fleet_client.py:37:reclaim_stale_leases() — and start_monitor() itself runs by default from
+sync_engine/fleet_client.py:44:  * 3.5 — `compute_resume_delay()` is implemented and unit-tested in
+sync_engine/fleet_client.py:146:# apply_token_refill()'s fallback paths below.
+sync_engine/fleet_client.py:257:def try_lease(project: str, requested: int) -> int:
+sync_engine/fleet_client.py:273:        log.warning(f"[Fleet] try_lease({project}, requested={requested}): "
+sync_engine/fleet_client.py:293:        log.warning(f"[Fleet] try_lease({project}, requested={requested}): "
+sync_engine/fleet_client.py:330:def apply_token_refill(project: str, elapsed_seconds: float,
+sync_engine/fleet_client.py:362:        log.warning(f"[Fleet] apply_token_refill({project}): transaction "
+sync_engine/fleet_client.py:365:    log.debug(f"[Fleet] apply_token_refill({project}): +{refill_amount:.2f} "
+sync_engine/fleet_client.py:375:def write_global_cooldown(project: str, duration_seconds: float, reason: str = "") -> bool:
+sync_engine/fleet_client.py:383:        log.warning(f"[Fleet] write_global_cooldown({project}): could not "
+sync_engine/fleet_client.py:403:def is_global_cooldown_active(project: str) -> bool:
+sync_engine/fleet_client.py:415:        log.warning(f"[Fleet] is_global_cooldown_active({project}): cooldown "
+sync_engine/fleet_client.py:420:    log.debug(f"[Fleet] is_global_cooldown_active({project}): until={until_ms} "
+sync_engine/fleet_client.py:429:def compute_resume_delay(base_tick_interval: float,
+sync_engine/gate.py:16:    constructor, record_sample(), and evaluate() are all real now. This is
+sync_engine/gate.py:23:    start_monitor(), which threads.py:81 calls unconditionally on every
+sync_engine/gate.py:346:        # (e.g. only 4 record_sample() calls in ~19 minutes on real
+sync_engine/gate.py:351:        self.ewma_p95_seconds = None       # live EWMA estimate, updated every record_sample()
+sync_engine/gate.py:357:        self.samples_seen = 0              # total record_sample() calls ever, NOT bounded by
+sync_engine/gate.py:362:        # Wall-clock (monotonic) timestamp of the most recent record_sample()
+sync_engine/gate.py:389:        Once record_sample() fills the rolling window (the existing
+sync_engine/gate.py:455:    def record_sample(self, ok: bool, latency_ms: float) -> None:
+sync_engine/gate.py:479:        log.debug(f"[Gate:{self.name}] record_sample(ok={ok}, "
+sync_engine/state.py:30:    here, resizable via resize_sync_dispatch_pool() below, but nothing
+sync_engine/state.py:62:    that call). _adjust_velocity() reports into LOCAL_GATES["admission"]
+sync_engine/state.py:86:# Roadmap.docx, Phase 1, Step 2. resize_transfer_semaphore()'s external
+sync_engine/state.py:116:# resize_transfer_semaphore() below, in lockstep with TRANSFER_SEMAPHORE.
+sync_engine/state.py:126:def resize_transfer_semaphore(new_limit: int) -> int:
+sync_engine/state.py:181:# resize_large_payload_semaphore() — done as its own session/its own diff
+sync_engine/state.py:235:# resize_large_payload_semaphore() below — same reason _current_lanes is
+sync_engine/state.py:243:def resize_large_payload_semaphore(new_limit: int) -> int:
+sync_engine/state.py:246:    shrink-absorbs-in-background shape as resize_transfer_semaphore()
+sync_engine/state.py:252:    parameterized helper with resize_transfer_semaphore() — a shrink of
+sync_engine/state.py:263:    resize_transfer_semaphore().
+sync_engine/state.py:298:# LARGE_PAYLOAD_SEMAPHORE already do (see resize_transfer_semaphore()'s
+sync_engine/state.py:374:# resize_sync_dispatch_pool() below — same reason _current_lanes /
+sync_engine/state.py:382:def resize_sync_dispatch_pool(new_limit: int) -> int:
+sync_engine/state.py:387:    pools" design as resize_transfer_semaphore() / resize_large_payload_
+sync_engine/state.py:388:    semaphore() above. See resize_transfer_semaphore()'s own docstring
+sync_engine/state.py:402:    reason as resize_transfer_semaphore() / resize_large_payload_
+sync_engine/state.py:438:# start_monitor() calls initialize_local_gates() at the start of every
+sync_engine/state.py:439:# monitor run, and threads.py:81 calls start_monitor() unconditionally on
+sync_engine/state.py:541:def report_chunk_result(gate_name: str, ok: bool, latency_ms: float) -> None:
+sync_engine/state.py:551:    without changing behavior until throttle_monitor.start_monitor() is
+sync_engine/state.py:562:    gate.record_sample(ok, latency_ms)
+sync_engine/state.py:571:def record_file_completed(chunk_count: int = 1, byte_count: int = 0) -> None:
+sync_engine/state.py:576:    _rolling_window_stats()), since start_monitor() runs by default.
+sync_engine/state.py:781:def _adjust_velocity(work_done: bool):
+sync_engine/state.py:793:            log.debug(f"[State][Velocity] _adjust_velocity(work_done={work_done}, "
+sync_engine/state.py:796:            log.debug(f"[State][Velocity] _adjust_velocity(work_done={work_done}, "
+sync_engine/state.py:818:        admission_gate.record_sample(ok=(headroom >= 0.2), latency_ms=sample_latency_ms)
+sync_engine/sync_ops.py:19:                   # SYNC_DISPATCH_POOL.submit() — kept in place rather than
+sync_engine/sync_ops.py:95:        # SYNC_DISPATCH_POOL.submit() being fire-and-forget — same as the
+sync_engine/sync_ops.py:124:        accepted = SYNC_DISPATCH_POOL.submit(
+sync_engine/sync_ops.py:278:                    report_chunk_result("disk_io", False, local_latency_ms)
+sync_engine/sync_ops.py:295:            report_chunk_result("bandwidth", upload_ok, net_latency_ms)
+sync_engine/sync_ops.py:298:                report_chunk_result("disk_io", upload_ok, local_latency_ms)
+sync_engine/sync_ops.py:430:            # _run_tick() reads this every tick (start_monitor() runs
+sync_engine/sync_ops.py:432:            record_file_completed(chunk_count=total_chunks,
+sync_engine/throttle_monitor.py:22:start_monitor() at all.
+sync_engine/throttle_monitor.py:35:has happened: threads.py:81 calls core.start_monitor(core.FLEET_POOL_KEY)
+sync_engine/throttle_monitor.py:40:report_chunk_result() and record_file_completed() are correspondingly live
+sync_engine/throttle_monitor.py:42:paths, and since start_monitor() now runs by default, their target gates/
+sync_engine/throttle_monitor.py:44:practice, only in the hypothetical case where start_monitor() was never
+sync_engine/throttle_monitor.py:49:resize_transfer_semaphore(get_gate4_limit()) and
+sync_engine/throttle_monitor.py:50:resize_large_payload_semaphore(large_target) calls (state.py) are joined
+sync_engine/throttle_monitor.py:51:by a third, apply_ops.resize_download_pool(get_gate4_limit()) — turning
+sync_engine/throttle_monitor.py:63:loading, since a tick only ever fires once start_monitor()'s background
+sync_engine/throttle_monitor.py:70:apply_ops.resize_download_pool(get_gate4_limit()) call is joined by a
+sync_engine/throttle_monitor.py:71:fourth, apply_ops.resize_download_chunk_pool(get_gate4_limit()) — same
+sync_engine/throttle_monitor.py:90:   gets a new resize_transfer_semaphore() (L1, same file that already owns
+sync_engine/throttle_monitor.py:100:   Gate 0 (admission) is already fed by state._adjust_velocity() from
+sync_engine/throttle_monitor.py:102:   A second, related judgment call: report_chunk_result() and
+sync_engine/throttle_monitor.py:103:   record_file_completed() are actually IMPLEMENTED in state.py (L1),
+sync_engine/throttle_monitor.py:193:pool sizing: local_derived, gate4, resize_transfer_semaphore(), and every
+sync_engine/throttle_monitor.py:313:# just name aliases so `throttle_monitor.report_chunk_result(...)` still
+sync_engine/throttle_monitor.py:429:    the last `window_seconds` of state.record_file_completed() calls.
+sync_engine/throttle_monitor.py:516:        already granted this tick (`granted`), not a second try_lease()
+sync_engine/throttle_monitor.py:552:    # (never a second try_lease() call — see docstring above). A
+sync_engine/throttle_monitor.py:576:def start_monitor(project: str, tick_interval: float = MONITOR_TICK_INTERVAL):
+sync_engine/throttle_monitor.py:582:    core.start_monitor(core.FLEET_POOL_KEY) unconditionally on every
+sync_engine/throttle_monitor.py:589:            log.debug(f"[ThrottleMonitor] start_monitor({project}): already running")
+sync_engine/throttle_monitor.py:595:            log.warning(f"[ThrottleMonitor] start_monitor({project}): "
+sync_engine/throttle_monitor.py:697:    report_chunk_result("bandwidth", ok, latency_ms)
+sync_engine/throttle_monitor.py:837:    cooldown_active = fleet_client.is_global_cooldown_active(project)
+sync_engine/throttle_monitor.py:914:    granted = fleet_client.try_lease(project, requested)
+sync_engine/throttle_monitor.py:955:    #      changes what gets requested from resize_transfer_semaphore()
+sync_engine/throttle_monitor.py:993:    resize_transfer_semaphore(get_gate4_limit())
+sync_engine/throttle_monitor.py:1003:    resize_large_payload_semaphore(large_target)
+sync_engine/throttle_monitor.py:1026:    resize_download_pool(get_gate4_limit())
+sync_engine/throttle_monitor.py:1041:    resize_download_chunk_pool(get_gate4_limit())
+sync_engine/throttle_monitor.py:1052:    #      Depends on 1J‑1 (resize_sync_dispatch_pool() existing) and
+sync_engine/throttle_monitor.py:1080:    resize_sync_dispatch_pool(get_gate4_limit())
+sync_engine/throttle_monitor.py:1085:            fleet_client.apply_token_refill(project, tick_interval * FLEET_UPKEEP_EVERY_N_TICKS)
+sync_engine/worker_pool.py:25:    state.resize_transfer_semaphore(), for the same reason: a
+sync_engine/worker_pool.py:120:    resize_transfer_semaphore()'s own docstring calls out). Workers
+sync_engine/worker_pool.py:127:    resize_transfer_semaphore(): a fully-starved pool would
+sync_engine/worker_pool.py:295:        resize_transfer_semaphore()).
+threads.py:152:                core.start_monitor(core.FLEET_POOL_KEY)

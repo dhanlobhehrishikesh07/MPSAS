@@ -5,7 +5,9 @@ F-003,S2,LEAD,,E-02,sync_engine/throttle_monitor.py _derive_small_pool_target,Ba
 F-004,S2,LEAD,,E-04,sync_engine/gate.py evaluate,Old samples can be judged again after a cooldown,,seen in a pre-audit chat review; verify in A4; shown only with no new samples
 F-005,S2,LEAD,,E-03,sync_engine/fleet_client.py apply_token_refill,"Each device refills the shared pool, so the limit may grow with device count",,seen in a pre-audit chat review; verify in A4
 F-006,S3,LEAD,,E-03,sync_engine/fleet_client.py try_lease,Active devices do not return leased tokens,,seen in a pre-audit chat review; verify in A4
-F-007,S2,LEAD,,E-02,sync_engine/fleet_client.py write_global_cooldown,No caller found for the global cooldown,,seen in a pre-audit chat review; verify in A4
+F-007,S2,LEAD,,E-02,sync_engine/fleet_client.py write_global_cooldown,No caller found for the global cooldown,,seen in a pre-audit chat review; verify in A4; A1 search: no caller outside the facade
 F-008,S4,LEAD,,E-04,sync_engine/gate.py evaluate,Increase is multiplicative although documents call it AIMD,,seen in a pre-audit chat review; verify in A4
 F-009,S1,LEAD,,,cc_bridge.py,Local bridge uses a fixed key in public code and unpickles messages,,seen in a pre-audit chat review; verify in A4
 F-010,S1,LEAD,,,service account setup,Each device holds a service account key that normally has wide access,,seen in a pre-audit chat review; verify in A4; check the access rules
+F-011,S2,LEAD,,E-01,sync_engine/state.py _adjust_velocity,"Admission gate, the only positive source for lane count, is sampled only from the receiver path and only with CPU/RAM headroom, not transfer results",,"A1 reading; if right, a send-only device never fills the window; reproduce in A4"
+F-012,S3,LEAD,,E-04,sync_engine/fleet_client.py compute_resume_delay,"Jitter delay for resuming after a cooldown has no caller, so devices may resume together",,A1 search; verify in A4
