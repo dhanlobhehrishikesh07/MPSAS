@@ -1,0 +1,23 @@
+files 364 | binary, not scanned 39 | python syntax errors 0
+private-key: 0 hits, 0 outside docs/
+google-api-key: 0 hits, 0 outside docs/
+oauth-secret: 0 hits, 0 outside docs/
+github-token: 0 hits, 0 outside docs/
+pickle-or-ipc: 3 hits, 2 outside docs/
+   cc_bridge.py:25
+   cc_bridge.py:40
+eval-exec: 0 hits, 0 outside docs/
+shell: 0 hits, 0 outside docs/
+subprocess: 23 hits, 10 outside docs/
+   auto_6d4.py:85
+   auto_6d4.py:146
+   auto_6d4.py:254
+   gui.py:2072
+   gui.py:2074
+   scl_handlers/start_server.py:40
+   scl_handlers/start_server_room.py:35
+   tests/test_crash_recovery_process.py:52
+   tests/test_crash_recovery_process.py:60
+   tests/test_sync_ops_section1j.py:139
+tls-off: 0 hits, 0 outside docs/
+unsafe-yaml: 0 hits, 0 outside docs/

@@ -1,0 +1,10 @@
+== F-029: received names become local paths
+relative name: created outside the Server folder: True
+relative name: folder outside deleted by DELETE: True
+absolute name: created outside the Server folder: True
+absolute name: folder outside deleted by DELETE: True
+== F-009: bridge client loads whatever holds the port
+code chosen by the other process ran in the client: True
+== F-030: stop command left over from a shutdown
+fields written: ['action', 'args', 'status']
+day-old stop executed by the newly started engine: True | status now: success
