@@ -1,6 +1,6 @@
 path,depth,status,note
 .github/pull_request_template.md,D1,PARTIAL,A5: pattern scan only; not read
-.github/workflows/docs.yml,D1,PARTIAL,A5: pattern scan only; not read
+.github/workflows/docs.yml,D1,DONE,A5: read and scanned
 .gitignore,D1,PARTIAL,A5: pattern scan only; not read
 CHANGELOG.md,D1,PARTIAL,A5: pattern scan only; not read
 CONTRIBUTING.md,D1,PARTIAL,A5: pattern scan only; not read
@@ -9,12 +9,12 @@ JOURNEY.md,D1,PARTIAL,A5: pattern scan only; not read
 LICENSE,D1,PARTIAL,A5: pattern scan only; not read
 MODULARIZATION.md,D1,PARTIAL,A5: pattern scan only; not read
 README.md,D1,PARTIAL,A5: pattern scan only; not read
-RUN_ALL_6D4.bat,D1,PARTIAL,A5: pattern scan only; not read
+RUN_ALL_6D4.bat,D1,DONE,A5: read and scanned
 auto_6d4.py,D2,PARTIAL,A5: pattern scan only; not read
 auto_6d4_gui.py,D2,PARTIAL,A5: pattern scan only; not read
 cc_bridge.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 command_center.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-core.py,D2,PARTIAL,A5: pattern scan only; not read
+core.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
 debug_logger.py,D2,PARTIAL,A5: pattern scan only; not read
 docs/DOCS_BY_VERSION.md,D1,PARTIAL,A5: pattern scan only; not read
 docs/README.md,D1,PARTIAL,A5: pattern scan only; not read
@@ -263,53 +263,53 @@ icl_handlers/shutdown_server_instance.py,D2,DONE,"A5: line review, scan, related
 icl_handlers/start_server_instance.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 icl_loader.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 initiator.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-main.py,D1,PARTIAL,A5: pattern scan only; not read
+main.py,D1,DONE,A5: read and scanned
 rect.py,D1,PARTIAL,A5: pattern scan only; not read
-run.bat,D1,PARTIAL,A5: pattern scan only; not read
+run.bat,D1,DONE,A5: read and scanned
 scl_handlers/__init__.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 scl_handlers/_drain_wait.py,D2,DONE,"A5: line review, scan, related tests run"
 scl_handlers/_icl_bridge.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 scl_handlers/_pid_lock.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 scl_handlers/force_restart_server.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-scl_handlers/force_shutdown.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+scl_handlers/force_shutdown.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 scl_handlers/force_startup.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 scl_handlers/shutdown_layer1.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-scl_handlers/shutdown_server.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+scl_handlers/shutdown_server.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 scl_handlers/start_server.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 scl_handlers/start_server_room.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-setup.py,D2,PARTIAL,A5: pattern scan only; not read
+setup.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
 sync_engine/__init__.py,D2,PARTIAL,A5: pattern scan only; not read
 sync_engine/apply_ops.py,D3,PARTIAL,"receiver samples, retries, pools; A3 code reading, partial for some files"
 sync_engine/calibration.py,D3,PARTIAL,"starting values and ceilings; A3 code reading, partial for some files"
-sync_engine/catch_up.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/catch_up.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/config.py,D3,PARTIAL,"constants and limits; A3 code reading, partial for some files"
 sync_engine/drive_client.py,D3,PARTIAL,"how Drive errors are retried and reported; A3 code reading, partial for some files"
-sync_engine/engine_settings.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/engine_settings.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/firebase_client.py,D3,PARTIAL,"transactions used by leases; A3 code reading, partial for some files"
 sync_engine/fleet_client.py,D3,PARTIAL,"shared tokens, cooldown, leases; A3 code reading, partial for some files"
 sync_engine/gate.py,D3,PARTIAL,"AIMD gates and lane maths; A3 code reading, partial for some files"
 sync_engine/indexed_store.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/infra_stream.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/infra_stream.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/inventory.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/janitor.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/journal.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/janitor.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
+sync_engine/journal.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
 sync_engine/lifecycle.py,D3,PARTIAL,"pool close/reopen around stop and restart; A3 code reading, partial for some files"
-sync_engine/pending.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/pending_resume.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/readiness.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/reconciliation.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/replay.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/run_state.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/pending.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
+sync_engine/pending_resume.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
+sync_engine/readiness.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
+sync_engine/reconciliation.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
+sync_engine/replay.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
+sync_engine/run_state.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/state.py,D3,PARTIAL,"pools, gate samples, completion rates; A3 code reading, partial for some files"
-sync_engine/stop_status.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/stop_status.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/stream_bridge.py,D2,PARTIAL,A5: pattern scan only; not read
 sync_engine/sync_ops.py,D3,PARTIAL,"sender samples, retries, pools; A3 code reading, partial for some files"
 sync_engine/thread_registry.py,D3,PARTIAL,"worker identity during resize; A3 code reading, partial for some files"
 sync_engine/throttle_monitor.py,D3,PARTIAL,"control loop; A3 code reading, partial for some files"
-sync_engine/transfer.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/transfer_control.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/transfer.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
+sync_engine/transfer_control.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/utils.py,D3,PARTIAL,"CPU/RAM headroom fed to admission gate; A3 code reading, partial for some files"
-sync_engine/watcher.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/watcher.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/worker_pool.py,D3,PARTIAL,"resized pools (actuator); A3 code reading, partial for some files"
 system_actions.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 tests/_crash_child.py,D2,PARTIAL,A5: pattern scan only; not read
@@ -361,5 +361,5 @@ tests/test_worker_pool_badges.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/test_worker_pool_shrink_under_backlog.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/test_worker_pool_shutdown.py,D2,PARTIAL,A5: pattern scan only; not read
 threads.py,D2,PARTIAL,A5: pattern scan only; not read
-tools/check_docs.py,D1,PARTIAL,A5: pattern scan only; not read
+tools/check_docs.py,D1,DONE,A5: read and scanned
 vtest_race_suite.py,D2,PARTIAL,A5: pattern scan only; not read

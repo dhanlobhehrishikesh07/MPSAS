@@ -1,0 +1,7 @@
+== F-033 / F-034: what the running watcher sends
+tracked file edited    -> sent: []
+tracked file renamed   -> sent: []
+control: new file      -> sent: [('create', 'new.txt')]
+== F-035: reconciliation meets a locally edited file
+content after reconciliation: b'version-1'
+copy of the edited text kept anywhere: False

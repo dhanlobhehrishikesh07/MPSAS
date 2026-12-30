@@ -1,0 +1,5 @@
+Full test suite (tests/, Linux): 470 passed, 13 skipped, 4 failed (the F-001 and F-002 files).
+Part 1 experiments A5_checks.py rerun: F-009, F-029, F-030 reproduced again.
+tools/check_docs.py: passed (81 documents).
+Git history (188 commits): 0 matches for private key, Google key/secret, GitHub token patterns;
+no file named serviceAccountKey, client_secret, token.json, .pem or .env was ever committed.
