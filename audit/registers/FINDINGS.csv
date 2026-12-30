@@ -48,3 +48,9 @@ F-046,S3,LEAD,,,sync_engine/stream_bridge.py _root_transfer_worker,"A full trans
 F-047,S4,LEAD,,,sync_engine/stream_bridge.py _merge_uuid_event,A removed transfer entry is kept in memory as None,,not reproduced; a later child update on it would raise inside the worker
 F-048,S4,CONFIRMED,reading,,gui.py _dash_refresh lines 423-427,The dash meant for an empty server list is never shown because of operator order,audit/evidence/A5c-notes.md,
 F-049,S4,CONFIRMED,reading,,gui.py _load_key,A chosen file replaces the working Firebase key before it is checked,audit/evidence/A5c-notes.md,
+F-050,S3,CONFIRMED,simulated,,"scl_handlers/start_server.py, start_server_room.py","The running check happens before the launch lock is taken, so two near-simultaneous starts can both launch main.py",audit/evidence/A5d-results.txt,
+F-051,S3,CONFIRMED,simulated,,scl_handlers/shutdown_server.py,"When stopping the process fails, current_run.pid is still deleted, so a later start can launch a second copy",audit/evidence/A5d-results.txt,"related: F-031, F-032"
+F-052,S3,CONFIRMED,simulated,,"scl_handlers/start_server.py, start_server_room.py",Start reports success without checking that main.py stayed alive,audit/evidence/A5d-results.txt,
+F-053,S2,CONFIRMED,simulated,,"command_center.py issued_at; icl_loader.py, initiator.py age check",Command age compares two computers' clocks: a sender more than 60 s behind has fresh commands refused; one ahead lets old commands run,audit/evidence/A5d-results.txt,only the refusal was run; the ahead case is from reading. Related: F-043
+F-054,S3,CONFIRMED,simulated,,cc_bridge.py run_state_server,One local client that connects and stays silent blocks the bridge for all other clients,audit/evidence/A5d-results.txt,run on Linux
+F-055,S4,CONFIRMED,reading,,setup.py REQUIRED_PACKAGES,"google-auth-httplib2 is probed through google.auth.transport, which google-auth provides, so the check passes without it",audit/evidence/A5d-results.txt,

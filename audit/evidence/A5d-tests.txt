@@ -1,0 +1,4 @@
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+3 failed, 471 passed, 13 skipped in 90.12s (0:01:30)

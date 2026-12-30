@@ -1,0 +1,7 @@
+F-050 processes launched: 2
+F-051 status: failed | pid file left: False
+F-052 status for a dead child: success
+F-053 fresh command, skewed clock: {'status': 'failed', 'result_msg': 'Stale command, ignored on reconnect.'}
+F-054 before: {'ok': 1}
+F-054 with a silent client, answered within 5 s: False
+F-055 probe for google-auth-httplib2: google.auth.transport

@@ -12,9 +12,9 @@ README.md,D1,PARTIAL,A5: pattern scan only; not read
 RUN_ALL_6D4.bat,D1,DONE,A5: read and scanned
 auto_6d4.py,D2,PARTIAL,A5: pattern scan only; not read
 auto_6d4_gui.py,D2,PARTIAL,A5: pattern scan only; not read
-cc_bridge.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-command_center.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-core.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
+cc_bridge.py,D2,DONE,A5 part 4: read in full
+command_center.py,D2,DONE,A5 part 4: read in full
+core.py,D2,DONE,A5 part 4: read in full
 debug_logger.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 docs/DOCS_BY_VERSION.md,D1,PARTIAL,A5: pattern scan only; not read
 docs/README.md,D1,PARTIAL,A5: pattern scan only; not read
@@ -257,28 +257,28 @@ gate_visualizer/main.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/requirements.txt,D1,PARTIAL,A5: pattern scan only; not read
 gui.py,D2,PARTIAL,A5: line review (comments and log lines skipped); window not run
 gui_stop_controller.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
-icl_handlers/__init__.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-icl_handlers/restart_server_instance.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+icl_handlers/__init__.py,D2,DONE,A5 part 4: read in full
+icl_handlers/restart_server_instance.py,D2,DONE,A5 part 4: read in full
 icl_handlers/shutdown_server_instance.py,D2,DONE,"A5: line review, scan, related tests run"
-icl_handlers/start_server_instance.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-icl_loader.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-initiator.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+icl_handlers/start_server_instance.py,D2,DONE,A5 part 4: read in full
+icl_loader.py,D2,DONE,A5 part 4: read in full
+initiator.py,D2,DONE,A5 part 4: read in full
 main.py,D1,DONE,A5: read and scanned
 rect.py,D1,PARTIAL,A5: pattern scan only; not read
 run.bat,D1,DONE,A5: read and scanned
-scl_handlers/__init__.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+scl_handlers/__init__.py,D2,DONE,A5 part 4: read in full
 scl_handlers/_drain_wait.py,D2,DONE,"A5: line review, scan, related tests run"
-scl_handlers/_icl_bridge.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-scl_handlers/_pid_lock.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-scl_handlers/force_restart_server.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+scl_handlers/_icl_bridge.py,D2,DONE,A5 part 4: read in full
+scl_handlers/_pid_lock.py,D2,DONE,A5 part 4: read in full
+scl_handlers/force_restart_server.py,D2,DONE,A5 part 4: read in full
 scl_handlers/force_shutdown.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-scl_handlers/force_startup.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-scl_handlers/shutdown_layer1.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+scl_handlers/force_startup.py,D2,DONE,A5 part 4: read in full
+scl_handlers/shutdown_layer1.py,D2,DONE,A5 part 4: read in full
 scl_handlers/shutdown_server.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-scl_handlers/start_server.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-scl_handlers/start_server_room.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
-setup.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
-sync_engine/__init__.py,D2,PARTIAL,A5: pattern scan only; not read
+scl_handlers/start_server.py,D2,DONE,A5 part 4: read in full
+scl_handlers/start_server_room.py,D2,DONE,A5 part 4: read in full
+setup.py,D2,DONE,A5 part 4: read in full
+sync_engine/__init__.py,D2,DONE,A5 part 4: read in full
 sync_engine/apply_ops.py,D3,PARTIAL,"receiver samples, retries, pools; A3 code reading, partial for some files"
 sync_engine/calibration.py,D3,PARTIAL,"starting values and ceilings; A3 code reading, partial for some files"
 sync_engine/catch_up.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
@@ -311,7 +311,7 @@ sync_engine/transfer_control.py,D2,DONE,"A5: line review, scan, tests run or fin
 sync_engine/utils.py,D3,PARTIAL,"CPU/RAM headroom fed to admission gate; A3 code reading, partial for some files"
 sync_engine/watcher.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/worker_pool.py,D3,PARTIAL,"resized pools (actuator); A3 code reading, partial for some files"
-system_actions.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
+system_actions.py,D2,DONE,A5 part 4: read in full
 tests/_crash_child.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/conftest.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/test_6d5_fixes.py,D2,PARTIAL,A5: pattern scan only; not read
