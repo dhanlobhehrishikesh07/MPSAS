@@ -10,8 +10,8 @@ LICENSE,D1,PARTIAL,A5: pattern scan only; not read
 MODULARIZATION.md,D1,PARTIAL,A5: pattern scan only; not read
 README.md,D1,PARTIAL,A5: pattern scan only; not read
 RUN_ALL_6D4.bat,D1,DONE,A5: read and scanned
-auto_6d4.py,D2,PARTIAL,A5: pattern scan only; not read
-auto_6d4_gui.py,D2,PARTIAL,A5: pattern scan only; not read
+auto_6d4.py,D2,DONE,A5 part 5: read in full
+auto_6d4_gui.py,D2,PARTIAL,A5 part 5: read in full; not run (needs a window and Firebase)
 cc_bridge.py,D2,DONE,A5 part 4: read in full
 command_center.py,D2,DONE,A5 part 4: read in full
 core.py,D2,DONE,A5 part 4: read in full
@@ -237,11 +237,11 @@ docs/versions/v70.md,D1,PARTIAL,A5: pattern scan only; not read
 docs/versions/v71.md,D1,PARTIAL,A5: pattern scan only; not read
 docs/versions/v72.md,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/README.md,D1,PARTIAL,A5: pattern scan only; not read
-gate_visualizer/core/__init__.py,D1,PARTIAL,A5: pattern scan only; not read
-gate_visualizer/core/debug_log.py,D1,PARTIAL,A5: pattern scan only; not read
-gate_visualizer/core/log_parser.py,D2,PARTIAL,A5: pattern scan only; not read
-gate_visualizer/core/models.py,D2,PARTIAL,A5: pattern scan only; not read
-gate_visualizer/core/sim_engine.py,D2,PARTIAL,A5: pattern scan only; not read
+gate_visualizer/core/__init__.py,D1,DONE,A5 part 5: read in full
+gate_visualizer/core/debug_log.py,D1,DONE,A5 part 5: read in full
+gate_visualizer/core/log_parser.py,D2,DONE,A5 part 5: read in full
+gate_visualizer/core/models.py,D2,DONE,A5 part 5: read in full
+gate_visualizer/core/sim_engine.py,D2,DONE,A5 part 5: read in full
 gate_visualizer/gui/__init__.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/gui/aimd_panel.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/gui/app.py,D1,PARTIAL,A5: pattern scan only; not read
@@ -253,7 +253,7 @@ gate_visualizer/gui/gauge_panel.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/gui/pipeline_canvas.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/gui/run_panel.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/gui/theme.py,D1,PARTIAL,A5: pattern scan only; not read
-gate_visualizer/main.py,D1,PARTIAL,A5: pattern scan only; not read
+gate_visualizer/main.py,D1,DONE,A5 part 5: read in full
 gate_visualizer/requirements.txt,D1,PARTIAL,A5: pattern scan only; not read
 gui.py,D2,PARTIAL,A5: line review (comments and log lines skipped); window not run
 gui_stop_controller.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
@@ -264,7 +264,7 @@ icl_handlers/start_server_instance.py,D2,DONE,A5 part 4: read in full
 icl_loader.py,D2,DONE,A5 part 4: read in full
 initiator.py,D2,DONE,A5 part 4: read in full
 main.py,D1,DONE,A5: read and scanned
-rect.py,D1,PARTIAL,A5: pattern scan only; not read
+rect.py,D1,DONE,A5 part 5: read in full; no other Python or bat file imports or starts it
 run.bat,D1,DONE,A5: read and scanned
 scl_handlers/__init__.py,D2,DONE,A5 part 4: read in full
 scl_handlers/_drain_wait.py,D2,DONE,"A5: line review, scan, related tests run"
@@ -362,4 +362,4 @@ tests/test_worker_pool_shrink_under_backlog.py,D2,PARTIAL,A5: pattern scan only;
 tests/test_worker_pool_shutdown.py,D2,PARTIAL,A5: pattern scan only; not read
 threads.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 tools/check_docs.py,D1,DONE,A5: read and scanned
-vtest_race_suite.py,D2,PARTIAL,A5: pattern scan only; not read
+vtest_race_suite.py,D2,DONE,A5 part 5: read in full

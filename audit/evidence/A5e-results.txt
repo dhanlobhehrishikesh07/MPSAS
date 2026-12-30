@@ -1,0 +1,5 @@
+vtest exit 0 | ['RESULT: 6 passed, 0 failed out of 6']
+left in the app's Server folder: ['Server/race_project', 'Server/race_project/.inventory_cache.json']
+check 5 pass = True | command status = failed | notes = []
+no run: -1 None 0.0
+empty run: -1 None 1.0
