@@ -1,0 +1,13 @@
+== F-041: half-written inventory cache
+records loaded after restart: 0
+files on disk after recovery: ['doc.txt', 'sub/doc.txt']
+sent to other devices: []
+== F-037: a journal entry that fails once
+checkpoint: 0002 | times the failed entry was tried: 1
+== F-042: device name typed in the window differs from the engine's own name
+still waited for: ['Office PC'] | transfer entry cleaned up: False
+--- control run (--control), F-041 part only ---
+== F-041 control: undamaged cache
+records loaded after restart: 2
+files on disk after recovery: ['sub/doc.txt']
+sent to other devices: []

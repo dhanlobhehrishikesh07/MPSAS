@@ -15,7 +15,7 @@ auto_6d4_gui.py,D2,PARTIAL,A5: pattern scan only; not read
 cc_bridge.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 command_center.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 core.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
-debug_logger.py,D2,PARTIAL,A5: pattern scan only; not read
+debug_logger.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 docs/DOCS_BY_VERSION.md,D1,PARTIAL,A5: pattern scan only; not read
 docs/README.md,D1,PARTIAL,A5: pattern scan only; not read
 docs/archive/local-copy-2026-12-28/.gitattributes,D1,PARTIAL,A5: pattern scan only; not read
@@ -255,8 +255,8 @@ gate_visualizer/gui/run_panel.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/gui/theme.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/main.py,D1,PARTIAL,A5: pattern scan only; not read
 gate_visualizer/requirements.txt,D1,PARTIAL,A5: pattern scan only; not read
-gui.py,D2,PARTIAL,A5: pattern scan only; not read
-gui_stop_controller.py,D2,PARTIAL,A5: pattern scan only; not read
+gui.py,D2,PARTIAL,A5: line review (comments and log lines skipped); window not run
+gui_stop_controller.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 icl_handlers/__init__.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 icl_handlers/restart_server_instance.py,D2,PARTIAL,A5: line review and scan; tests and failure cases not complete
 icl_handlers/shutdown_server_instance.py,D2,DONE,"A5: line review, scan, related tests run"
@@ -288,25 +288,25 @@ sync_engine/engine_settings.py,D2,DONE,"A5: line review, scan, tests run or find
 sync_engine/firebase_client.py,D3,PARTIAL,"transactions used by leases; A3 code reading, partial for some files"
 sync_engine/fleet_client.py,D3,PARTIAL,"shared tokens, cooldown, leases; A3 code reading, partial for some files"
 sync_engine/gate.py,D3,PARTIAL,"AIMD gates and lane maths; A3 code reading, partial for some files"
-sync_engine/indexed_store.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/indexed_store.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 sync_engine/infra_stream.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-sync_engine/inventory.py,D2,PARTIAL,A5: pattern scan only; not read
-sync_engine/janitor.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
-sync_engine/journal.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
+sync_engine/inventory.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+sync_engine/janitor.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+sync_engine/journal.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 sync_engine/lifecycle.py,D3,PARTIAL,"pool close/reopen around stop and restart; A3 code reading, partial for some files"
 sync_engine/pending.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/pending_resume.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/readiness.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-sync_engine/reconciliation.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
+sync_engine/reconciliation.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 sync_engine/replay.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/run_state.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/state.py,D3,PARTIAL,"pools, gate samples, completion rates; A3 code reading, partial for some files"
 sync_engine/stop_status.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-sync_engine/stream_bridge.py,D2,PARTIAL,A5: pattern scan only; not read
+sync_engine/stream_bridge.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 sync_engine/sync_ops.py,D3,PARTIAL,"sender samples, retries, pools; A3 code reading, partial for some files"
 sync_engine/thread_registry.py,D3,PARTIAL,"worker identity during resize; A3 code reading, partial for some files"
 sync_engine/throttle_monitor.py,D3,PARTIAL,"control loop; A3 code reading, partial for some files"
-sync_engine/transfer.py,D2,PARTIAL,A5: code read (comments and log lines skipped); no direct test
+sync_engine/transfer.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 sync_engine/transfer_control.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/utils.py,D3,PARTIAL,"CPU/RAM headroom fed to admission gate; A3 code reading, partial for some files"
 sync_engine/watcher.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
@@ -360,6 +360,6 @@ tests/test_worker_pool.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/test_worker_pool_badges.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/test_worker_pool_shrink_under_backlog.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/test_worker_pool_shutdown.py,D2,PARTIAL,A5: pattern scan only; not read
-threads.py,D2,PARTIAL,A5: pattern scan only; not read
+threads.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 tools/check_docs.py,D1,DONE,A5: read and scanned
 vtest_race_suite.py,D2,PARTIAL,A5: pattern scan only; not read

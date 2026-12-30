@@ -1,3 +1,4 @@
 id,risk,effect,response,status
 R-001,Open security leads are public,others can read where to look,check Firebase and Drive access rules early,OPEN
 R-002,No real-device or multi-device evidence yet,results may differ in real use,label evidence level; collect run logs,OPEN
+R-003,"A4 is marked done but 14 D3 files are PARTIAL and E-01, E-05 are NOT CHECKED",focus code may hold problems nobody has read,finish D3 line review before A7; measure E-01 and E-05 in A6,OPEN
