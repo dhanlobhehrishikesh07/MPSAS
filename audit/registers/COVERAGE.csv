@@ -279,38 +279,38 @@ scl_handlers/start_server.py,D2,TODO,starts/stops engine or process; unfinished 
 scl_handlers/start_server_room.py,D2,TODO,starts/stops engine or process; unfinished files at risk
 setup.py,D2,TODO,installs packages at start; security
 sync_engine/__init__.py,D2,TODO,public facade
-sync_engine/apply_ops.py,D3,TODO,"receiver samples, retries, pools"
-sync_engine/calibration.py,D3,TODO,starting values and ceilings
+sync_engine/apply_ops.py,D3,PARTIAL,"receiver samples, retries, pools; A3 code reading, partial for some files"
+sync_engine/calibration.py,D3,PARTIAL,"starting values and ceilings; A3 code reading, partial for some files"
 sync_engine/catch_up.py,D2,TODO,recovery: missed files
-sync_engine/config.py,D3,TODO,constants and limits
-sync_engine/drive_client.py,D3,TODO,how Drive errors are retried and reported
+sync_engine/config.py,D3,PARTIAL,"constants and limits; A3 code reading, partial for some files"
+sync_engine/drive_client.py,D3,PARTIAL,"how Drive errors are retried and reported; A3 code reading, partial for some files"
 sync_engine/engine_settings.py,D2,TODO,drain and stall settings
-sync_engine/firebase_client.py,D3,TODO,transactions used by leases
-sync_engine/fleet_client.py,D3,TODO,"shared tokens, cooldown, leases"
-sync_engine/gate.py,D3,TODO,AIMD gates and lane maths
+sync_engine/firebase_client.py,D3,PARTIAL,"transactions used by leases; A3 code reading, partial for some files"
+sync_engine/fleet_client.py,D3,PARTIAL,"shared tokens, cooldown, leases; A3 code reading, partial for some files"
+sync_engine/gate.py,D3,PARTIAL,"AIMD gates and lane maths; A3 code reading, partial for some files"
 sync_engine/indexed_store.py,D2,TODO,inventory storage
 sync_engine/infra_stream.py,D2,TODO,"Firebase streams, checkpoints"
 sync_engine/inventory.py,D2,TODO,file records and integrity
 sync_engine/janitor.py,D2,TODO,times out transfers
 sync_engine/journal.py,D2,TODO,change journal
-sync_engine/lifecycle.py,D3,TODO,pool close/reopen around stop and restart
+sync_engine/lifecycle.py,D3,PARTIAL,"pool close/reopen around stop and restart; A3 code reading, partial for some files"
 sync_engine/pending.py,D2,TODO,saved unfinished work
 sync_engine/pending_resume.py,D2,TODO,resumes saved work
 sync_engine/readiness.py,D2,TODO,"waits before upload, affects rate"
 sync_engine/reconciliation.py,D2,TODO,repairs differences
 sync_engine/replay.py,D2,TODO,replays journal
 sync_engine/run_state.py,D2,TODO,clean-stop marker
-sync_engine/state.py,D3,TODO,"pools, gate samples, completion rates"
+sync_engine/state.py,D3,PARTIAL,"pools, gate samples, completion rates; A3 code reading, partial for some files"
 sync_engine/stop_status.py,D2,TODO,stop progress
 sync_engine/stream_bridge.py,D2,TODO,receiver intake queue
-sync_engine/sync_ops.py,D3,TODO,"sender samples, retries, pools"
-sync_engine/thread_registry.py,D3,TODO,worker identity during resize
-sync_engine/throttle_monitor.py,D3,TODO,control loop
+sync_engine/sync_ops.py,D3,PARTIAL,"sender samples, retries, pools; A3 code reading, partial for some files"
+sync_engine/thread_registry.py,D3,PARTIAL,"worker identity during resize; A3 code reading, partial for some files"
+sync_engine/throttle_monitor.py,D3,PARTIAL,"control loop; A3 code reading, partial for some files"
 sync_engine/transfer.py,D2,TODO,"Firebase writes per chunk, counts against quota"
 sync_engine/transfer_control.py,D2,TODO,stop/force flag
-sync_engine/utils.py,D3,TODO,CPU/RAM headroom fed to admission gate
+sync_engine/utils.py,D3,PARTIAL,"CPU/RAM headroom fed to admission gate; A3 code reading, partial for some files"
 sync_engine/watcher.py,D2,TODO,sender intake
-sync_engine/worker_pool.py,D3,TODO,resized pools (actuator)
+sync_engine/worker_pool.py,D3,PARTIAL,"resized pools (actuator); A3 code reading, partial for some files"
 system_actions.py,D2,TODO,remote action table
 tests/_crash_child.py,D2,TODO,tests: check they can detect faults
 tests/conftest.py,D2,TODO,tests: check they can detect faults

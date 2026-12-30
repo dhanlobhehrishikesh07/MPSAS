@@ -1,1 +1,14 @@
 req,design,code,test,evidence,verdict,action
+E-01,admission gate grows lanes; large pool by BDP,sync_engine/gate.py evaluate; sync_engine/throttle_monitor.py _run_tick,"tests/test_throttle_monitor_section4b.py (proxy only, F-027)",evidence/A3-as-built.md,NOT CHECKED,verify F-011 F-017 F-018 F-025
+E-02,halve on failures or slow p95; fleet cooldown,sync_engine/gate.py evaluate; sync_engine/throttle_monitor.py _derive_small_pool_target; sync_engine/fleet_client.py write_global_cooldown (no caller),tests/test_gate_section2.py,evidence/A3-as-built.md,NOT CHECKED,verify F-003 F-007 F-019 F-023
+E-03,shared token pool and leases,"sync_engine/fleet_client.py try_lease, apply_token_refill, reclaim_stale_leases",tests/test_fleet_section3.py,evidence/A3-as-built.md,NOT CHECKED,verify F-005 F-006 F-013 F-015 F-016
+E-04,"+5% per tick, halve, cooldown, probe",sync_engine/gate.py evaluate; sync_engine/throttle_monitor.py _run_tick probe,tests/test_throttle_monitor_section7c.py,evidence/A3-as-built.md,NOT CHECKED,verify F-004 F-008 F-012 F-013
+E-05,additive climb from floor after decrease; keepalive probe,sync_engine/gate.py evaluate; sync_engine/throttle_monitor.py _fire_bandwidth_probe,none seen (not searched in full),evidence/A3-as-built.md,NOT CHECKED,verify F-004 F-011
+E-06,only a floor of 1 worker per pool; no per-device share logic,sync_engine/throttle_monitor.py _set_gate4_limit (line 990),none seen (not searched in full),evidence/A3-as-built.md,NOT CHECKED,test with 1 2 3 devices
+S-01,"chunk and file hashes, staging then rename",sync_engine/sync_ops.py _upload_file_chunks; sync_engine/apply_ops.py _download_file_chunks,tests/test_apply_ops_staging.py,evidence/A3-as-built.md,NOT CHECKED,verify F-014 F-026 first
+S-02,"timeouts, janitor reconciliation, pending resume",sync_engine/janitor.py; sync_engine/pending_resume.py; sync_engine/apply_ops.py,tests/test_pending_stop_resume.py,evidence/A3-as-built.md,NOT CHECKED,verify F-021 F-022
+S-03,5 tries with backoff for local read and write; 3 for Drive,sync_engine/drive_client.py; sync_engine/sync_ops.py; sync_engine/apply_ops.py,tests/test_apply_ops_section6c.py,evidence/A3-as-built.md,NOT CHECKED,verify F-020
+P-01,gate and monitor log lines,sync_engine/gate.py evaluate; sync_engine/throttle_monitor.py _run_tick,none seen (not searched in full),evidence/A3-as-built.md,NOT CHECKED,replay one run
+W-01,,,,,MISSING,no workload generator seen by pattern search; build for A4 and A6
+W-02,,,,,MISSING,no workload generator seen by pattern search; build for A4 and A6
+W-03,,,,,MISSING,no workload generator seen by pattern search; build for A4 and A6
