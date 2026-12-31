@@ -255,7 +255,7 @@ gate_visualizer/gui/run_panel.py,D1,DONE,A5 part 6: read in full
 gate_visualizer/gui/theme.py,D1,DONE,A5 part 6: read in full
 gate_visualizer/main.py,D1,DONE,A5 part 5: read in full
 gate_visualizer/requirements.txt,D1,DONE,A5 part 6: read in full
-gui.py,D2,PARTIAL,A5: line review (comments and log lines skipped); window not run
+gui.py,D2,DONE,"A5 part 12: line review (part 3 and again), failure cases on a virtual display, 2 related test files run"
 gui_stop_controller.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 icl_handlers/__init__.py,D2,DONE,A5 part 4: read in full
 icl_handlers/restart_server_instance.py,D2,DONE,A5 part 4: read in full

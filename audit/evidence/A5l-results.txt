@@ -1,0 +1,22 @@
+window built
+--- key loaded from the window after the start-up retries ran out
+attached before the key was loaded: 0
+key load reported: showinfo Connected successfully! | remote control attached: 0
+--- project with a numeric name
+selected project: '007' | replay asked for: '7'
+--- a background data update while a project is selected (Projects tab open)
+Projects tab showing: True
+selected rows before: 1 | after: 0
+--- Refresh list while the local bridge is unavailable
+devices listed after refresh: 0
+bridge back: devices: 2 | PC-B still ticked: False
+--- one journal entry with a text timestamp
+entries given: 3 | rows shown: 1
+--- a slow Firebase write while sending a command (3 s delay faked)
+longest pause in the window's own timer: 3.1 s
+--- project name containing a slash
+Project 'a/b' created atomically. | database keys: ['ProjectSync/a/b/inventory', 'Projects/a/b'] | folder made: True
+--- tests/test_gui_stop_controller.py tests/test_gui_stop_smoke.py, three runs, virtual display
+50 passed in 5.72s
+50 passed in 5.39s
+50 passed in 5.45s
