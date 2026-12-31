@@ -286,7 +286,7 @@ sync_engine/config.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fa
 sync_engine/drive_client.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fakes); no real Drive or Firebase"
 sync_engine/engine_settings.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/firebase_client.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fakes); no real Drive or Firebase"
-sync_engine/fleet_client.py,D3,PARTIAL,"shared tokens, cooldown, leases; A3 code reading, partial for some files"
+sync_engine/fleet_client.py,D3,DONE,"A5 part 9: read, property, fault and thread checks (Linux, fake Firebase)"
 sync_engine/gate.py,D3,DONE,"A5 part 7: read, property, fault and thread checks (Linux)"
 sync_engine/indexed_store.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 sync_engine/infra_stream.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
@@ -310,7 +310,7 @@ sync_engine/transfer.py,D2,DONE,"A5: line review (comments and log lines skipped
 sync_engine/transfer_control.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/utils.py,D3,DONE,"A5 part 7: read, property, fault and thread checks (Linux)"
 sync_engine/watcher.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-sync_engine/worker_pool.py,D3,PARTIAL,"resized pools (actuator); A3 code reading, partial for some files"
+sync_engine/worker_pool.py,D3,DONE,"A5 part 9: read, property, fault and thread checks (Linux, fake Firebase)"
 system_actions.py,D2,DONE,A5 part 4: read in full
 tests/_crash_child.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/conftest.py,D2,PARTIAL,A5: pattern scan only; not read

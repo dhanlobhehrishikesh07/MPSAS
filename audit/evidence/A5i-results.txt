@@ -1,0 +1,12 @@
+--- worker pool
+PASS 60 random sequences: no task lost, workers and permits match the limit
+task raises SystemExit: later task ran = False | workers reported = 1
+--- fleet leases
+PASS pool + leased = start, never negative
+8 threads: pool 0 + granted 1000 = 1000 : True
+reclaim, zeroing the lease FAILS: returned 100 | pool 600 + lease 100 = 700 (before: 600)
+reclaim, returning to the pool fails: returned 100 | pool 500 + lease 0 = 500 (before: 600)
+lease, recording the lease fails: returned 50 | pool 450 + lease 100 = 550 (before: 600)
+--- project tests
+.......................................................                  [100%]
+55 passed in 46.11s
