@@ -315,14 +315,14 @@ system_actions.py,D2,DONE,A5 part 4: read in full
 tests/_crash_child.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/conftest.py,D2,DONE,A5 part 13: read and run
 tests/test_6d5_fixes.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_apply_ops_section1f.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_apply_ops_section1i.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_apply_ops_section6c.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_apply_ops_staging.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
+tests/test_apply_ops_section1f.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_apply_ops_section1i.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_apply_ops_section6c.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_apply_ops_staging.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
 tests/test_calibration_section5a.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_calibration_section5c_ii.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_catch_up.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_concurrency_fix.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
+tests/test_concurrency_fix.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
 tests/test_crash_recovery_process.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
 tests/test_engine_lifecycle.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
 tests/test_fleet_section3.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
@@ -333,21 +333,21 @@ tests/test_gui_stop_smoke.py,D2,PARTIAL,A5: pattern scan only; not read
 tests/test_icl_drain_progress.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
 tests/test_pending_desk.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
 tests/test_pending_stop_resume.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_phase1_download_baseline.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_phase1_resize_under_load.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_pool_resize_real_concurrency.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_pool_split_section5c_i.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
+tests/test_phase1_download_baseline.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_phase1_resize_under_load.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_pool_resize_real_concurrency.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_pool_split_section5c_i.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
 tests/test_readiness_gate.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read and run
 tests/test_replay_after_crash.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
 tests/test_run_state.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
 tests/test_scl_drain_wait.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
 tests/test_shutdown_real_transfers.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_state_sync_dispatch_pool.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
+tests/test_state_sync_dispatch_pool.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
 tests/test_stop_closer.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_surgery.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_sync_ops_section1e.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_sync_ops_section1j.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
-tests/test_thread_registry.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
+tests/test_surgery.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_sync_ops_section1e.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_sync_ops_section1j.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
+tests/test_thread_registry.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
 tests/test_throttle_monitor_section1g.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_throttle_monitor_section1j3.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_throttle_monitor_section4b.py,D2,DONE,A5 part 13: read and run
@@ -355,7 +355,7 @@ tests/test_throttle_monitor_section6b.py,D2,DONE,A5 part 13: run in the full sui
 tests/test_throttle_monitor_section7a.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_throttle_monitor_section7b.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_throttle_monitor_section7c.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
-tests/test_units_section5b_ii.py,D2,PARTIAL,A5 part 13: run in the full suite and pattern scan; not read line by line
+tests/test_units_section5b_ii.py,D2,DONE,"A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 15: read (code; comments and docstrings skipped, repeated set-up partly) and run"
 tests/test_worker_pool.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_worker_pool_badges.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_worker_pool_shrink_under_backlog.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run

@@ -1,0 +1,30 @@
+--- none (control), 45 files (exit 1)
+FAILED tests/test_apply_ops_section6c.py::test_reference_hardware_regression_end_to_end
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+4 failed, 470 passed, 2 skipped in 86.06s (0:01:26)
+--- small pool share cap removed, 45 files (exit 1)
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+3 failed, 471 passed, 2 skipped in 86.19s (0:01:26)
+--- large pool share may take the whole ceiling, 45 files (exit 1)
+FAILED tests/test_pool_resize_real_concurrency.py::test_l2_real_tick_shrinks_and_regrows_all_five_pools_in_real_concurrency
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+FAILED tests/test_throttle_monitor_section1g.py::test_shrinking_tick_resizes_all_three_pools
+FAILED tests/test_throttle_monitor_section1j3.py::test_shrinking_tick_resizes_all_five_pools
+FAILED tests/test_throttle_monitor_section7a.py::test_reference_hardware_regression_end_to_end
+FAILED tests/test_throttle_monitor_section7b.py::test_end_to_end_quiet_bandwidth_gate_no_longer_caps_admission
+FAILED tests/test_throttle_monitor_section7c.py::test_probe_does_not_fire_off_schedule
+FAILED tests/test_throttle_monitor_section7c.py::test_probe_fires_on_schedule_and_at_least_doubles_gate4
+FAILED tests/test_throttle_monitor_section7c.py::test_probe_does_not_persist_to_next_tick
+11 failed, 463 passed, 2 skipped in 86.55s (0:01:26)
+--- upload never publishes its bundle, 2 files (exit 0)
+
+12 passed in 28.67s
+--- collect test_surgery.py and test_concurrency_fix.py
+
+no tests collected in 0.07s
