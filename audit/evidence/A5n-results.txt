@@ -1,0 +1,41 @@
+--- none (control), 17 files (exit 0)
+
+153 passed in 20.19s
+--- two failures no longer lower the limit, 17 files (exit 1)
+FAILED tests/test_calibration_section5a.py::test_gate_can_actually_decrease_below_its_starting_point
+FAILED tests/test_gate_section2.py::test_two_failures_trigger_decrease_and_cooldown
+FAILED tests/test_throttle_monitor_section1g.py::test_shrinking_tick_resizes_all_three_pools
+FAILED tests/test_throttle_monitor_section1j3.py::test_shrinking_tick_resizes_all_five_pools
+FAILED tests/test_throttle_monitor_section7b.py::test_in_decrease_state_true_after_decrease_evaluate
+FAILED tests/test_throttle_monitor_section7b.py::test_in_decrease_state_false_after_subsequent_clean_evaluate
+FAILED tests/test_throttle_monitor_section7c.py::test_real_failure_after_probe_still_decreases_normally
+7 failed, 146 passed in 19.95s
+--- no hold during cooldown, 17 files (exit 0)
+
+153 passed in 19.81s
+--- monitor never fires the bandwidth probe, 17 files (exit 0)
+
+153 passed in 19.85s
+--- a decrease no longer changes the limit, 17 files (exit 1)
+FAILED tests/test_calibration_section5a.py::test_gate_can_actually_decrease_below_its_starting_point
+FAILED tests/test_gate_section2.py::test_high_p95_latency_triggers_decrease_even_with_zero_failures
+FAILED tests/test_throttle_monitor_section1g.py::test_shrinking_tick_resizes_all_three_pools
+FAILED tests/test_throttle_monitor_section1j3.py::test_shrinking_tick_resizes_all_five_pools
+FAILED tests/test_throttle_monitor_section7c.py::test_real_failure_after_probe_still_decreases_normally
+5 failed, 148 passed in 19.88s
+--- none (control), 45 files (exit 1)
+FAILED tests/test_apply_ops_section6c.py::test_reference_hardware_regression_end_to_end
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+4 failed, 470 passed, 2 skipped in 85.77s (0:01:25)
+--- no hold during cooldown, 45 files (exit 1)
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+3 failed, 471 passed, 2 skipped in 86.22s (0:01:26)
+--- monitor never fires the bandwidth probe, 45 files (exit 1)
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+3 failed, 471 passed, 2 skipped in 86.40s (0:01:26)
