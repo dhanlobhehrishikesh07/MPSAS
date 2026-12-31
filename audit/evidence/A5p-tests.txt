@@ -1,0 +1,34 @@
+--- 13 files
+...................................................ss................... [ 31%]
+........................................................................ [ 63%]
+........................................................................ [ 95%]
+...........                                                              [100%]
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_6d5_fixes.py:359: GUI cannot be imported here: No module named 'tkinter'
+SKIPPED [1] tests/test_6d5_fixes.py:377: GUI cannot be imported here: No module named 'tkinter'
+225 passed, 2 skipped in 27.24s
+--- test_gui_stop_smoke.py alone
+SKIPPED [1] tests/test_gui_stop_smoke.py:144: GUI cannot be imported here: No module named 'tkinter'
+SKIPPED [1] tests/test_gui_stop_smoke.py:155: GUI cannot be imported here: No module named 'tkinter'
+SKIPPED [1] tests/test_gui_stop_smoke.py:163: GUI cannot be imported here: No module named 'tkinter'
+SKIPPED [1] tests/test_gui_stop_smoke.py:175: GUI cannot be imported here: No module named 'tkinter'
+SKIPPED [1] tests/test_gui_stop_smoke.py:184: GUI cannot be imported here: No module named 'tkinter'
+SKIPPED [1] tests/test_gui_stop_smoke.py:190: GUI cannot be imported here: No module named 'tkinter'
+SKIPPED [1] tests/test_gui_stop_smoke.py:199: GUI cannot be imported here: No module named 'tkinter'
+11 skipped in 0.21s
+--- after installing tkinter: 14 files together, virtual display
+tests/test_engine_lifecycle.py::test_drain_is_clean_when_files_finish_in_time
+  /usr/local/lib/python3.12/dist-packages/_pytest/unraisableexception.py:63: PytestUnraisableExceptionWarning: Exception ignored in: <function Variable.__del__ at 0x7f8e346a2fc0>
+  
+  Traceback (most recent call last):
+    File "/usr/lib/python3.12/tkinter/__init__.py", line 410, in __del__
+      if self._tk.getboolean(self._tk.call("info", "exists", self._name)):
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  RuntimeError: main thread is not in main loop
+  
+  Enable tracemalloc to get traceback where the object was allocated.
+  See https://docs.pytest.org/en/stable/how-to/capture-warnings.html#resource-warnings for more info.
+    warnings.warn(pytest.PytestUnraisableExceptionWarning(msg))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+238 passed, 2 warnings in 34.73s

@@ -1,0 +1,3 @@
+run 1: {'examined': 1, 'dispatched': 0, 'errors': 1, 'complete': True} published 0
+run 2: {'examined': 1, 'older_skipped': 1, 'dispatched': 0, 'errors': 0, 'complete': True} published 0
+control, scan mode 'all': {'dispatched': 1} published 1
