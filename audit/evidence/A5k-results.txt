@@ -1,0 +1,32 @@
+--- new file at a path that a remote delete removed
+still marked after 4 s: True | uploads started: 0
+control, a path never deleted: uploads started: 1
+--- remote folder delete with a local file that was never synced
+local-only file still exists: False | copies kept: 0
+--- one PermissionError while writing a downloaded chunk
+written: False | attempts: 1
+--- download asks a closed chunk pool for work during a stop
+download thread alive after 5 s: True | alive after abort was set: True
+--- probe value when a fleet cooldown starts on the next tick
+before probe: 4 | probe tick: 8 | next cooldown ticks: [8, 8, 8]
+--- monitor stopped while a tick is slow, then started again
+monitor threads running after stop + start: 2
+--- Drive unreachable at first calibration
+bandwidth ceiling: 1.0 | after a second monitor start: 1.0 | calibrations run: 1
+--- related tests: tests/test_apply_ops_*.py tests/test_calibration_*.py tests/test_throttle_monitor_*.py, three runs
+run 1
+FAILED tests/test_apply_ops_section6c.py::test_reference_hardware_regression_end_to_end
+1 failed, 84 passed in 4.04s
+run 2
+FAILED tests/test_apply_ops_section6c.py::test_reference_hardware_regression_end_to_end
+1 failed, 84 passed in 3.86s
+run 3
+FAILED tests/test_apply_ops_section6c.py::test_reference_hardware_regression_end_to_end
+1 failed, 84 passed in 3.81s
+--- tests/test_apply_ops_section6c.py alone, six runs (F-002)
+6 passed in 0.62s
+6 passed in 0.62s
+6 passed in 0.61s
+1 failed, 5 passed in 0.64s
+1 failed, 5 passed in 0.62s
+1 failed, 5 passed in 0.63s
