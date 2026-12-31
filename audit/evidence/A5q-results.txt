@@ -1,0 +1,19 @@
+files 230 | extract failures 0
+private-key: 0 files
+google-api-key: 0 files
+oauth-secret: 0 files
+github-token: 0 files
+service-account: 0 files
+private-key-id: 0 files
+email: 0 files
+firebase-url: 0 files
+drive-link: 0 files
+user-path: 6 files
+      1 distinct  docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.png
+      1 distinct  docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.svg
+      1 distinct  docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.xml
+      1 distinct  docs/diagrams/overview/MPSAS.drawio.html
+      1 distinct  docs/diagrams/overview/MPSAS.drawio.png
+      1 distinct  docs/diagrams/overview/mpsas-overview.drawio
+phone: 0 files
+ip: 0 files
