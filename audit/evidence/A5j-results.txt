@@ -1,0 +1,16 @@
+PASS chunks read back to the original file
+locked twice, then readable: got b'abc' after 3 opens
+PASS last applied id is the largest seen
+8 threads: files 4000 chunks 8000 bytes 20000 (expect 4000 8000 20000)
+--- folder create and delete while Firebase is unavailable
+no reference, create folder: raised AttributeError | inventory saved: False | pending entries: 0
+no reference, delete file: raised AttributeError | inventory saved: False | pending entries: 0
+update raises, create folder: raised ConnectionError | inventory saved: False | pending entries: 0
+update raises, delete file: raised ConnectionError | inventory saved: False | pending entries: 0
+--- upload still running after the janitor's stale-mark cleanup
+mark still present after 21 minutes: False
+--- window refresh requests within 0.5 s
+values changed to 1,2,3; window was refreshed with [1]
+--- project tests: tests/test_pending_desk.py tests/test_pending_stop_resume.py tests/test_state_sync_dispatch_pool.py tests/test_sync_ops_section1e.py tests/test_sync_ops_section1j.py 
+..........................................                               [100%]
+42 passed in 5.61s
