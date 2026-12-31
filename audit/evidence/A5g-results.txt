@@ -1,0 +1,18 @@
+PASS gate limit stays in [floor, ceiling], rises at most 5%
+PASS p95 is nearest-rank
+PASS blended latency stays within its inputs
+PASS registry counts match a model
+PASS headroom stays in [0, 1]
+PASS lane count matches throughput x latency / chunk, both units
+--- gate fed bad latencies
+one nan then 100 good samples: blended p95 = 0.1 | after window drop, ewma = nan
+one inf then 100 good samples: blended p95 = 0.1 | after window drop, ewma = nan
+one -5.0 then 100 good samples: blended p95 = 0.1 | after window drop, ewma = 0.0999999908149427
+--- hash with injected faults
+file locked at open -> returned a digest, no exception; correct: False | is the empty-file digest: True
+error after 128 KiB -> returned a digest, no exception; correct: False | is the empty-file digest: False
+--- record_sample from threads while evaluate runs
+evaluate calls: 20000 | RuntimeError: 3 ['deque mutated during iteration']
+--- project tests
+...........................                                              [100%]
+27 passed in 0.49s
