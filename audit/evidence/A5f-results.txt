@@ -1,0 +1,5 @@
+1. 2 s of play, still on tick 1: sawtooth points = 51 (ticks passed: 1)
+2. after seek back to the start: sawtooth still holds limits up to 11
+3. after stepping back to tick 5: console still shows tick10 = True
+4. paused: moving droplets on the Full Pipeline tab = 8 | playing = False
+Tk callback errors: 0 []
