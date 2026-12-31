@@ -1,0 +1,46 @@
+--- F-002: force the folder delete to beat the first chunk's write
+chunk 0 delayed: 1 failed, 5 deselected in 0.69s
+chunk 0 delayed: 1 failed, 5 deselected in 0.62s
+chunk 0 delayed: 1 failed, 5 deselected in 0.62s
+--- F-001: clear completion history before each test
+files before it, then pool_split: 3 failed, 257 passed, 2 skipped in 60.61s (0:01:00)
+same, history cleared:        260 passed, 2 skipped in 60.63s (0:01:00)
+--- abort: GUI smoke test followed by the pool resize test
+both: exit 134 | interpreter abort: True | no summary
+both: exit 0 | interpreter abort: False | 20 passed, 8 warnings in 33.74s
+both: exit 0 | interpreter abort: False | 20 passed, 8 warnings in 33.13s
+resize only: exit 0 | interpreter abort: False | 9 passed in 29.42s
+resize only: exit 0 | interpreter abort: False | 9 passed in 29.14s
+resize only: exit 0 | interpreter abort: False | 9 passed in 29.43s
+--- section4b with the gate and the lease deliberately broken
+FAIL — 1_small_file_burst
+PASS — 2_huge_single_payload
+FAIL — 3_mixed_workload
+PASS — 4_low_spec_device
+FAIL — 5_high_spec_device
+FAIL — 6_fleet_thundering_herd
+FAIL — 8_clock_skew
+1 failed, 7 passed in 0.15s
+--- whole tests/ folder in one process, virtual display (two runs): exit 134, interpreter abort
+--- whole folder without tests/test_gui_stop_smoke.py, four runs:
+first run: 5 failed, 471 passed (F-001 x3, F-002, stop_closer force flag)
+later run with the entry-point spy:
+SPY no real entry point called
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+3 failed, 471 passed, 2 skipped in 92.04s (0:01:32)
+two more runs:
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+3 failed, 471 passed, 2 skipped in 88.64s (0:01:28)
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_uses_baseline_mbps_large_when_available
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_reuses_disk_io_lanes_as_bottleneck
+FAILED tests/test_pool_split_section5c_i.py::test_derive_large_pool_target_always_capped_at_large_share_ceiling
+FAILED tests/test_stop_closer.py::test_force_flag_file_ends_the_drain_within_a_second_and_is_removed
+4 failed, 470 passed, 2 skipped in 96.50s (0:01:36)
+--- left in the project folder after a run (besides caches)
+?? audit/evidence/A5m_checks.py
+!! Server/
+!! logs/
