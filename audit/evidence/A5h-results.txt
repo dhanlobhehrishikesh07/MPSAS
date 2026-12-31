@@ -1,0 +1,29 @@
+--- config
+PASS fleet pool key from URL
+--- Drive upload of one chunk, one injected fault per call
+429: result=ok attempts=2
+503: result=ok attempts=2
+403 userRateLimitExceeded: result=None attempts=1
+connection reset: result=ok attempts=2
+connection aborted (WinError 10053 text): result=None attempts=1
+name lookup failed: result=None attempts=1
+--- device name from the install folder, checked by firebase_admin's own path rule
+folder 'MPSAS': accepted
+folder 'MPSAS v2.1': REJECTED
+folder 'MPSAS [new]': REJECTED
+folder 'MPSAS#2': REJECTED
+--- server time probe when the write fails
+write fails, node holds an old value 1000 -> returns 1000
+--- writes and transaction when Firebase raises
+set: None | update: None | delete: None | transaction: None
+--- lifecycle drain with fake pools
+busy, deadline 0.3 s: deadline
+busy, force set: forced
+busy, stall guard 0.3 s: stall
+finishes while waiting: clean
+hard stage with a stuck task: {'p': 1}
+--- project tests: tests/test_engine_lifecycle.py tests/test_gui_stop_controller.py tests/test_gui_stop_smoke.py tests/test_icl_drain_progress.py tests/test_pending_stop_resume.py tests/test_scl_drain_wait.py tests/test_stop_closer.py 
+........................................................................ [ 43%]
+........sssssssssss..................................................... [ 87%]
+....................                                                     [100%]
+153 passed, 11 skipped in 13.72s
