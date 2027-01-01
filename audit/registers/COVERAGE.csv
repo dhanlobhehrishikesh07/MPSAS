@@ -134,15 +134,15 @@ docs/history/audits/full-audit-report.md,D1,DONE,A5 part 19: read in full; defec
 docs/history/audits/sender-receiver-audit-report.md,D1,DONE,A5 part 19: read in full; defect claims compared with code; run figures not verified
 docs/history/audits/sync-audit-report.pdf,D1,DONE,A5 part 20: extracted text read in full; no raster images; run claims not verified
 docs/history/audits/v25.4e-real-world-sync-audit-report.md,D1,DONE,A5 part 19: read in full; defect claims compared with code; run figures not verified
-docs/history/guides/concurrency-fix-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/history/guides/concurrency-fix-developer-guide.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
 docs/history/guides/dynamic-multigate-developer-guide.md,D1,DONE,A5 part 21: read in full; main requirements compared with code and findings
-docs/history/guides/issue1-o1-nameindex-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/guides/issue4-fix-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/guides/issue4-nameindex-bypasspoints-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/guides/logging-pipeline-fix-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/guides/phase1-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/guides/phase1-devguide-section1j-addendum.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/guides/phase1-devguide-section1j-subsections.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/history/guides/issue1-o1-nameindex-developer-guide.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/guides/issue4-fix-developer-guide.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/guides/issue4-nameindex-bypasspoints-developer-guide.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/guides/logging-pipeline-fix-guide.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/guides/phase1-developer-guide.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/guides/phase1-devguide-section1j-addendum.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/guides/phase1-devguide-section1j-subsections.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
 docs/history/guides/section4-split-developer-guide.md,D1,DONE,A5 part 21: read in full; main requirements compared with code and findings
 docs/history/guides/section5-rootcause-developer-guide.md,D1,DONE,A5 part 22: read in full; secret and personal-data scan in part 17
 docs/history/guides/section5b-ii-bdp-lane-derivation-developer-guide.md,D1,DONE,A5 part 21: read in full; main requirements compared with code and findings
@@ -150,11 +150,11 @@ docs/history/guides/section5c-split-developer-guide.md,D1,DONE,A5 part 21: read 
 docs/history/guides/section6-split-developer-guide.md,D1,DONE,A5 part 23: read in full; secret and personal-data scan in part 17
 docs/history/guides/section7-split-developer-guide.md,D1,DONE,A5 part 24: read in full; secret and personal-data scan in part 17
 docs/history/guides/section7f-elasticworkerpool-developer-guide.md,D1,DONE,A5 part 25: read in full; main design rules compared with code
-docs/history/guides/structural-surgery-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/plans/analysis-batching-plan.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/plans/multigate-blueprint.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/plans/multigate-status-and-roadmap.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/plans/visual-batching-plan.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/history/guides/structural-surgery-developer-guide.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/plans/analysis-batching-plan.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/plans/multigate-blueprint.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/plans/multigate-status-and-roadmap.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
+docs/history/plans/visual-batching-plan.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
 docs/history/reference/functions-list.xlsx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/history/reference/latency-by-api-method-median.csv,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/history/reference/modularization-record.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"

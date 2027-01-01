@@ -1,0 +1,3 @@
+both stored, lookup by name gives: from-device-2
+after removing device 1's entry, entries left: ['from-device-2']
+lookup by name gives: None

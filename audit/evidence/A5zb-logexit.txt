@@ -1,0 +1,2 @@
+ends with 'pass': line on disk = True
+ends with 'os._exit(0)': line on disk = False

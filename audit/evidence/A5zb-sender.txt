@@ -1,0 +1,3 @@
+sender's file before reconciliation: 2048 bytes
+sender's file after reconciliation: 1024 bytes, equals the half copy: True
+second half kept anywhere under the project folder: False

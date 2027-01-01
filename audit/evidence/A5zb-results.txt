@@ -1,0 +1,8 @@
+small file (2 chunks), 2 s pause: final size 2048, published 1 time(s), sizes [1024], checksum matches the first half: [True], the final file: [False]
+   transfer entry: status UPLOAD_COMPLETE, chunks 1/1
+large file (8 chunks), 2 s pause: final size 8192, published 1 time(s), sizes [4096], checksum matches the first half: [True], the final file: [False]
+   transfer entry: status UPLOAD_COMPLETE, chunks 4/4
+small file, upload takes longer than the pause: final size 2048, published 1 time(s), sizes [0], checksum matches the first half: [False], the final file: [True]
+   transfer entry: status UPLOAD_COMPLETE, chunks 1/1
+The gate runs on the watcher's one event thread
+1 small file written after 10 finished large files was dispatched after 3.0 s
