@@ -1,0 +1,5 @@
+1. Uploads: large and small files share SYNC_DISPATCH_POOL
+   dispatch limit 2: small chunk started=False, small-pool workers busy=0, dispatch queued=1
+   dispatch limit 3: small chunk started=True, small-pool workers busy=1, dispatch queued=0
+2. Downloads: large and small files share DOWNLOAD_CHUNK_POOL
+   small file's only chunk was fetched number 101 of 101
