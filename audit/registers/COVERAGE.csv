@@ -2,12 +2,12 @@ path,depth,status,note
 .github/pull_request_template.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 .github/workflows/docs.yml,D1,DONE,A5: read and scanned
 .gitignore,D1,DONE,A5 part 17: read in full; secret and personal-data scan
-CHANGELOG.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+CHANGELOG.md,D1,DONE,A5 part 18: read in full; version entries checked against tags
 CONTRIBUTING.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 GITHUB_UPDATES.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 JOURNEY.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 LICENSE,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-MODULARIZATION.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+MODULARIZATION.md,D1,DONE,A5 part 18: read in full; import table checked against code; job descriptions and rule 2 not verified
 README.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 RUN_ALL_6D4.bat,D1,DONE,A5: read and scanned
 auto_6d4.py,D2,DONE,A5 part 5: read in full
@@ -16,7 +16,7 @@ cc_bridge.py,D2,DONE,A5 part 4: read in full
 command_center.py,D2,DONE,A5 part 4: read in full
 core.py,D2,DONE,A5 part 4: read in full
 debug_logger.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
-docs/DOCS_BY_VERSION.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/DOCS_BY_VERSION.md,D1,DONE,A5 part 18: read in full; 63 revision links and versions checked against history
 docs/README.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/archive/local-copy-2026-12-28/.gitattributes,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/MPSAS_Diagrams_Report.xlsx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
@@ -125,7 +125,7 @@ docs/diagrams/visual-master/visual-master.mmd,D1,PARTIAL,"A5 part 17: secret and
 docs/diagrams/visual-master/visual-master.png,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/visual-master/visual-master.svg,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/governance/DOCUMENTATION_POLICY.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
-docs/governance/DOCUMENT_REGISTER.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/governance/DOCUMENT_REGISTER.md,D1,DONE,A5 part 18: read in full; tools/check_docs.py passed; only some notes verified
 docs/governance/GAP_LIST.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/governance/VERSION_NOTE_TEMPLATE.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/history/audits/5-version-audit-report.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
