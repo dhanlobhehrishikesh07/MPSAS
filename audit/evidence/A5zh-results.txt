@@ -1,0 +1,390 @@
+0 docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-01-37_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio 718 632
+1 docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-08-00_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio 720 634
+2 docs/archive/local-copy-2026-12-28/XML/2026-10-12_14-59-07_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio 806 709
+3 docs/diagrams/visual-master/visual-master.drawio 806 709
+4 docs/diagrams/visual-master/visual-master.svg 806 709
+distinct box texts 716 with warning sign 179
+--- box heading parameters that differ from the code
+116 _apply_create_folder(meta) / | real ['project', 'folder_uuid', 'meta'] | unknown [] missing required ['project', 'folder_uuid']
+117 _apply_move(item_uuid, meta) / | real ['project', 'item_uuid', 'meta'] | unknown [] missing required ['project']
+118 _apply_copy(item_uuid, meta) / | real ['project', 'item_uuid', 'meta'] | unknown [] missing required ['project']
+119 _apply_delete(item_uuid, meta) / | real ['project', 'item_uuid', 'meta'] | unknown [] missing required ['project']
+121 _apply_create_file(meta) / | real ['project', 'file_uuid', 'meta', 'gsid'] | unknown [] missing required ['project', 'file_uuid', 'gsid']
+123 _apply_create_file_body(meta) / | real ['project', 'file_uuid', 'meta', 'gsid', 'current_inv'] | unknown [] missing required ['project', 'file_uuid', 'gsid']
+124 _staging_path(filename) / | real ['local_path'] | unknown ['filename'] missing required ['local_path']
+125 _download_file_chunks(file_uuid, meta, staging_path, ...) / | real ['project', 'file_uuid', 'staging_path', 'local_path', 'total_chunks', 'expected_hash', 'gsid', 'origin_meta'] | unknown ['meta'] missing required []
+126 download_worker() [nested] / | real ['idx', 'g_id', 'c_hash'] | unknown [] missing required ['idx', 'g_id', 'c_hash']
+127 _dispatch_chunk() [nested] / | real ['idx', 'g_id', 'c_hash'] | unknown [] missing required ['idx', 'g_id', 'c_hash']
+128 _write_chunk_with_backoff(chunk) / | real ['local_path', 'chunk_bytes', 'chunk_index', 'file_uuid'] | unknown ['chunk'] missing required ['local_path', 'chunk_bytes', 'chunk_index', 'file_uuid']
+129 _quarantine_and_retry_corrupted_file() / | real ['project', 'file_uuid', 'staging_path', 'local_path', 'gsid', 'origin_meta'] | unknown [] missing required ['project', 'file_uuid', 'staging_path', 'local_path', 'gsid', 'origin_meta']
+135 measure_bandwidth_probe() / | real ['blob_kb'] | unknown [] missing required ['blob_kb']
+139 run_startup_calibration(project, largest_expected_file_mb) / | real ['largest_expected_file_mb', 'project'] | unknown [] missing required []
+140 derive_floor(samples, ceiling, decrease_factor, invariant) / | real ['samples', 'ceiling', 'gate_decrease_factor'] | unknown ['decrease_factor', 'invariant'] missing required []
+141 derive_bootstrap_p95_seconds(rate_samples, probe_mb) / | real ['rate_samples', 'probe_mb', 'unit'] | unknown [] missing required ['unit']
+142 derive_large_payload_baseline(up_samples, down_samples) / | real ['upload_samples', 'download_samples', 'gate_decrease_factor'] | unknown ['up_samples', 'down_samples'] missing required ['upload_samples', 'download_samples']
+143 compute_admission_ceiling(ram_available_mb, avg_worker_mb_footprint, logical_cores) / | real ['ram_available_mb', 'logical_cores', 'avg_worker_mb_footprint', 'headroom_reserve_pct'] | unknown [] missing required []
+144 compute_bandwidth_ceiling(up_mbps, down_mbps) / | real ['upload_mbps', 'download_mbps'] | unknown ['up_mbps', 'down_mbps'] missing required ['upload_mbps', 'download_mbps']
+145 compute_disk_ceiling(free_mb, write_mbps, reserve_multiplier, largest_expected_file_mb) / | real ['write_mbps', 'free_disk_mb', 'largest_expected_file_mb', 'reserve_multiplier'] | unknown ['free_mb'] missing required ['free_disk_mb']
+146 _derive_fleet_pool_key() / | real ['firebase_url'] | unknown [] missing required ['firebase_url']
+149 drive_upload_chunk(chunk_bytes) / | real ['service', 'chunk_data', 'chunk_name'] | unknown ['chunk_bytes'] missing required ['service', 'chunk_data', 'chunk_name']
+150 drive_download_chunk(gdrive_id) / | real ['service', 'gdrive_id'] | unknown [] missing required ['service']
+151 drive_delete_file(gdrive_id) / | real ['service', 'gdrive_id'] | unknown [] missing required ['service']
+168 _set_if_absent(field, value) [nested] / | real ['path', 'value'] | unknown ['field'] missing required ['path']
+170 _update_fn(pool) [nested] / | real ['cur'] | unknown ['pool'] missing required ['cur']
+171 _lease_update_fn(granted) [nested] / | real ['cur'] | unknown ['granted'] missing required ['cur']
+174 _update_fn(refill) [nested] / | real ['cur'] | unknown ['refill'] missing required ['cur']
+181 _zero_fn(device) [nested] / | real ['cur'] | unknown ['device'] missing required ['cur']
+182 _credit_fn(tokens) [nested] / | real ['cur'] | unknown ['tokens'] missing required ['cur']
+184 _percentile(samples, pct) / | real ['values', 'pct'] | unknown ['samples'] missing required ['values']
+186 bdp_lanes(throughput_Bps, p95_latency_seconds, bytes_per_chunk) / | real ['throughput_bytes_per_sec', 'p95_latency_seconds', 'bytes_per_chunk'] | unknown ['throughput_Bps'] missing required ['throughput_bytes_per_sec']
+187 Gate.__init__(name, floor, ceiling, decrease_factor, safety_ceiling, ...) / | real ['name', 'floor', 'safety_ceiling', 'window_size', 'increase_step_pct', 'decrease_factor', 'cooldown_ticks', 'latency_threshold_ms', 'ewma_alpha'] | unknown ['ceiling'] missing required []
+194 IndexedDict._index_key(record) / | real ['meta'] | unknown ['record'] missing required ['meta']
+195 IndexedDict.__setitem__(uid, value) / | real ['uid', 'meta'] | unknown ['value'] missing required ['meta']
+203 _merge_presence_event(key, event) / | real ['state', 'key', 'evt_path', 'data'] | unknown ['event'] missing required ['state', 'evt_path', 'data']
+204 _merge_projects_event(event) / | real ['evt_path', 'data'] | unknown ['event'] missing required ['evt_path', 'data']
+215 register_project(name) / | real ['project_name'] | unknown ['name'] missing required ['project_name']
+226 _snapshot_inventory(project) / | real ['project', 'inventory'] | unknown [] missing required ['inventory']
+230 save_local_inventory(project) / | real ['project', 'inventory'] | unknown [] missing required ['inventory']
+231 add_to_inventory(project, item_uuid, meta) / | real ['project', 'item_uuid', 'item_type', 'metadata'] | unknown ['meta'] missing required ['item_type', 'metadata']
+232 remove_from_inventory(project, item_uuid) / | real ['project', 'item_uuid', 'item_type'] | unknown [] missing required ['item_type']
+235 _uuid_to_local_path_from_inv(inv, item_uuid) / | real ['project', 'item_uuid', 'inv'] | unknown [] missing required ['project']
+238 _get_or_create_folder_uuid(project, parent_id, name) / | real ['project', 'folder_name', 'parent_id'] | unknown ['name'] missing required ['folder_name']
+240 _collect_recursive_uuids(project, folder_uuid) / | real ['project', 'parent_uuid'] | unknown ['folder_uuid'] missing required ['parent_uuid']
+242 _janitor_process_entry(project, entry, service) / | real ['project', 'file_uuid', 'entry', 'service'] | unknown [] missing required ['file_uuid']
+246 _next_gsid() / | real ['project'] | unknown [] missing required ['project']
+258 _reconcile_cache_get(uuid) / | real ['project', 'file_uuid'] | unknown ['uuid'] missing required ['project', 'file_uuid']
+259 _reconcile_cache_set(uuid, mtime, size) / | real ['project', 'file_uuid', 'mtime', 'size'] | unknown ['uuid'] missing required ['project', 'file_uuid']
+260 _reconcile_cache_clear(uuid) / | real ['project', 'file_uuid'] | unknown ['uuid'] missing required ['project', 'file_uuid']
+263 _apply_journal_entry(entry) / | real ['project', 'gsid', 'entry'] | unknown [] missing required ['project', 'gsid']
+273 _adjust_velocity() / | real ['work_done'] | unknown [] missing required ['work_done']
+274 _ensure_project_state(project) / | real ['project_name'] | unknown ['project'] missing required ['project_name']
+283 set_gui_callback(callback) / | real ['cb'] | unknown ['callback'] missing required ['cb']
+293 subscribe_project_streams(project) / | real ['project', 'stop_event'] | unknown [] missing required ['stop_event']
+295 _on_transfer_event(event, firebase_path) / | real ['project', 'event'] | unknown ['firebase_path'] missing required ['project']
+298 _merge_uuid_event(event, firebase_path) / | real ['project', 'evt_path', 'data'] | unknown ['event', 'firebase_path'] missing required ['project', 'evt_path', 'data']
+306 sync_create_file(file_path, parent_id) / | real ['project', 'local_path', 'parent_uuid', 'path_key'] | unknown ['file_path', 'parent_id'] missing required ['project', 'local_path']
+307 _read_chunk_with_backoff(file_path, offset, length) / | real ['local_path', 'idx'] | unknown ['file_path', 'offset', 'length'] missing required ['local_path', 'idx']
+308 _upload_file_chunks(file_path, item_uuid, total_chunks, ...) / | real ['project', 'file_uuid', 'local_path', 'total_chunks', 'file_meta', 'path_key'] | unknown ['file_path', 'item_uuid'] missing required []
+311 sync_create_folder(folder_path, parent_id) / | real ['project', 'folder_name', 'parent_uuid'] | unknown ['folder_path', 'parent_id'] missing required ['project', 'folder_name']
+312 sync_copy(item_uuid, dest_parent_id) / | real ['project', 'item_uuid', 'new_parent_uuid'] | unknown ['dest_parent_id'] missing required ['project', 'new_parent_uuid']
+313 sync_move(item_uuid, new_parent_id) / | real ['project', 'item_uuid', 'new_parent_uuid'] | unknown ['new_parent_id'] missing required ['project', 'new_parent_uuid']
+314 sync_delete(item_uuid) / | real ['project', 'item_uuid'] | unknown [] missing required ['project']
+323 check_throughput_floor() / | real ['rolling_fph', 'breach_counter'] | unknown [] missing required ['rolling_fph', 'breach_counter']
+324 check_mbps_floor(baseline_mbps_large) / | real ['rolling_mbps', 'breach_counter', 'baseline_mbps_large'] | unknown [] missing required ['rolling_mbps', 'breach_counter']
+326 _set_gate4_limit(new_limit) / | real ['value'] | unknown ['new_limit'] missing required ['value']
+330 _derive_small_pool_target() / | real ['admission_gate', 'bandwidth_gate', 'disk_io_gate'] | unknown [] missing required ['admission_gate', 'bandwidth_gate', 'disk_io_gate']
+335 _monitor_loop(project) / | real ['project', 'tick_interval'] | unknown [] missing required ['tick_interval']
+336 _run_tick(project) / | real ['project', 'tick_num', 'tick_interval'] | unknown [] missing required ['tick_num', 'tick_interval']
+339 init_transfer_entry(project, file_uuid, meta) / | real ['project', 'file_uuid', 'total_chunks', 'file_name', 'file_size', 'gsid'] | unknown ['meta'] missing required ['total_chunks', 'file_name', 'file_size', 'gsid']
+340 update_transfer_chunk(project, file_uuid, chunk_idx, status) / | real ['project', 'file_uuid', 'chunk_idx', 'gdrive_id', 'chunk_hash'] | unknown ['status'] missing required ['gdrive_id', 'chunk_hash']
+341 mark_transfer_server_done(project, file_uuid) / | real ['project', 'file_uuid', 'server_name'] | unknown [] missing required ['server_name']
+351 _ProjectWatcher._trigger_sync(path, is_dir) / | real ['path'] | unknown ['is_dir'] missing required []
+355 start_project_watcher(project) / | real ['project', 'stop_event'] | unknown [] missing required ['stop_event']
+357 ElasticWorkerPool.__init__(initial_limit) / | real ['name', 'initial_limit', 'registry'] | unknown [] missing required ['name']
+358 ElasticWorkerPool._spawn_worker() / | real ['badge'] | unknown [] missing required ['badge']
+368 ElasticWorkerPool.__exit__(exc_type, exc_val, exc_tb) / | real ['exc_type', 'exc', 'tb'] | unknown ['exc_val', 'exc_tb'] missing required ['exc', 'tb']
+370 restart_server_instance.execute(args) / | real ['args', 'thread_manager'] | unknown [] missing required ['thread_manager']
+371 shutdown_server_instance.execute(args) / | real ['args', 'thread_manager'] | unknown [] missing required ['thread_manager']
+372 start_server_instance.execute(args) / | real ['args', 'thread_manager'] | unknown [] missing required ['thread_manager']
+375 _icl_bridge.send_icl_and_wait(action, args, timeout) / | real ['device_name', 'action', 'args', 'timeout', 'poll_interval'] | unknown [] missing required ['device_name']
+376 start_server.execute() / | real ['args', 'device_name'] | unknown [] missing required ['args', 'device_name']
+377 start_server_room.execute() / | real ['args', 'device_name'] | unknown [] missing required ['args', 'device_name']
+378 force_startup.execute() / | real ['args', 'device_name'] | unknown [] missing required ['args', 'device_name']
+379 shutdown_server.execute() / | real ['args', 'device_name'] | unknown [] missing required ['args', 'device_name']
+380 shutdown_layer1.execute() / | real ['args', 'device_name'] | unknown [] missing required ['args', 'device_name']
+382 force_shutdown.execute() / | real ['args', 'device_name'] | unknown [] missing required ['args', 'device_name']
+384 force_restart_server.execute() / | real ['args', 'device_name'] | unknown [] missing required ['args', 'device_name']
+667 _process_instance_command(event) / | real ['event', 'thread_manager'] | unknown [] missing required ['thread_manager']
+668 attach() / | real ['thread_manager', 'device_name'] | unknown [] missing required ['thread_manager', 'device_name']
+function boxes with wrong parameters: 91
+--- global-state boxes: name or file not found at module level
+49 STAGING_FILE_SUFFIX defined in ['sync_engine/config.py'] box says ['apply_ops.py']
+50 MAX_DOWNLOAD_WAIT NOT module-level ['apply_ops.py']
+52 MAX_CHUNK_RETRY_ATTEMPTS defined in ['sync_engine/config.py'] box says ['apply_ops.py']
+53 PROJECT_SYNC_STATE defined in ['sync_engine/state.py'] box says ['apply_ops.py']
+53 PROJECT_SYNC_LOCK defined in ['sync_engine/state.py'] box says ['apply_ops.py']
+59 TOKEN_FILE defined in ['sync_engine/config.py'] box says ['drive_client.py']
+60 DRIVE_FOLDER_ID defined in ['sync_engine/config.py'] box says ['drive_client.py']
+61 MAX_RETRIES NOT module-level ['drive_client.py']
+70 KNOWN_GATE_NAMES NOT module-level ['gate.py']
+71 LIVE_STATE defined in ['sync_engine/state.py'] box says ['infra_stream.py']
+72 _active_listeners defined in ['sync_engine/state.py'] box says ['infra_stream.py', 'stream_bridge.py']
+73 SERVER_DIR defined in ['sync_engine/config.py'] box says ['infra_stream.py']
+73 APP_DIR defined in ['debug_logger.py', 'gate_visualizer/core/debug_log.py', 'sync_engine/config.py'] box says ['infra_stream.py']
+79 _project_locks NOT module-level ['inventory.py']
+80 TRANSFER_TIMEOUT defined in ['sync_engine/config.py'] box says ['janitor.py']
+81 _checkpoint_pending NOT module-level ['journal.py']
+83 RECONCILE_CACHE NOT module-level ['reconciliation.py']
+96 _ready_events NOT module-level ['state.py']
+98 _last_applied_gsid NOT module-level ['state.py']
+99 _journal_pending_seen NOT module-level ['state.py']
+100 TRANSFER_QUEUE_WORKERS defined in ['sync_engine/config.py'] box says ['stream_bridge.py']
+112 _pid_lock NOT module-level ['scl_handlers/_pid_lock.py']
+112 _pid_lock NOT module-level ['scl_handlers/_pid_lock.py']
+641 SOLE NOT module-level ['debug_logger.py']
+644 FLUSH_MAX_LINES NOT module-level ['debug_logger.py']
+644 FLUSH_INTERVAL_S NOT module-level ['debug_logger.py']
+--- throttling-related arrows of visual-master.drawio
+_calibration_blob_mb() > _sample_bandwidth_baseline(min_trials, max_trial : default blob size (MB)
+_sample_bandwidth_baseline(min_trials, max_trial > _confidence_met(samples, cv_threshold) : up/down samples
+_sample_large_payload_baseline(min_trials, max_t > _confidence_met(samples, cv_threshold) : up/down samples
+_sample_disk_baseline(min_trials, max_trials, cv > _confidence_met(samples, cv_threshold) : write samples
+run_startup_calibration(project, largest_expecte > derive_floor(samples, ceiling, decrease_factor, : samples
+run_startup_calibration(project, largest_expecte > derive_bootstrap_p95_seconds(rate_samples, probe : rate samples, probe_mb
+run_startup_calibration(project, largest_expecte > compute_admission_ceiling(ram_available_mb, avg_ : ram_available_mb
+run_startup_calibration(project, largest_expecte > compute_bandwidth_ceiling(up_mbps, down_mbps) : up/down mbps
+run_startup_calibration(project, largest_expecte > compute_disk_ceiling(free_mb, write_mbps, reserv : free_mb, write_mbps
+derive_large_payload_baseline(up_samples, down_s > derive_floor(samples, ceiling, decrease_factor, : bottleneck median as ceiling
+compute_bandwidth_ceiling(up_mbps, down_mbps) > derive_large_payload_baseline(up_samples, down_s : informal ceiling input (not a direct call)
+run_startup_calibration(project, largest_expecte > _sample_cpu_ram_baseline(window_seconds) : calls into SG3
+run_startup_calibration(project, largest_expecte > _sample_bandwidth_baseline(min_trials, max_trial : calls into SG3
+run_startup_calibration(project, largest_expecte > _sample_large_payload_baseline(min_trials, max_t : calls into SG3
+run_startup_calibration(project, largest_expecte > _sample_disk_baseline(min_trials, max_trials, cv : calls into SG3
+run_startup_calibration(project, largest_expecte > _fleet_cooldown_active(project) : calls into SG3
+_refresh_clock_skew(force) > _get_server_now_ms() : 
+_refresh_clock_skew(force) > _fb_server_now_ms() : probes
+init_fleet_quota(project) > _set_if_absent(field, value) [nested] : defines (nested scope)
+_set_if_absent(field, value) [nested] > _fb_transaction(path, update_fn) : ×3 fields, via _fb_transaction
+try_lease(project, requested) > _update_fn(pool) [nested] : defines (nested scope)
+try_lease(project, requested) > _lease_update_fn(granted) [nested] : defines (nested scope)
+try_lease(project, requested) > _update_fn(pool) [nested] : invokes transaction
+_update_fn(pool) [nested] > _fb_transaction(path, update_fn) : via _fb_transaction (pool)
+_update_fn(pool) [nested] > try_lease(project, requested) : captured{granted,pool_before} written to closure
+try_lease(project, requested) > _lease_update_fn(granted) [nested] : granted
+_lease_update_fn(granted) [nested] > _fb_transaction(path, update_fn) : via _fb_transaction (lease)
+_lease_update_fn(granted) [nested] > _sv_timestamp() : 
+try_lease(project, requested) > get_device_name() : 
+apply_token_refill(project, elapsed_seconds) > _update_fn(refill) [nested] : defines (nested scope)
+apply_token_refill(project, elapsed_seconds) > _update_fn(refill) [nested] : 
+_update_fn(refill) [nested] > _fb_transaction(path, update_fn) : via _fb_transaction
+write_global_cooldown(project, duration_seconds) > _get_server_now_ms() : 
+write_global_cooldown(project, duration_seconds) > get_device_name() : 
+is_global_cooldown_active(project) > _get_server_now_ms() : 
+write_heartbeat(project, files_per_hour, success > _sv_timestamp() : 
+write_heartbeat(project, files_per_hour, success > get_device_name() : 
+reclaim_stale_leases(project, stale_after_second > _get_server_now_ms() : 
+reclaim_stale_leases(project, stale_after_second > _reclaim_one_lease(project, device) : 
+_reclaim_one_lease(project, device) > _zero_fn(device) [nested] : defines (nested scope)
+_reclaim_one_lease(project, device) > _credit_fn(tokens) [nested] : defines (nested scope)
+_reclaim_one_lease(project, device) > _zero_fn(device) [nested] : 
+_reclaim_one_lease(project, device) > _credit_fn(tokens) [nested] : 
+_zero_fn(device) [nested] > _fb_transaction(path, update_fn) : via _fb_transaction
+_credit_fn(tokens) [nested] > _fb_transaction(path, update_fn) : via _fb_transaction
+tests/test_fleet_section3.py — ONLY caller > compute_resume_delay(base_tick_interval, jitter_ : 
+Gate.__init__(name, floor, ceiling, decrease_fac > Gate.seed_bootstrap(p95_latency_seconds) CLASS: : 
+Gate.__init__(name, floor, ceiling, decrease_fac > Gate.record_sample(ok, latency_ms) CLASS: Gate : 
+Gate.__init__(name, floor, ceiling, decrease_fac > Gate.evaluate() CLASS: Gate : 
+Gate.record_sample(ok, latency_ms) CLASS: Gate > Gate.current_p95_latency_seconds() CLASS: Gate : feeds
+Gate.seed_bootstrap(p95_latency_seconds) CLASS: > Gate.current_p95_latency_seconds() CLASS: Gate : feeds
+Gate.evaluate() CLASS: Gate > _percentile(samples, pct) : uses
+Gate.evaluate() CLASS: Gate > Gate.current_p95_latency_seconds() CLASS: Gate : sets p95_latency_ms
+Gate.evaluate() CLASS: Gate > Gate.in_decrease_state() CLASS: Gate : sets _last_evaluate_was_decrease
+gate_before_dispatch(path) > _exclusive_open_probe(path) : 
+initialize_local_gates(force) > get_local_baseline_mbps_large() : 
+report_chunk_result(gate_name, ok, latency_ms) > Gate.record_sample(ok, latency_ms) CLASS: Gate : feeds
+record_file_completed(chunk_count, byte_count) > get_recent_completions(window_seconds) : feeds
+_upload_file_chunks(file_path, item_uuid, total_ > is_huge_payload(chunk_count) : 
+sync_create_file(file_path, parent_id) > SYNC_DISPATCH_POOL (ElasticWorkerPool instance) : submits task
+_upload_file_chunks(file_path, item_uuid, total_ > SYNC_DISPATCH_POOL (ElasticWorkerPool instance) : invoked via worker-thread dispatch
+_upload_file_chunks(file_path, item_uuid, total_ > report_chunk_result(gate_name, ok, latency_ms) : 
+upload_worker(idx) [nested] > report_chunk_result(gate_name, ok, latency_ms) : 
+_upload_file_chunks(file_path, item_uuid, total_ > record_file_completed(chunk_count, byte_count) : 
+_adjust_velocity() > Gate.record_sample(ok, latency_ms) CLASS: Gate : 
+initialize_local_gates(force) > run_startup_calibration(project, largest_expecte : 
+_write_chunk_with_backoff(chunk) > report_chunk_result(gate_name, ok, latency_ms) : 
+download_worker() [nested] > report_chunk_result(gate_name, ok, latency_ms) : 
+resize_transfer_semaphore(new_limit) > tests/test_fleet_section3.py — ONLY caller : exposes _current_lanes, read by
+resize_large_payload_semaphore(new_limit) > tests/test_fleet_section3.py — ONLY caller : exposes _current_large_lanes, read by
+_current_baseline_mbps_large() > check_mbps_floor(baseline_mbps_large) : feeds
+_derive_small_pool_target() > get_gate4_limit() : fallback
+_derive_large_payload_pool_target(disk_io_lanes, > _current_baseline_mbps_large() : 
+start_monitor(project) > _monitor_loop(project) : starts as thread
+_monitor_loop(project) > _run_tick(project) : 
+_monitor_loop(project) > _select_active_baseline(avg_chunks_per_file) : 
+_monitor_loop(project) > _rolling_window_stats(window_seconds) : 
+_monitor_loop(project) > check_throughput_floor() : 
+_monitor_loop(project) > check_mbps_floor(baseline_mbps_large) : 
+_monitor_loop(project) > _set_gate4_limit(new_limit) : fires regardless of enforcement flag
+_run_tick(project) > _derive_small_pool_target() : 
+_run_tick(project) > _derive_large_payload_pool_target(disk_io_lanes, : 
+_run_tick(project) > _fire_bandwidth_probe() : 
+_run_tick(project) > _set_gate4_limit(new_limit) : 
+_sha256(path) > _get_system_headroom() : throttles under pressure
+_run_tick(project) > resize_download_pool(new_limit) : 
+_run_tick(project) > resize_download_chunk_pool(new_limit) : 
+_select_active_baseline(avg_chunks_per_file) > is_huge_payload(chunk_count) : 
+start_monitor(project) > init_fleet_quota(project) : 
+_run_tick(project) > try_lease(project, requested) : 
+_run_tick(project) > apply_token_refill(project, elapsed_seconds) : 
+_run_tick(project) > is_global_cooldown_active(project) : 
+_run_tick(project) > Gate.evaluate() CLASS: Gate : 
+_derive_large_payload_pool_target(disk_io_lanes, > Gate.current_p95_latency_seconds() CLASS: Gate : 
+_derive_large_payload_pool_target(disk_io_lanes, > bdp_lanes(throughput_Bps, p95_latency_seconds, b : 
+_derive_small_pool_target() > Gate.in_decrease_state() CLASS: Gate : 
+_fire_bandwidth_probe() > measure_bandwidth_probe() : 
+_current_baseline_mbps_large() > get_local_baseline_mbps_large() : 
+start_monitor(project) > initialize_local_gates(force) : 
+_rolling_window_stats(window_seconds) > get_recent_completions(window_seconds) : 
+_fire_bandwidth_probe() > report_chunk_result(gate_name, ok, latency_ms) : 
+_run_tick(project) > resize_transfer_semaphore(new_limit) : 
+_run_tick(project) > resize_large_payload_semaphore(new_limit) : 
+_initial_download_pool_limit() > get_gate4_limit() : 
+resize_transfer_semaphore(new_limit) > get_gate4_limit() : 
+_initial_sync_dispatch_pool_limit() > get_gate4_limit() : 
+_adjust_velocity() > _get_system_headroom() : 
+get_gate4_limit() > _gate4_limit (module global int, lock-guarded) t : reads
+_set_gate4_limit(new_limit) > _gate4_limit (module global int, lock-guarded) t : writes
+check_throughput_floor() > throughput/mbps breach counters (module global i : reads+writes: breach counter
+check_mbps_floor(baseline_mbps_large) > throughput/mbps breach counters (module global i : reads+writes: breach counter
+check_throughput_floor() > BASELINE_FILES_PER_HOUR + SUSTAINED_BREACH_TICKS : reads: threshold constants
+start_monitor(project) > _monitor_thread + _monitor_stop (module global T : writes: starts
+stop_monitor() > _monitor_thread + _monitor_stop (module global T : reads+writes: signals stop, clears
+_monitor_loop(project) > _monitor_thread + _monitor_stop (module global T : reads: stop_event.wait()
+ElasticWorkerPool.__init__(initial_limit) CLASS: > ElasticWorkerPool._spawn_worker() CLASS: Elastic : spawns initial_limit workers
+ElasticWorkerPool._spawn_worker() CLASS: Elastic > ElasticWorkerPool._run() [nested] CLASS: Elastic : defines (nested scope)
+ElasticWorkerPool.resize(new_limit) CLASS: Elast > ElasticWorkerPool._spawn_worker() CLASS: Elastic : grow: spawns N more
+ElasticWorkerPool.resize(new_limit) CLASS: Elast > ElasticWorkerPool._shrink(n) [nested] CLASS: Ela : defines (nested scope)
+ElasticWorkerPool.resize(new_limit) CLASS: Elast > ElasticWorkerPool._shrink(n) [nested] CLASS: Ela : shrink: spawns background thread running
+ElasticWorkerPool.__enter__() CLASS: ElasticWork > ElasticWorkerPool.acquire() CLASS: ElasticWorker : 
+ElasticWorkerPool.__exit__(exc_type, exc_val, ex > ElasticWorkerPool.release() CLASS: ElasticWorker : 
+ElasticWorkerPool.__init__(initial_limit) CLASS: > DOWNLOAD_POOL (ElasticWorkerPool instance) apply : constructs
+ElasticWorkerPool.__init__(initial_limit) CLASS: > DOWNLOAD_CHUNK_POOL (ElasticWorkerPool instance) : constructs
+ElasticWorkerPool.__init__(initial_limit) CLASS: > TRANSFER_SEMAPHORE (ElasticWorkerPool instance) : constructs
+ElasticWorkerPool.__init__(initial_limit) CLASS: > LARGE_PAYLOAD_SEMAPHORE (ElasticWorkerPool insta : constructs
+ElasticWorkerPool.__init__(initial_limit) CLASS: > SYNC_DISPATCH_POOL (ElasticWorkerPool instance) : constructs
+module load > ElasticWorkerPool.__init__(initial_limit) CLASS: : constructs 5 pool instances at module load
+ElasticWorkerPool._spawn_worker() CLASS: Elastic > ThreadRegistry.register(thread, pool_name, statu : registers before starting
+ElasticWorkerPool._run() [nested] CLASS: Elastic > ThreadRegistry.set_status(handle_id, status) CLA : updates status
+ElasticWorkerPool._run() [nested] CLASS: Elastic > ThreadRegistry.unregister(handle_id) CLASS: Thre : unregisters on shutdown sentinel
+_apply_create_file_body(meta) > ElasticWorkerPool.submit(fn, *args, **kwargs) CL : calls .submit()
+_download_file_chunks(file_uuid, meta, staging_p > ElasticWorkerPool.submit(fn, *args, **kwargs) CL : calls .submit()
+_dispatch_chunk(idx) [nested] > ElasticWorkerPool.submit(fn, *args, **kwargs) CL : calls .submit()
+resize_download_pool(new_limit) > ElasticWorkerPool.resize(new_limit) CLASS: Elast : calls .resize()
+resize_download_chunk_pool(new_limit) > ElasticWorkerPool.resize(new_limit) CLASS: Elast : calls .resize()
+resize_transfer_semaphore(new_limit) > ElasticWorkerPool.resize(new_limit) CLASS: Elast : calls .resize()
+resize_large_payload_semaphore(new_limit) > ElasticWorkerPool.resize(new_limit) CLASS: Elast : calls .resize()
+resize_sync_dispatch_pool(new_limit) > ElasticWorkerPool.resize(new_limit) CLASS: Elast : calls .resize()
+_derive_large_payload_pool_target(disk_io_lanes, > ElasticWorkerPool.current_limit CLASS: ElasticWo : reuses
+ElasticWorkerPool._value CLASS: ElasticWorkerPoo > tests/test_fleet_section3.py — ONLY caller : read directly by
+start_server.execute() > _pid_lock.release() : releases in finally
+start_server_room.execute() > _pid_lock.release() : releases in finally
+_pid_lock.release() > _pid_lock lock file + STALE_LOCK_SECONDS = 15 sc : writes: removes lock file
+run_startup_calibration(project, largest_expecte > Gate.__init__(name, floor, ceiling, decrease_fac : constructs 3 gates (admission/bandwidth/disk_io)
+derive_bootstrap_p95_seconds(rate_samples, probe > Gate.seed_bootstrap(p95_latency_seconds) CLASS: : seeds
+derive_bootstrap_p95_seconds(rate_samples, probe > rate_to_bytes_per_sec(rate_value, unit) : via rate_to_bytes_per_sec()
+_sample_bandwidth_baseline(min_trials, max_trial > drive_upload_chunk(chunk_bytes) : uploads/downloads probe blob
+_sample_bandwidth_baseline(min_trials, max_trial > drive_download_chunk(gdrive_id) : uploads/downloads probe blob
+_sample_bandwidth_baseline(min_trials, max_trial > drive_delete_file(gdrive_id) : cleanup
+measure_bandwidth_probe() > drive_upload_chunk(chunk_bytes) : small round-trip upload
+measure_bandwidth_probe() > drive_download_chunk(gdrive_id) : small round-trip download
+measure_bandwidth_probe() > drive_delete_file(gdrive_id) : cleanup
+_sample_large_payload_baseline(min_trials, max_t > drive_upload_chunk(chunk_bytes) : large payload upload/download
+_sample_large_payload_baseline(min_trials, max_t > drive_download_chunk(gdrive_id) : large payload upload/download
+_sample_large_payload_baseline(min_trials, max_t > drive_delete_file(gdrive_id) : cleanup
+_fleet_cooldown_active(project) > is_global_cooldown_active(project) : forwards to is_global_cooldown_active() — dead path today
+_derive_fleet_pool_key() > init_fleet_quota(project) : FLEET_POOL_KEY used across fleet_client.py (module const)
+_initial_download_pool_limit() > DYNAMIC_MAX_LANES config.py constant — fallback : reads: fallback lane count
+_initial_download_pool_limit() > DOWNLOAD_POOL (ElasticWorkerPool instance) apply : writes: return value constructs
+resize_download_pool(new_limit) > DOWNLOAD_POOL (ElasticWorkerPool instance) apply : writes: resize(new_limit)
+resize_download_pool(new_limit) > DOWNLOAD_POOL (ElasticWorkerPool instance) apply : reads: returns new lane count
+resize_download_chunk_pool(new_limit) > DOWNLOAD_CHUNK_POOL (ElasticWorkerPool instance) : writes: resize(new_limit)
+resize_download_chunk_pool(new_limit) > DOWNLOAD_CHUNK_POOL (ElasticWorkerPool instance) : reads: returns new lane count
+_apply_create_file_body(meta) > DOWNLOAD_POOL (ElasticWorkerPool instance) apply : submits task
+_download_file_chunks(file_uuid, meta, staging_p > DOWNLOAD_POOL (ElasticWorkerPool instance) apply : invoked via worker-thread dispatch
+_download_file_chunks(file_uuid, meta, staging_p > DOWNLOAD_CHUNK_POOL (ElasticWorkerPool instance) : submits chunk tasks
+_dispatch_chunk() [nested] > DOWNLOAD_CHUNK_POOL (ElasticWorkerPool instance) : invoked via worker-thread dispatch
+_calibration_blob_mb() > CHUNK_SIZE config.py constant (imported into cal : reads: CHUNK_SIZE
+_derive_fleet_pool_key() > FLEET_POOL_KEY config.py module global — set onc : writes: sets FLEET_POOL_KEY
+is_huge_payload(chunk_count) > HUGE_PAYLOAD_CHUNK_RATIO_THRESHOLD = 4.0 config. : reads: threshold
+_refresh_clock_skew(force) > _clock_skew_ms + _clock_skew_valid_until (module : writes: updates skew cache
+_refresh_clock_skew(force) > CLOCK_SKEW_REFRESH_SECONDS = 30 fleet_client.py : reads: TTL seconds
+_get_server_now_ms() > _clock_skew_ms + _clock_skew_valid_until (module : reads: cached skew + validity
+init_fleet_quota(project) > DEFAULT_QUOTA_TOKENS_MAX fleet_client.py constan : reads: fallback max (bootstrap defaults)
+init_fleet_quota(project) > DEFAULT_QUOTA_REFILL_RATE fleet_client.py consta : reads: fallback refill rate (bootstrap default)
+_update_fn(pool) [nested] > DEFAULT_QUOTA_TOKENS_MAX fleet_client.py constan : reads: fallback if pool unset
+_update_fn(refill) [nested] > DEFAULT_QUOTA_TOKENS_MAX fleet_client.py constan : reads: fallback if Firebase has neither
+_update_fn(refill) [nested] > DEFAULT_QUOTA_REFILL_RATE fleet_client.py consta : reads: fallback if Firebase has neither
+Gate.__init__(name, floor, ceiling, decrease_fac > KNOWN_GATE_NAMES (constant/validation table) gat : reads: validates name against
+_exclusive_open_probe(path) > _IS_WINDOWS (platform constant/flag) readiness.p : reads: platform check
+resize_transfer_semaphore(new_limit) > TRANSFER_SEMAPHORE (ElasticWorkerPool instance) : reads+writes: resize()
+resize_large_payload_semaphore(new_limit) > LARGE_PAYLOAD_SEMAPHORE (ElasticWorkerPool insta : reads+writes: resize()
+_initial_sync_dispatch_pool_limit() > SYNC_DISPATCH_POOL (ElasticWorkerPool instance) : writes: constructs
+resize_sync_dispatch_pool(new_limit) > SYNC_DISPATCH_POOL (ElasticWorkerPool instance) : reads+writes: resize()
+initialize_local_gates(force) > LOCAL_GATES (module global dict: gate_name → Gat : writes: populates
+initialize_local_gates(force) > LOCAL_BASELINE_MBPS_LARGE (module global float | : writes: populates
+report_chunk_result(gate_name, ok, latency_ms) > LOCAL_GATES (module global dict: gate_name → Gat : reads: looks up gate by name
+get_local_baseline_mbps_large() > LOCAL_BASELINE_MBPS_LARGE (module global float | : reads
+record_file_completed(chunk_count, byte_count) > completion deques (file-timestamp + byte-count, : writes: appends + prunes
+get_recent_completions(window_seconds) > completion deques (file-timestamp + byte-count, : reads: filters within window
+_adjust_velocity() > current_wait_delay + MIN_DELAY/MAX_DELAY state.p : reads+writes: adjusts, clamped
+main sync loop (likely threads.py — not yet draw > _adjust_velocity() : calls periodically
+TOTAL 193 of 630
+--- callers used in the judgements
+## write_global_cooldown\(
+sync_engine/fleet_client.py:20: * 3.4 — `write_global_cooldown()` / `is_global_cooldown_active()`, the
+sync_engine/fleet_client.py:375: def write_global_cooldown(project: str, duration_seconds: float, reason: str = "") -> bool:
+sync_engine/fleet_client.py:383: log.warning(f"[Fleet] write_global_cooldown({project}): could not "
+tests/test_throttle_monitor_section4b.py:317: fleet_client.write_global_cooldown("proj", duration_seconds=30, reason="test")
+tests/test_fleet_section3.py:169: ok = fleet_client.write_global_cooldown("proj", duration_seconds=60, reason="429")
+tests/test_fleet_section3.py:176: fleet_client.write_global_cooldown("proj", duration_seconds=10)
+## compute_resume_delay\(
+sync_engine/fleet_client.py:23: * 3.5 — `compute_resume_delay()`, the jitter-on-re-increase formula,
+sync_engine/fleet_client.py:44: * 3.5 — `compute_resume_delay()` is implemented and unit-tested in
+sync_engine/fleet_client.py:429: def compute_resume_delay(base_tick_interval: float,
+tests/test_fleet_section3.py:194: d = fleet_client.compute_resume_delay(base)
+tests/test_fleet_section3.py:200: delays = [fleet_client.compute_resume_delay(base) for _ in range(50)]
+## set_status\(
+gate_visualizer/gui/controls_panel.py:102: def set_status(self, text: str):
+gate_visualizer/gui/run_panel.py:181: self.controls.set_status("parsing...")
+gate_visualizer/gui/run_panel.py:208: self.controls.set_status("parse failed")
+gate_visualizer/gui/run_panel.py:228: self.controls.set_status(self._status_text())
+gate_visualizer/gui/run_panel.py:310: self.controls.set_status(self._status_text())
+sync_engine/thread_registry.py:88: must hold onto — it's the only key unregister()/set_status() can
+sync_engine/thread_registry.py:111: def set_status(self, handle_id: str, status: str) -> None:
+sync_engine/thread_registry.py:123: log.debug(f"[ThreadRegistry] set_status({handle_id}, {status}): "
+tests/test_thread_registry.py:74: reg.set_status(h, DONE)
+tests/test_thread_registry.py:85: reg.set_status("does-not-exist-2", FAILED)  # must not raise
+tests/test_thread_registry.py:93: reg.set_status(h, "bogus")
+## _adjust_velocity\(
+sync_engine/state.py:62: that call). _adjust_velocity() reports into LOCAL_GATES["admission"]
+sync_engine/state.py:781: def _adjust_velocity(work_done: bool):
+sync_engine/state.py:793: log.debug(f"[State][Velocity] _adjust_velocity(work_done={work_done}, "
+sync_engine/state.py:796: log.debug(f"[State][Velocity] _adjust_velocity(work_done={work_done}, "
+sync_engine/apply_ops.py:915: _adjust_velocity(False)
+sync_engine/apply_ops.py:918: _adjust_velocity(True)
+sync_engine/apply_ops.py:934: _adjust_velocity(False)
+sync_engine/throttle_monitor.py:100: Gate 0 (admission) is already fed by state._adjust_velocity() from
+## _current_lanes\b
+sync_engine/state.py:122: _current_lanes = DYNAMIC_MAX_LANES
+sync_engine/state.py:132: has always owned TRANSFER_SEMAPHORE/_current_lanes/_lane_lock) rather
+sync_engine/state.py:158: global _current_lanes
+sync_engine/state.py:161: if new_limit > _current_lanes:
+sync_engine/state.py:162: log.debug(f"[State] resize_transfer_semaphore: {_current_lanes} -> "
+sync_engine/state.py:163: f"{new_limit} (+{new_limit - _current_lanes}, spawned/"
+sync_engine/state.py:165: elif new_limit < _current_lanes:
+sync_engine/state.py:166: log.debug(f"[State] resize_transfer_semaphore: {_current_lanes} -> "
+sync_engine/state.py:167: f"{new_limit} (-{_current_lanes - new_limit}, absorbing "
+sync_engine/state.py:172: _current_lanes = TRANSFER_SEMAPHORE.resize(new_limit)
+sync_engine/state.py:173: return _current_lanes
+sync_engine/throttle_monitor.py:91: TRANSFER_SEMAPHORE/_current_lanes/_lane_lock), and this module calls it
+tests/test_state_sync_dispatch_pool.py:90: assert state._current_lanes == 6
+tests/test_state_sync_dispatch_pool.py:96: assert state._current_lanes == 6, \
+tests/test_pool_split_section5c_i.py:83: assert state._current_lanes == 7
+tests/test_pool_split_section5c_i.py:88: assert state._current_lanes == 7, "resizing the large pool must not touch TRANSFER_SEMAPHORE"
+## FLEET_POOL_KEY\b
+threads.py:152: core.start_monitor(core.FLEET_POOL_KEY)
+sync_engine/config.py:44: FLEET_POOL_KEY    = _derive_fleet_pool_key(FIREBASE_URL)
+sync_engine/__init__.py:22: CPU_CORES, LOGICAL_CORES, DYNAMIC_MAX_LANES, GATE_NAMES, FLEET_POOL_KEY,
+sync_engine/__init__.py:122: "FLEET_POOL_KEY",
+sync_engine/throttle_monitor.py:35: has happened: threads.py:81 calls core.start_monitor(core.FLEET_POOL_KEY)
+sync_engine/throttle_monitor.py:582: core.start_monitor(core.FLEET_POOL_KEY) unconditionally on every
+tests/test_engine_lifecycle.py:38: FLEET_POOL_KEY = "fleet-key"
+## \.acquire\(\)
+sync_engine/worker_pool.py:319: self._gate.acquire()
+sync_engine/worker_pool.py:451: self._gate.acquire()
+sync_engine/worker_pool.py:457: self.acquire()
+scl_handlers/start_server_room.py:29: if not _pid_lock.acquire():
+scl_handlers/start_server.py:32: if not _pid_lock.acquire():
+tests/test_worker_pool.py:278: pool.acquire()
+tests/test_worker_pool.py:279: pool.acquire()
+tests/test_worker_pool.py:283: pool.acquire()
