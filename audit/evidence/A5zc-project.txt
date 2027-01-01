@@ -1,0 +1,3 @@
+before: device-A ['u1']
+result: Project 'demo' created atomically.
+after:  device-B []

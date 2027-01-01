@@ -1,0 +1,7 @@
+tags: 73 extra: ['docs-phase1-start']
+size and date rows that match git (end-of-line spaces ignored): 72 of 72; differ: []
+v14 package vs v11 core.py: changed=['stop_all_streams'] missing=[]
+v14 package vs v13 core.py: changed=['_fb_delete', '_fb_get', '_fb_push', '_fb_ref', '_fb_set', '_fb_update', '_get_or_create_folder_uuid', '_handle_delete', '_is_hidden', '_transfer_queue_worker', '_trigger_sync', '_upload_file_chunks', 'init_transfer_entry', 'mark_transfer_server_done', 'run_reconciliation', 'stop_all_streams', 'update_transfer_chunk'] missing=['_already_tracked', '_preview']
+v43 vs v45 code structure differs in: []
+v54 vs v59 code structure differs in: []
+v11 core.py lines: 2480 | v13 core.py lines: 2769 | definitions v11: 116

@@ -6,7 +6,7 @@ CHANGELOG.md,D1,DONE,A5 part 18: read in full; version entries checked against t
 CONTRIBUTING.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 GITHUB_UPDATES.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 JOURNEY.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
-LICENSE,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+LICENSE,D1,PARTIAL,A5 part 28: byte-identical to system GPL-3 text; not read line by line; owner to decide
 MODULARIZATION.md,D1,DONE,A5 part 18: read in full; import table checked against code; job descriptions and rule 2 not verified
 README.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 RUN_ALL_6D4.bat,D1,DONE,A5: read and scanned
@@ -155,87 +155,87 @@ docs/history/plans/analysis-batching-plan.md,D1,DONE,A5 part 27: read in full; m
 docs/history/plans/multigate-blueprint.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
 docs/history/plans/multigate-status-and-roadmap.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
 docs/history/plans/visual-batching-plan.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
-docs/history/reference/functions-list.xlsx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/reference/latency-by-api-method-median.csv,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/reference/modularization-record.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/testing/5c-i-closure-checklist.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/testing/audit-checklist.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/testing/phase1-3-test-checklist.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/testing/section7-verification-checklist.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/version_report.pdf,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/README.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v01.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v02.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v03.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v04.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v05.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v06.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v07.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v08.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v09.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v10.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v11.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v12.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v13.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v14.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v15.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v16.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v17.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v18.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v19.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v20.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v21.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v22.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v23.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v24.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v25.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v26.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v27.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v28.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v29.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v30.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v31.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v32.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v33.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v34.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v35.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v36.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v37.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v38.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v39.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v40.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v41.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v42.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v43.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v44.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v45.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v46.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v47.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v48.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v49.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v50.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v51.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v52.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v53.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v54.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v55.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v56.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v57.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v58.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v59.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v60.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v61.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v62.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v63.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v64.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v65.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v66.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v67.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v68.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v69.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v70.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v71.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/versions/v72.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/history/reference/functions-list.xlsx,D1,PARTIAL,A5 part 28: summary sheet and first rows seen only; Functions sheet not read
+docs/history/reference/latency-by-api-method-median.csv,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/history/reference/modularization-record.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/history/testing/5c-i-closure-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
+docs/history/testing/audit-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
+docs/history/testing/phase1-3-test-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
+docs/history/testing/section7-verification-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
+docs/history/version_report.pdf,D1,PARTIAL,A5 part 28: method page and summary table seen; per-version log not read
+docs/versions/README.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v01.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v02.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v03.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v04.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v05.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v06.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v07.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v08.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v09.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v10.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v11.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v12.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v13.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v14.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v15.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v16.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v17.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v18.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v19.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v20.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v21.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v22.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v23.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v24.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v25.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v26.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v27.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v28.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v29.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v30.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v31.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v32.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v33.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v34.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v35.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v36.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v37.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v38.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v39.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v40.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v41.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v42.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v43.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v44.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v45.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v46.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v47.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v48.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v49.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v50.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v51.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v52.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v53.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v54.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v55.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v56.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v57.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v58.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v59.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v60.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v61.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v62.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v63.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v64.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v65.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v66.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v67.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v68.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v69.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v70.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v71.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
+docs/versions/v72.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
 gate_visualizer/README.md,D1,DONE,A5 part 6: read in full
 gate_visualizer/core/__init__.py,D1,DONE,A5 part 5: read in full
 gate_visualizer/core/debug_log.py,D1,DONE,A5 part 5: read in full
