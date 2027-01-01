@@ -1,0 +1,7 @@
+== guide 5A.2: floor <= ceiling * 0.5 for every calibrated gate
+derive_floor, three identical trials of 40: 20.0
+== admission gate, floor built as in run_startup_calibration: min(ceiling, max(1, cores))
+cores= 8 free=4000MB floor=8.00 ceiling=32.00 after all-fail window=16.00 (50% of ceiling)
+cores= 8 free= 800MB floor=8.00 ceiling=12.80 after all-fail window=8.00 (62% of ceiling)
+cores= 8 free= 400MB floor=6.40 ceiling=6.40 after all-fail window=6.40 (100% of ceiling)
+cores=12 free= 600MB floor=9.60 ceiling=9.60 after all-fail window=9.60 (100% of ceiling)
