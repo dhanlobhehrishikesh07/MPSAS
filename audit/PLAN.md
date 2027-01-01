@@ -38,3 +38,16 @@ Correct and complete results come before speed. Set numbers in A2, per workload.
 
 ## Borrowed from (guidance only, no compliance claim)
 ISO/IEC/IEEE 12207 (life cycle), ISO/IEC 25010 (quality), ISO/IEC/IEEE 29148 (requirements), IEEE 1028 (reviews).
+
+## Session estimate (D-008, approved 2027-01-01)
+Estimates, not limits. Depth rules and D-007 win over the count; anything not fully checked stays `PARTIAL`.
+
+| Stage | Sessions | Content, in order |
+|---|---|---|
+| A5 rest | 6 | remaining Python; history guides and plans; reference, testing notes and versions; archived text; diagrams; XML, Word, Excel, PDF and images |
+| A6 | 6 | setup and speed against best fixed lanes; drops, errors and recovery; probing and limit logs; 1-3 device sharing; must-never rules; real devices, Drive and Firebase |
+| E | 1 | verdict for each wish |
+| A7 | 1 | gaps and roadmap |
+| A8 | 2 | independent review |
+
+Fix sessions and re-checks are not counted.
