@@ -1,0 +1,11 @@
+1. Probe on the same tick as a local decrease (7C.2, 7C.3)
+  tick 11: admission 16 -> 8, vetoing=True, pool sizes {'small': 8, 'large': 1, 'download': 8, 'download_chunk': 8, 'dispatch': 8}
+  tick 12: admission 16 -> 8, vetoing=True, pool sizes {'small': 16, 'large': 1, 'download': 16, 'download_chunk': 16, 'dispatch': 16}
+2. Does a clean probe change the next limit (7C.4 test 3)
+  without probe: probe tick pool 8, next pool 8, admission 8.820
+  with probe: probe tick pool 16, next pool 8, admission 8.820
+3. One clean window, then no further samples (7A.3)
+  after 1 ticks (5s): limit 4.20, samples seen 20
+  after 12 ticks (60s): limit 7.18, samples seen 20
+  after 36 ticks (180s): limit 23.17, samples seen 20
+  after 60 ticks (300s): limit 64.00, samples seen 20
