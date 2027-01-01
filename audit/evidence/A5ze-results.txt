@@ -1,0 +1,46 @@
+[1] README table
+    rows 71 {'Older version (was in history only)': 19, 'In main': 46, 'New to GitHub': 6} | hash mismatches 0
+    'same file elsewhere' links 46 | not the same bytes 6
+       docs-phase1-start:docs/guides/logging-pipeline-fix-guide.md
+       docs-phase1-start:docs/plans/multigate-blueprint.md
+       docs-phase1-start:docs/testing/real-hardware-test-guide.md
+       docs-phase1-start:docs/plans/analysis-batching-plan.md
+       docs-phase1-start:docs/testing/audit-checklist.md
+       docs-phase1-start:docs/plans/visual-batching-plan.md
+[2] diagram sources
+    2026-10-02_05-27-58_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 42 edges 46 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-02_05-33-05_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 42 edges 46 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-02_10-11-41_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 54 edges 69 | mixed-arrow lines [] | two-way subgraph pairs 3
+    2026-10-02_10-16-57_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 100 edges 154 | mixed-arrow lines [] | two-way subgraph pairs 7
+    2026-10-02_10-21-46_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 100 edges 154 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-03_04-39-35_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 100 edges 154 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-03_05-00-05_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 100 edges 154 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-03_09-36-41_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 139 edges 212 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-03_16-39-34_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 173 edges 278 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-04_13-43-41_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 239 edges 396 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-07_09-02-52_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 311 edges 524 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-08_08-56-24_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 344 edges 580 | mixed-arrow lines [] | two-way subgraph pairs 0
+    2026-10-12_14-57-04_MPSAS_VISUAL_MASTER_2026-12-28_0 | nodes 376 edges 630 | mixed-arrow lines [] | two-way subgraph pairs 0
+    VB-A1_ALL_apply_ops_calibration_config_2026-09-25_13 | nodes 45 edges 46 | mixed-arrow lines [] | two-way subgraph pairs 0
+    VB-A2_ALL_drive_firebase_fleet_2026-09-25_13-45-22.m | nodes 46 edges 52 | mixed-arrow lines [] | two-way subgraph pairs 0
+    VB-A4_ALL_inventory_janitor_2026-09-25_13-49-28.mmd | nodes 38 edges 40 | mixed-arrow lines [] | two-way subgraph pairs 0
+    VB-ALL_A1-A4_CORRECTED_2026-09-26_01-22-25.mmd | nodes 139 edges 201 | mixed-arrow lines [419, 420] | two-way subgraph pairs 0
+    VB-ALL_A1-A4_FIXED_v2 (1)_2026-09-26_18-41-37.mmd | nodes 139 edges 201 | mixed-arrow lines [] | two-way subgraph pairs 0
+    VB-ALL_A1-A4_FIXED_v2_2026-09-26_18-40-21.mmd | nodes 139 edges 201 | mixed-arrow lines [] | two-way subgraph pairs 0
+[3] secret patterns in the files read today
+    files 28 {'private-key': 0, 'google-api-key': 0, 'github-token': 0, 'email': 0, 'user-path': 0}
+[4] distinct lines in the master snapshots, oldest first (after the batch files and the combined file)
+    2026-10-02_05-27-58 lines 111 new 14
+    2026-10-02_05-33-05 lines 132 new 87
+    2026-10-02_10-11-41 lines 185 new 58
+    2026-10-02_10-16-57 lines 347 new 96
+    2026-10-02_10-21-46 lines 354 new 9
+    2026-10-03_04-39-35 lines 354 new 1
+    2026-10-03_05-00-05 lines 353 new 37
+    2026-10-03_09-36-41 lines 481 new 87
+    2026-10-03_16-39-34 lines 606 new 68
+    2026-10-04_13-43-41 lines 850 new 220
+    2026-10-07_09-02-52 lines 1115 new 276
+    2026-10-08_08-56-24 lines 1255 new 118
+    2026-10-12_14-57-04 lines 1380 new 106
+    new characters 104291

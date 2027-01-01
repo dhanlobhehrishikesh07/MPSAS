@@ -18,29 +18,29 @@ core.py,D2,DONE,A5 part 4: read in full
 debug_logger.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
 docs/DOCS_BY_VERSION.md,D1,DONE,A5 part 18: read in full; 63 revision links and versions checked against history
 docs/README.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
-docs/archive/local-copy-2026-12-28/.gitattributes,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/.gitattributes,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/MPSAS_Diagrams_Report.xlsx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/MPSAS_Organization_Report.xlsx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-27-58_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-33-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-11-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-16-57_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-21-46_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_04-39-35_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_05-00-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_09-36-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_16-39-34_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-04_13-43-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-07_09-02-52_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-08_08-56-24_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/2026-10-12_14-57-04_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/VB-A1_ALL_apply_ops_calibration_config_2026-09-25_13-40-14.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/VB-A2_ALL_drive_firebase_fleet_2026-09-25_13-45-22.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/VB-A4_ALL_inventory_janitor_2026-09-25_13-49-28.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_CORRECTED_2026-09-26_01-22-25.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2 (1)_2026-09-26_18-41-37.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2_2026-09-26_18-40-21.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/README.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-27-58_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_05-33-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-11-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-16-57_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-02_10-21-46_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_04-39-35_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_05-00-05_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_09-36-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-03_16-39-34_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-04_13-43-41_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-07_09-02-52_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-08_08-56-24_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/2026-10-12_14-57-04_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd,D1,DONE,A5 part 30: every line read once across the snapshot series; repeated lines are byte-identical; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/Mermaid/VB-A1_ALL_apply_ops_calibration_config_2026-09-25_13-40-14.mmd,D1,DONE,"A5 part 30: every line read (directly, or byte-identical to a line read in this batch); secret and personal-data scan in parts 17 and 30"
+docs/archive/local-copy-2026-12-28/Mermaid/VB-A2_ALL_drive_firebase_fleet_2026-09-25_13-45-22.mmd,D1,DONE,"A5 part 30: every line read (directly, or byte-identical to a line read in this batch); secret and personal-data scan in parts 17 and 30"
+docs/archive/local-copy-2026-12-28/Mermaid/VB-A4_ALL_inventory_janitor_2026-09-25_13-49-28.mmd,D1,DONE,"A5 part 30: every line read (directly, or byte-identical to a line read in this batch); secret and personal-data scan in parts 17 and 30"
+docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_CORRECTED_2026-09-26_01-22-25.mmd,D1,DONE,"A5 part 30: every line read (directly, or byte-identical to a line read in this batch); secret and personal-data scan in parts 17 and 30"
+docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2 (1)_2026-09-26_18-41-37.mmd,D1,DONE,"A5 part 30: every line read (directly, or byte-identical to a line read in this batch); secret and personal-data scan in parts 17 and 30"
+docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2_2026-09-26_18-40-21.mmd,D1,DONE,"A5 part 30: every line read (directly, or byte-identical to a line read in this batch); secret and personal-data scan in parts 17 and 30"
+docs/archive/local-copy-2026-12-28/README.md,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/XML/2026-04-26_17-33-52_MPSAS_2026-12-28_03-59-24.drawio,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-01-37_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-08-00_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
@@ -49,14 +49,14 @@ docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.png,D1,P
 docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.svg,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.xml,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/XML/Untitled Diagram.drawio_2026-12-28_03-48-39.xml,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-05-05_17-34-01_Latency_by_API_method_median.csv,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-05-05_17-34-01_Latency_by_API_method_median.csv,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/files/2026-07-04_11-10-22_MPSAS_5_Version_Audit_Report.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-07-14_09-37-03_MPSAS_Logging_Pipeline_Fix_Guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-07-14_09-37-03_MPSAS_Logging_Pipeline_Fix_Guide.md,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/files/2026-07-14_10-11-28_MPSAS_Sync_Audit_Report.pdf,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-07-14_15-17-12_MPSAS_multigate_blueprint.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-07-14_15-17-12_MPSAS_multigate_blueprint.md,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/files/2026-07-15_09-20-17_MPSAS_Dynamic_MultiGate_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-15_11-20-06_MPSAS_Section4_Split_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-07-15_12-47-10_MPSAS_Real_Hardware_Test_Guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-07-15_12-47-10_MPSAS_Real_Hardware_Test_Guide.md,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/files/2026-07-15_20-59-01_MPSAS_v25.4E_Real_World_Sync_Audit_Report.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-16_10-23-28_MPSAS_Sender_Receiver_Audit_Report.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-16_11-14-57_MPSAS_Section5_RootCause_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
@@ -84,12 +84,12 @@ docs/archive/local-copy-2026-12-28/files/2026-08-23_14-22-15_MPSAS_Phase1_Develo
 docs/archive/local-copy-2026-12-28/files/2026-08-25_05-05-06_MPSAS_Phase1_DevGuide_Section1J_Addendum.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-08-25_05-23-05_MPSAS_Phase1_DevGuide_Section1J_Subsections.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-08-25_06-47-26_MPSAS_Phase1-3_Test_Checklist.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_ANALYSIS_BATCHING_PLAN.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_AUDIT_CHECKLIST.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_ANALYSIS_BATCHING_PLAN.md,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
+docs/archive/local-copy-2026-12-28/files/2026-09-25_14-07-43_MPSAS_AUDIT_CHECKLIST.md,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/files/2026-09-26_13-20-29_MPSAS_functions_list.xlsx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-09-30_09-24-13_MPSAS_functions_list.xlsx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-10-01_11-03-52_MPSAS_Certificate_of_Audit_Completion.pdf,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-10-02_10-21-35_MPSAS_VISUAL_BATCHING_PLAN.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-10-02_10-21-35_MPSAS_VISUAL_BATCHING_PLAN.md,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
 docs/archive/local-copy-2026-12-28/files/2026-10-12_05-42-33_MPSAS_VISUAL_MASTER.png,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/current/architecture.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/current/flowcharts.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
@@ -97,13 +97,13 @@ docs/current/multigate-adaptive-throttling-developer-reference.md,D2,DONE,A5 par
 docs/current/real-hardware-test-guide.md,D2,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/current/stop-and-recovery-modules.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/diagrams/function-batches/a1-a4-combined.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/function-batches/a1-a4-combined.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a1-a4-combined.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2_2026-09-26_18-40-21.mmd, read in this session; secret and personal-data scan in part 17"
 docs/diagrams/function-batches/a1.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/function-batches/a1.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a1.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-A1_ALL_apply_ops_calibration_config_2026-09-25_13-40-14.mmd, read in this session; secret and personal-data scan in part 17"
 docs/diagrams/function-batches/a2.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/function-batches/a2.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a2.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-A2_ALL_drive_firebase_fleet_2026-09-25_13-45-22.mmd, read in this session; secret and personal-data scan in part 17"
 docs/diagrams/function-batches/a4.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/function-batches/a4.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a4.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-A4_ALL_inventory_janitor_2026-09-25_13-49-28.mmd, read in this session; secret and personal-data scan in part 17"
 docs/diagrams/overview/MPSAS.drawio.html,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/overview/MPSAS.drawio.png,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/overview/mpsas-overview.drawio,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
@@ -121,7 +121,7 @@ docs/diagrams/visual-master/parts/b1.md,D1,PARTIAL,"A5 part 17: secret and perso
 docs/diagrams/visual-master/parts/c1.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/visual-master/parts/global-state.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/visual-master/visual-master.drawio,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/visual-master.mmd,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/visual-master/visual-master.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/2026-10-12_14-57-04_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd, read in this session; secret and personal-data scan in part 17"
 docs/diagrams/visual-master/visual-master.png,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/visual-master/visual-master.svg,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/governance/DOCUMENTATION_POLICY.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
