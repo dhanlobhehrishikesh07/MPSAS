@@ -1,0 +1,12 @@
+2026-07-18_07-32-08_MPSAS_test_gui.py
+  layout the tool expects, 10,000/h : overall_pass=True missing=0/10 files_per_hour=10000 source=explicit start/end
+  same files, run at 20,000/h       : overall_pass=False missing=0/10 files_per_hour=20000 source=explicit start/end
+  whole output folder copied        : overall_pass=False missing=10/10 files_per_hour=0 source=explicit start/end
+  with two extra files              : overall_pass=True missing=0/10 files_per_hour=10000 source=explicit start/end
+  no timer, old mtimes kept         : overall_pass=True missing=0/10 files_per_hour=10000 source=estimated from file mtimes
+2026-07-19_19-06-48_MPSAS_test_gui.py
+  layout the tool expects, 10,000/h : overall_pass=True missing=0/10 files_per_hour=10000 source=explicit start/end
+  same files, run at 20,000/h       : overall_pass=False missing=0/10 files_per_hour=20000 source=explicit start/end
+  whole output folder copied        : overall_pass=False missing=10/10 files_per_hour=0 source=explicit start/end
+  with two extra files              : overall_pass=True missing=0/10 files_per_hour=10000 source=explicit start/end
+  no timer, old mtimes kept         : overall_pass=True missing=0/10 files_per_hour=10000 source=estimated from file mtimes

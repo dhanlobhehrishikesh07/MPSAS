@@ -11,7 +11,7 @@ MODULARIZATION.md,D1,DONE,A5 part 18: read in full; import table checked against
 README.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 RUN_ALL_6D4.bat,D1,DONE,A5: read and scanned
 auto_6d4.py,D2,DONE,A5 part 5: read in full
-auto_6d4_gui.py,D2,PARTIAL,A5 part 5: read in full; not run (needs a window and Firebase)
+auto_6d4_gui.py,D2,DONE,"A5 part 26: line review, run under Xvfb with a fake core, 2 related test files run; not on Windows, Drive or Firebase"
 cc_bridge.py,D2,DONE,A5 part 4: read in full
 command_center.py,D2,DONE,A5 part 4: read in full
 core.py,D2,DONE,A5 part 4: read in full
@@ -68,14 +68,14 @@ docs/archive/local-copy-2026-12-28/files/2026-07-17_09-32-01_MPSAS_Section6_Spli
 docs/archive/local-copy-2026-12-28/files/2026-07-17_11-05-52_MPSAS_Section7_Split_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-17_19-37-54_MPSAS_Issue1_O1_NameIndex_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-18_07-03-30_MPSAS_Section7_Real_Hardware_Verification_Checklist.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-07-18_07-32-08_MPSAS_test_gui.py,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-07-18_07-32-08_MPSAS_test_gui.py,D1,DONE,"A5 part 26: read in full (earlier copy by full diff), secret scan, verifier functions run"
 docs/archive/local-copy-2026-12-28/files/2026-07-18_08-47-11_MPSAS_Section7_Real_Hardware_Verification_Checklist_FILLED.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-19_07-58-42_MPSAS_Issue4_NameIndex_BypassPoints_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-19_07-58-43_MPSAS_Issue4_Fix_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-19_09-37-36_MPSAS_Structural_Surgery_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-19_17-49-32_MPSAS_Section7F_ElasticWorkerPool_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-19_18-34-09_MPSAS_Concurrency_Fix_Developer_Guide.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/archive/local-copy-2026-12-28/files/2026-07-19_19-06-48_MPSAS_test_gui.py,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/archive/local-copy-2026-12-28/files/2026-07-19_19-06-48_MPSAS_test_gui.py,D1,DONE,"A5 part 26: read in full (earlier copy by full diff), secret scan, verifier functions run"
 docs/archive/local-copy-2026-12-28/files/2026-07-20_08-24-18_MPSAS_Section7_Real_Hardware_Verification_Checklist_LATEST.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-07-20_10-41-52_MPSAS_MultiGate_Adaptive_Throttling_Developer_Reference.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/archive/local-copy-2026-12-28/files/2026-08-23_14-12-34_MultiGate_Status_and_Roadmap.docx,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
@@ -149,7 +149,7 @@ docs/history/guides/section5b-ii-bdp-lane-derivation-developer-guide.md,D1,DONE,
 docs/history/guides/section5c-split-developer-guide.md,D1,DONE,A5 part 21: read in full; main requirements compared with code and findings
 docs/history/guides/section6-split-developer-guide.md,D1,DONE,A5 part 23: read in full; secret and personal-data scan in part 17
 docs/history/guides/section7-split-developer-guide.md,D1,DONE,A5 part 24: read in full; secret and personal-data scan in part 17
-docs/history/guides/section7f-elasticworkerpool-developer-guide.md,D1,DONE,"A5 part 25: read in full; main design rules compared with code"
+docs/history/guides/section7f-elasticworkerpool-developer-guide.md,D1,DONE,A5 part 25: read in full; main design rules compared with code
 docs/history/guides/structural-surgery-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/history/plans/analysis-batching-plan.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/history/plans/multigate-blueprint.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
