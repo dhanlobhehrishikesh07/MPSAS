@@ -96,30 +96,30 @@ docs/current/flowcharts.md,D1,DONE,A5 part 17: read in full; secret and personal
 docs/current/multigate-adaptive-throttling-developer-reference.md,D2,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/current/real-hardware-test-guide.md,D2,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/current/stop-and-recovery-modules.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
-docs/diagrams/function-batches/a1-a4-combined.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a1-a4-combined.md,D1,DONE,A5 part 31: wrapper read; its diagram block is identical to the .mmd source read in part 30; secret and personal-data scan in part 17
 docs/diagrams/function-batches/a1-a4-combined.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-ALL_A1-A4_FIXED_v2_2026-09-26_18-40-21.mmd, read in this session; secret and personal-data scan in part 17"
-docs/diagrams/function-batches/a1.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a1.md,D1,DONE,A5 part 31: wrapper read; its diagram block is identical to the .mmd source read in part 30; secret and personal-data scan in part 17
 docs/diagrams/function-batches/a1.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-A1_ALL_apply_ops_calibration_config_2026-09-25_13-40-14.mmd, read in this session; secret and personal-data scan in part 17"
-docs/diagrams/function-batches/a2.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a2.md,D1,DONE,A5 part 31: wrapper read; its diagram block is identical to the .mmd source read in part 30; secret and personal-data scan in part 17
 docs/diagrams/function-batches/a2.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-A2_ALL_drive_firebase_fleet_2026-09-25_13-45-22.mmd, read in this session; secret and personal-data scan in part 17"
-docs/diagrams/function-batches/a4.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/function-batches/a4.md,D1,DONE,A5 part 31: wrapper read; its diagram block is identical to the .mmd source read in part 30; secret and personal-data scan in part 17
 docs/diagrams/function-batches/a4.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/VB-A4_ALL_inventory_janitor_2026-09-25_13-49-28.mmd, read in this session; secret and personal-data scan in part 17"
 docs/diagrams/overview/MPSAS.drawio.html,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/overview/MPSAS.drawio.png,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/overview/mpsas-overview.drawio,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/README.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a1.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a2.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a3.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a4.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a5.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a6.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a7.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a8.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/a9.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/b1.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/c1.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/diagrams/visual-master/parts/global-state.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/diagrams/visual-master/parts/README.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a1.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a2.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a3.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a4.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a5.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a6.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a7.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a8.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/a9.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/b1.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/c1.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
+docs/diagrams/visual-master/parts/global-state.md,D1,DONE,A5 part 31: read in full; claims against code not checked; secret and personal-data scan in part 17
 docs/diagrams/visual-master/visual-master.drawio,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/diagrams/visual-master/visual-master.mmd,D1,DONE,"A5 part 30: byte-identical to docs/archive/local-copy-2026-12-28/Mermaid/2026-10-12_14-57-04_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.mmd, read in this session; secret and personal-data scan in part 17"
 docs/diagrams/visual-master/visual-master.png,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"

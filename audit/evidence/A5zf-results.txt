@@ -1,0 +1,11 @@
+[1] wrappers
+    a1 | one block, same as .mmd: True
+    a2 | one block, same as .mmd: True
+    a4 | one block, same as .mmd: True
+    a1-a4-combined | one block, same as .mmd: True
+[2] parts against the full source | part files 12
+    groups: full 52 parts 52 | missing []
+    boxes with own line: full 374 parts 365 | extra [] | text or group differs []
+    box ids in the full source and in no part: ['EXT_GUI', 'EXT_INITIATOR', 'EXT_MAIN', 'EXT_MOD', 'EXT_SETUP', 'EXT_SYNCLOOP', 'EXT_SYSACTIONS', 'EXT_TESTS', 'EXT_THREADMGR', 'SB1', 'SB9']
+    arrows: full 630 | inside one group 166 | other 464 | in the parts 0
+    README says: ['Arrows between different boxes are only in the [full picture](../visual-master.svg).']
