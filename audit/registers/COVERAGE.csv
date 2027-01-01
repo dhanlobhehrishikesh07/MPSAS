@@ -155,14 +155,14 @@ docs/history/plans/analysis-batching-plan.md,D1,DONE,A5 part 27: read in full; m
 docs/history/plans/multigate-blueprint.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
 docs/history/plans/multigate-status-and-roadmap.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
 docs/history/plans/visual-batching-plan.md,D1,DONE,A5 part 27: read in full; main rules compared with code; secret and personal-data scan in part 17
-docs/history/reference/functions-list.xlsx,D1,PARTIAL,A5 part 28: summary sheet and first rows seen only; Functions sheet not read
+docs/history/reference/functions-list.xlsx,D1,DONE,A5 part 29: all 785 rows read; scanned; claims checked selectively (A5zd-notes.md)
 docs/history/reference/latency-by-api-method-median.csv,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
 docs/history/reference/modularization-record.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
 docs/history/testing/5c-i-closure-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
 docs/history/testing/audit-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
 docs/history/testing/phase1-3-test-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
 docs/history/testing/section7-verification-checklist.md,D1,DONE,A5 part 28: read in full; open claims compared with code (A5zc-notes.md)
-docs/history/version_report.pdf,D1,PARTIAL,A5 part 28: method page and summary table seen; per-version log not read
+docs/history/version_report.pdf,D1,DONE,A5 part 29: whole text read; scanned; summary table matches tags (A5zd-notes.md)
 docs/versions/README.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
 docs/versions/v01.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)
 docs/versions/v02.md,D1,DONE,A5 part 28: read in full; claims compared with git and code (A5zc-notes.md)

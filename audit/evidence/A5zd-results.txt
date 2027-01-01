@@ -1,0 +1,10 @@
+[1] create with the parent folder record missing
+    root file now holds: b'file from the subfolder' | folder files: ['report.txt']
+[2] remote delete with the parent folder record missing
+    root file still exists: False
+[3] reconciliation cap: 501 remote files, all missing locally
+    3 cycles: 1500 attempts, 500 different files, u0500 reached: False
+[4] janitor cap and a late-joining device
+    late joiner blocks cleanup: True | finished entry z9999 cleaned after 3 cycles: False
+[5] janitor with an empty transfer index
+    journal pruning called: False

@@ -1,0 +1,3 @@
+summary rows read: 72 of 72 | rows whose date, .py count or test count differ from the tag: 0
+version_report.pdf {'private-key': 0, 'google-api-key': 0, 'oauth-secret': 0, 'github-token': 0, 'email': 0, 'user-path': 0, 'database-url': 0}
+functions-list.xlsx {'private-key': 0, 'google-api-key': 0, 'oauth-secret': 0, 'github-token': 0, 'email': 0, 'user-path': 0, 'database-url': 0}
