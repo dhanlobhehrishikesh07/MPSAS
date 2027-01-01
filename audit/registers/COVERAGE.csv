@@ -128,12 +128,12 @@ docs/governance/DOCUMENTATION_POLICY.md,D1,DONE,A5 part 17: read in full; secret
 docs/governance/DOCUMENT_REGISTER.md,D1,DONE,A5 part 18: read in full; tools/check_docs.py passed; only some notes verified
 docs/governance/GAP_LIST.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/governance/VERSION_NOTE_TEMPLATE.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
-docs/history/audits/5-version-audit-report.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/history/audits/5-version-audit-report.md,D1,DONE,A5 part 19: read in full; defect claims compared with code; run figures not verified
 docs/history/audits/certificate-of-audit-completion.pdf,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/audits/full-audit-report.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/audits/sender-receiver-audit-report.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/history/audits/full-audit-report.md,D1,DONE,A5 part 19: read in full; defect claims compared with code; run figures not verified
+docs/history/audits/sender-receiver-audit-report.md,D1,DONE,A5 part 19: read in full; defect claims compared with code; run figures not verified
 docs/history/audits/sync-audit-report.pdf,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
-docs/history/audits/v25.4e-real-world-sync-audit-report.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
+docs/history/audits/v25.4e-real-world-sync-audit-report.md,D1,DONE,A5 part 19: read in full; defect claims compared with code; run figures not verified
 docs/history/guides/concurrency-fix-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/history/guides/dynamic-multigate-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
 docs/history/guides/issue1-o1-nameindex-developer-guide.md,D1,PARTIAL,"A5 part 17: secret and personal-data scan of extracted text, metadata and packed content; not read"
