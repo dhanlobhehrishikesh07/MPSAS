@@ -1,0 +1,67 @@
+82e5d0fb55 docs/archive/local-copy-2026-12-28/XML/2026-04-26_17-33-52_MPSAS_2026-12-28_03-59-24.drawio page Page-1 texts 63 arrows 104
+dc6505fc0b docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-01-37_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio page MPSAS Visual Master texts 718 arrows 580
+a0bca3be66 docs/archive/local-copy-2026-12-28/XML/2026-10-08_09-08-00_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio page MPSAS Visual Master texts 720 arrows 580
+4f416d91fa docs/archive/local-copy-2026-12-28/XML/2026-10-12_14-59-07_MPSAS_VISUAL_MASTER_2026-12-28_03-59-24.drawio page MPSAS Visual Master texts 806 arrows 630
+701a3c0bd9 docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.png page Page-1 texts 391 arrows 546
+7536cd9c94 docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.svg page Page-1 texts 512 arrows 712
+15af2cc39c docs/archive/local-copy-2026-12-28/XML/MPSAS.drawio_2026-12-28_03-48-38.xml page Page-1 texts 512 arrows 711
+93e7ac4de0 docs/archive/local-copy-2026-12-28/XML/Untitled Diagram.drawio_2026-12-28_03-48-39.xml page Page-1 texts 56 arrows 99
+9ff274d071 docs/diagrams/overview/MPSAS.drawio.html page Page-1 texts 512 arrows 711
+701a3c0bd9 docs/diagrams/overview/MPSAS.drawio.png page Page-1 texts 391 arrows 546
+15af2cc39c docs/diagrams/overview/mpsas-overview.drawio page Page-1 texts 512 arrows 711
+4f416d91fa docs/diagrams/visual-master/visual-master.drawio page MPSAS Visual Master texts 806 arrows 630
+2b1c795cb2 docs/diagrams/visual-master/visual-master.svg no diagram data (Mermaid render, text in foreignObject)
+distinct texts 1304
+distinct embedded images in the large SVG 502
+line labels 275 off by more than 3 lines 37
+_apply_move apply_ops.py:914 actual [975]
+_apply_copy apply_ops.py:961 actual [1022]
+_apply_delete apply_ops.py:993 actual [1054]
+_download_file_chunks apply_ops.py:640 actual [674]
+_write_chunk_with_backoff apply_ops.py:544 actual [578]
+_quarantine_and_retry_corrupted_file apply_ops.py:478 actual [512]
+stop_all_streams infra_stream.py:130 actual [167]
+ensure_dirs infra_stream.py:160 actual [179]
+register_server infra_stream.py:166 actual [185]
+mark_online infra_stream.py:182 actual [201]
+mark_offline infra_stream.py:190 actual [209]
+get_status_snapshot infra_stream.py:195 actual [214]
+read_projects infra_stream.py:212 actual [231]
+register_project infra_stream.py:220 actual [239]
+get_project_dir infra_stream.py:242 actual [261]
+_read_chunk_with_backoff sync_ops.py:132 actual [150]
+_upload_file_chunks sync_ops.py:185 actual [216]
+sync_create_folder sync_ops.py:385 actual [443]
+sync_copy sync_ops.py:412 actual [470]
+sync_move sync_ops.py:461 actual [519]
+sync_delete sync_ops.py:494 actual [552]
+ElasticWorkerPool.__init__ worker_pool.py:142 actual [163]
+ElasticWorkerPool._spawn_worker worker_pool.py:174 actual [212]
+ElasticWorkerPool.submit worker_pool.py:204 actual [264]
+ElasticWorkerPool.resize worker_pool.py:214 actual [287]
+ElasticWorkerPool.current_limit worker_pool.py:254 actual [440]
+ElasticWorkerPool.active_count worker_pool.py:258 actual [444]
+ElasticWorkerPool.acquire worker_pool.py:264 actual [450]
+ElasticWorkerPool.release worker_pool.py:267 actual [453]
+ElasticWorkerPool.__enter__ worker_pool.py:270 actual [456]
+ElasticWorkerPool.__exit__ worker_pool.py:274 actual [460]
+ElasticWorkerPool._value worker_pool.py:279 actual [465]
+shutdown_server_instance.execute icl_handlers/shutdown_server_instance.py:4 actual [32]
+_icl_bridge.send_icl_and_wait scl_handlers/_icl_bridge.py:30 actual [43]
+_process_instance_command icl_loader.py:39 actual [64]
+attach icl_loader.py:101 actual [130]
+detach icl_loader.py:128 actual [157]
+--- claims against code
+threads.py:22: JANITOR_INTERVAL   = 15 * 60   # 15 min base — gives download threads 5+ min of safe headroom above MIN_ENTRY_
+sync_engine/sync_ops.py:19: # SYNC_DISPATCH_POOL.submit() — kept in place rather than
+sync_engine/sync_ops.py:95: # SYNC_DISPATCH_POOL.submit() being fire-and-forget — same as the
+sync_engine/sync_ops.py:124: accepted = SYNC_DISPATCH_POOL.submit(
+sync_engine/journal.py:66: ts = int(time.time() * 1000)
+sync_engine/journal.py:67: gsid = f"{ts:016d}_{uuid.uuid4().hex[:8]}"
+sync_engine/utils.py:59: h = hashlib.sha256()
+sync_engine/sync_ops.py:280: c_hash = hashlib.sha256(chunk_data).hexdigest()
+sync_engine/apply_ops.py:815: actual_c_hash = hashlib.sha256(chunk_bytes).hexdigest()
+sync_engine/fleet_client.py:302: if granted > 0:
+sync_engine/infra_stream.py:203: _fb_set(f"Online_Servers_Activated/{name}", {
+sync_engine/infra_stream.py:211: _fb_delete(f"Online_Servers_Activated/{name}")
+onDisconnect uses: 0
