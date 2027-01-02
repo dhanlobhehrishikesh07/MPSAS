@@ -1,0 +1,11 @@
+F-227 line written by this script: WARNING  | debug_logger           | warning                      | probe-line
+F-228 entries left in log_queue with no window to read them: 20000
+F-229 outcome no_listener after 10.0 s of a 300 s drain; local status says 3 files left
+F-236 a failed send raises out of stop_layer3: network unreachable
+F-230 drain step failed -> {'status': 'success', 'msg': 'Core engine stopped (process still running).'}
+F-230 pending save failed -> {'status': 'success', 'msg': "Core engine stopped (process still running); drain ended 'deadline' with 2 file(s) left (saved for the next start)."}
+F-231 elapsed_s while draining 0.5 | after finish 0.0 | in the file 0.0
+F-232 write_global_cooldown returned True | log: ["[Fleet] Global cooldown broadcast: project=p by=me duration=30s until=130000 reason='429'", '[Fleet] init_fleet_quota(p): ensured quota_tokens_max=1000 quota_refill_rate=5 (no-op if already present)']
+F-233 reclaimed (['b'], 12) | lease now {'tokens': 0, 'last_heartbeat': 100000} | pool 12
+F-234 two invalid values -> seconds 30 | warnings: 0
+F-235 engine deadline inf | guard wait limit inf
