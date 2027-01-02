@@ -1,0 +1,24 @@
+1. idle device: throughput check with no completed files
+   tick 1: fph=0 baseline=files breach=False
+   tick 2: fph=0 baseline=files breach=False
+   tick 3: fph=0 baseline=files breach=True
+   tick 4: fph=0 baseline=files breach=True
+   tick 5: fph=0 baseline=files breach=True
+   tick 6: fph=0 baseline=files breach=True
+   tick 7: fph=0 baseline=files breach=True
+   tick 8: fph=0 baseline=files breach=True
+   tick 9: fph=0 baseline=files breach=True
+   tick 10: fph=0 baseline=files breach=True
+   tick 11: fph=0 baseline=files breach=True
+   tick 12: fph=0 baseline=files breach=True
+2. large-file baseline when every download fails
+   uploads=7 downloads=0 baseline_is_none=False
+3. probe samples in the bandwidth gate (6 s calibration seed, real chunks 6 s, probes 0.5 s)
+   after 1 probe(s): p95 used for lanes = 5.17 s
+   after 5 probe(s): p95 used for lanes = 2.94 s
+   after 10 probe(s): p95 used for lanes = 1.58 s
+4. share ceilings (same formula as _run_tick section 2b)
+   admission_ceiling=1.0: small 1 + large 1 = 2
+   admission_ceiling=1.9: small 1 + large 1 = 2
+   admission_ceiling=2.0: small 1 + large 1 = 2
+   admission_ceiling=8.0: small 6 + large 2 = 8

@@ -15,7 +15,7 @@ auto_6d4_gui.py,D2,DONE,"A5 part 26: line review, run under Xvfb with a fake cor
 cc_bridge.py,D2,DONE,A5 part 4: read in full
 command_center.py,D2,DONE,A5 part 4: read in full
 core.py,D2,DONE,A5 part 4: read in full
-debug_logger.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+debug_logger.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 docs/DOCS_BY_VERSION.md,D1,DONE,A5 part 18: read in full; 63 revision links and versions checked against history
 docs/README.md,D1,DONE,A5 part 17: read in full; secret and personal-data scan
 docs/archive/local-copy-2026-12-28/.gitattributes,D1,DONE,A5 part 30: read in full; secret and personal-data scan in parts 17 and 30
@@ -256,7 +256,7 @@ gate_visualizer/gui/theme.py,D1,DONE,A5 part 6: read in full
 gate_visualizer/main.py,D1,DONE,A5 part 5: read in full
 gate_visualizer/requirements.txt,D1,DONE,A5 part 6: read in full
 gui.py,D2,DONE,"A5 part 12: line review (part 3 and again), failure cases on a virtual display, 2 related test files run"
-gui_stop_controller.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+gui_stop_controller.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 icl_handlers/__init__.py,D2,DONE,A5 part 4: read in full
 icl_handlers/restart_server_instance.py,D2,DONE,A5 part 4: read in full
 icl_handlers/shutdown_server_instance.py,D2,DONE,"A5: line review, scan, related tests run"
@@ -279,8 +279,8 @@ scl_handlers/start_server.py,D2,DONE,A5 part 4: read in full
 scl_handlers/start_server_room.py,D2,DONE,A5 part 4: read in full
 setup.py,D2,DONE,A5 part 4: read in full
 sync_engine/__init__.py,D2,DONE,A5 part 4: read in full
-sync_engine/apply_ops.py,D3,DONE,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks"
-sync_engine/calibration.py,D3,DONE,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks"
+sync_engine/apply_ops.py,D3,PARTIAL,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks; reopened by D-010: full read pending"
+sync_engine/calibration.py,D3,DONE,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks; A5 part 38: read in full, nothing skipped (see A5zm-notes.md)"
 sync_engine/catch_up.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/config.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fakes); no real Drive or Firebase"
 sync_engine/drive_client.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fakes); no real Drive or Firebase"
@@ -288,25 +288,25 @@ sync_engine/engine_settings.py,D2,DONE,"A5: line review, scan, tests run or find
 sync_engine/firebase_client.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fakes); no real Drive or Firebase"
 sync_engine/fleet_client.py,D3,DONE,"A5 part 9: read, property, fault and thread checks (Linux, fake Firebase)"
 sync_engine/gate.py,D3,DONE,"A5 part 7: read, property, fault and thread checks (Linux)"
-sync_engine/indexed_store.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+sync_engine/indexed_store.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 sync_engine/infra_stream.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-sync_engine/inventory.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
-sync_engine/janitor.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
-sync_engine/journal.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+sync_engine/inventory.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
+sync_engine/janitor.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
+sync_engine/journal.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 sync_engine/lifecycle.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fakes); no real Drive or Firebase"
 sync_engine/pending.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/pending_resume.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/readiness.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-sync_engine/reconciliation.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+sync_engine/reconciliation.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 sync_engine/replay.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/run_state.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/state.py,D3,DONE,"A5 part 10: read, property, fault and thread checks (Linux, fakes); earlier findings apply"
 sync_engine/stop_status.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
-sync_engine/stream_bridge.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+sync_engine/stream_bridge.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 sync_engine/sync_ops.py,D3,DONE,"A5 part 10: read, property, fault and thread checks (Linux, fakes); earlier findings apply"
 sync_engine/thread_registry.py,D3,DONE,"A5 part 7: read, property, fault and thread checks (Linux)"
-sync_engine/throttle_monitor.py,D3,DONE,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks"
-sync_engine/transfer.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+sync_engine/throttle_monitor.py,D3,DONE,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks; A5 part 38: read in full, nothing skipped (see A5zm-notes.md)"
+sync_engine/transfer.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 sync_engine/transfer_control.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/utils.py,D3,DONE,"A5 part 7: read, property, fault and thread checks (Linux)"
 sync_engine/watcher.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
@@ -360,6 +360,6 @@ tests/test_worker_pool.py,D2,DONE,A5 part 13: run in the full suite and pattern 
 tests/test_worker_pool_badges.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_worker_pool_shrink_under_backlog.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
 tests/test_worker_pool_shutdown.py,D2,DONE,A5 part 13: run in the full suite and pattern scan; not read line by line; A5 part 14: read (code; comments and docstrings skipped) and run
-threads.py,D2,DONE,"A5: line review (comments and log lines skipped), full test run or finding reproduced"
+threads.py,D2,PARTIAL,"A5: line review (comments and log lines skipped), full test run or finding reproduced; reopened by D-010: full read pending"
 tools/check_docs.py,D1,DONE,A5: read and scanned
 vtest_race_suite.py,D2,DONE,A5 part 5: read in full
