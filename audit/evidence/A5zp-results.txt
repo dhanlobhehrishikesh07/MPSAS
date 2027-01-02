@@ -1,0 +1,9 @@
+1. transfer snapshot with numbered chunks as a list (how Firebase returns them), then the next chunk
+   chunk 2 lost: TypeError: list indices must be integers or slices, not str
+   chunks known after a later root event with all three: 2
+2. all receivers done, but no Drive connection at clean-up time
+   record removed: True | Drive chunks deleted: 0 of 2
+3. an upload abandoned by its sender
+   status: FAILED | record removed: False | its chunk deleted: False
+4. a receiver confirms after the record was already removed
+   leftover record: {'sync_progress': {'C': 'COMPLETED'}} | removed by clean-up: False
