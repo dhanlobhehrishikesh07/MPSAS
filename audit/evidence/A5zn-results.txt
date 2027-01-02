@@ -1,0 +1,15 @@
+1. remote DELETE arrives while the file is still downloading
+   file on disk after the delete: True | still in local inventory: False
+   next start-up scan sends it again: ['doc.txt']
+2. remote folder DELETE arrives while a file inside it is downloading
+   download call ended after 1200 simulated s
+3. corrupted file, and the pool is closed when the retry is submitted
+   on the pending desk before: True
+   on the pending desk after the refused retry: False
+4. the sender removes the transfer node while this device is downloading
+   mirror value type before: dict
+   download ended with AttributeError: 'NoneType' object has no attribute 'get'
+5. a stopped download left a longer staging file, then a shorter version is fetched
+   downloads of the only chunk: 2 | final content correct: True
+6. COPY of a folder (no sender calls copy today)
+   recorded as a file: True | copied on disk: False

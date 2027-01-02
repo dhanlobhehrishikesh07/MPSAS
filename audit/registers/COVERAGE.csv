@@ -279,7 +279,7 @@ scl_handlers/start_server.py,D2,DONE,A5 part 4: read in full
 scl_handlers/start_server_room.py,D2,DONE,A5 part 4: read in full
 setup.py,D2,DONE,A5 part 4: read in full
 sync_engine/__init__.py,D2,DONE,A5 part 4: read in full
-sync_engine/apply_ops.py,D3,PARTIAL,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks; reopened by D-010: full read pending"
+sync_engine/apply_ops.py,D3,DONE,"A5 part 11: code lines read; fault checks; A5 part 39: every line read (comments, docstrings, log calls), checks in A5zn_checks.py"
 sync_engine/calibration.py,D3,DONE,"A5 part 11: code lines read (docstrings, comments, log calls skipped); fault checks; A5 part 38: read in full, nothing skipped (see A5zm-notes.md)"
 sync_engine/catch_up.py,D2,DONE,"A5: line review, scan, tests run or finding reproduced"
 sync_engine/config.py,D3,DONE,"A5 part 8: read, property/fault checks (Linux, fakes); no real Drive or Firebase"
