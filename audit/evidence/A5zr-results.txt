@@ -1,0 +1,15 @@
+1. the user deletes a file while it is uploading
+   file on disk: False | journal sent: ['CREATE'] | published checksum is that of nothing: True
+2. chunks already on Drive when the upload does not get published
+   database write fails  : chunks on Drive 3, database records naming them 0
+   too many chunks fail  : chunks on Drive 1, database records naming them 0
+   engine stop           : chunks on Drive 3, database records naming them 0
+3. stop while one slow chunk holds the only lane (upload side of F-086)
+   chunk tasks thrown away: 2
+   upload thread ended within 5 s of the slow chunk finishing: False
+   after restarting the pools, file workers still stuck: 1
+4. Drive client for every chunk (real libraries, valid cached token)
+   median time to build one client: 1.8 ms (1 GB is 103 chunks)
+5. token file read while another thread is rewriting it
+   half-written token -> client: None | browser sign-ins started: 1
+   token written with temp file and replace: False | a lock around it: False
