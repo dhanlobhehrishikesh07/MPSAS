@@ -1,0 +1,31 @@
+1. registered-device list not known yet (Firebase slow or unreachable at start)
+   resume: {'total': 1, 'resubmitted': 1, 'already_done': 0, 'deferred': 0, 'failed': 0}
+   uploads started: 0 | now tracked as synced: True | pending entry left: 1
+   next start, list known: {'total': 1, 'resubmitted': 0, 'already_done': 1, 'deferred': 0, 'failed': 0} | uploads started: 0
+   start-up scan: complete = True | uploads started: 0 | scan with list known finds: 0
+5. names the watcher and the start-up scan never send
+   file   model.checkpoint.pt       ignored by watcher and scan: True
+   file   my.inventory_cache.csv    ignored by watcher and scan: True
+   file   model.pt                  ignored by watcher and scan: False
+   folder run.checkpoints          not entered by the scan: True | a file inside it, live watcher ignores: False
+   scan of both files: examined 1 of 2, dispatched 1
+6. delete event for a file in a folder the inventory does not know (for example a renamed folder)
+   remote inventory writes: 1 | journal entries: 0 | folder now 'tracked', so not sent again: True
+7. pending desk after a start with one entry that cannot finish
+   0 old entries    : 100 new files -> 0 full rewrites, 0.00 ms per file
+   1 old entry      : 100 new files -> 200 full rewrites, 0.64 ms per file
+   2000 old entries : 100 new files -> 200 full rewrites, 22.51 ms per file
+8. Firebase listen fails once at start
+   listen attempts: 5 for 5 paths | listeners open: 0 | caller saw an error: no
+9. journal entry from a device whose clock is 60 s behind (F-038)
+   entries applied at the next start: 0 of 1
+2. a project arrives while start-up is still opening the other projects
+   projects known: ['late', 'old'] | projects opened: ['old']
+3. stop after that: where does the scan watermark go?
+   'late' was never scanned | watermark moved up to this run's start: True
+   next start scans only files changed after the run in which 'late' was missed: True
+4. stop while a replay thread is still busy, then start again
+   scans run in the second run: 2 | one of them by a thread from the stopped run: True
+10. comments and log text against the code
+   REPLAY_INTERVAL (comment: journal re-checked every 60 s) used 0 times after its definition
+   an ordinary in-order entry is logged as 'would have been wrongly skipped': True
