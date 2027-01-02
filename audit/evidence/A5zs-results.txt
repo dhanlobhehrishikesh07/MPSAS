@@ -1,0 +1,11 @@
+F-219 resize(4) raised: can't start new thread
+F-219 limit 4 | workers counted 2 | threads alive 1
+F-219 after resize(4) again, threads working: counted 2 alive 1
+F-219 after reopen(): counted 4 alive 3
+F-220 marked right after the second move: a True | b True
+F-220 both moves done: True
+F-220 marks 0.8 s after the second move (2 s wanted): a False | b False
+F-221 refreshes scheduled for 4 requests spaced 0.6 s: 1
+F-222 every sample in the window is 0.1 s; estimate during cooldown: 20.0 s
+F-223 import fallback taken while importing sync_engine: 1
+F-157 startup log says nothing submits: True
