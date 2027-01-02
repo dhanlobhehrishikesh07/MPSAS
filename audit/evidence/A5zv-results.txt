@@ -1,0 +1,5 @@
+Baseline: the six C7 test files, 48 passed.
+M02 run 20 more times: caught 9 of 20.
+LEAK after the 6C end-to-end test, still replaced: ['CHUNK_SIZE', 'get_drive_service', 'drive_download_chunk', 'mark_transfer_server_done']
+LEAK LOCAL_GATES restored: False | test project still in PROJECT_SYNC_STATE: True
+CLOSE listener close raised; stop report says: closed | close finished: False
