@@ -1,0 +1,7 @@
+RACE broken lock, no leftovers: exit 1
+RACE unchanged code: exit 0 | left in the project: ['Server/cold_load_race_test/.inventory_cache.json', 'Server/race_test/.inventory_cache.json']
+RACE broken lock, after one good run: exit 0
+COPY credential files in the temp copy: ['serviceAccountKey.json', 'client_secrets.json', 'token.json']
+LEAK fleet_client names still replaced: ['_fb_get', '_fb_server_now_ms', '_fb_set', '_fb_transaction', '_fb_update', '_sv_timestamp', 'get_device_name']
+OLDDIR age check removed, the test named for it: exit 0
+PRINT merged lines out of 40000: 793

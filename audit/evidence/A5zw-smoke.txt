@@ -1,0 +1,12 @@
+N01 | smoke test | 11 passed in 4.94s
+N02 | smoke test | 11 passed in 4.86s
+N04 | smoke test | 11 passed in 5.12s
+N08 | smoke test | 11 passed in 4.91s
+N09 | smoke test | 11 passed in 5.20s
+N10 | smoke test | 11 passed in 4.93s
+N11 | smoke test | 11 passed in 5.17s
+N12 | smoke test | 11 passed in 4.93s
+N13 | smoke test | 11 passed, 1 warning in 11.03s
+N14 | smoke test | 11 passed in 5.33s
+N16 | smoke test | 11 passed in 5.19s
+N17 | smoke test | 11 passed in 4.94s

@@ -1,0 +1,20 @@
+N01 SURVIVED | less careful large baseline used (max, not min) | test_calibration_section5c_ii | 
+N02 SURVIVED | MB/s breach triggers on the first low tick | test_calibration_section5c_ii | 
+N03 SURVIVED | old empty folder published too | test_catch_up | 
+N04 SURVIVED | stop ignored once the walk has begun | test_catch_up | 
+N05 caught | recovery adopts a different-size file | test_catch_up | test_recovery_leaves_a_same_named_file_with_different_content_alone
+N06 caught | folder find-or-create not locked | test_concurrency_fix | 
+N07 caught | recovery mode ignored by the scan | test_crash_recovery_process | test_kill_mid_upload_then_restart_sends_every_file_exactly_once
+N08 SURVIVED | resume runs on the start thread | test_engine_lifecycle | 
+N09 SURVIVED | scan runs although a stop came during replay | test_engine_lifecycle | 
+N10 SURVIVED | settings written in place, not atomically | test_engine_lifecycle | 
+N11 SURVIVED | restart can be interleaved | test_engine_lifecycle | 
+N12 SURVIVED | resume jitter removed | test_fleet_section3 | 
+N13 SURVIVED | lease taken without a transaction | test_fleet_section3 | 
+N14 SURVIVED | lease zeroed without a transaction | test_fleet_section3 | 
+N15 caught | refill not capped | test_fleet_section3 | test_refill_adds_tokens_capped_at_max
+N16 SURVIVED | gate judges a window that is not full | test_gate_section2 | 
+N17 SURVIVED | gate uses the median, not p95 | test_gate_section2 | 
+N18 caught | sparse estimate stays frozen at the seed | test_gate_section6a | test_sparse_sample_regression_actual_bug
+N19 caught | window exits while the stop is still running | test_gui_stop_controller | test_close_when_running_asks_then_waits_for_the_stop_and_exits_only_after
+N20 caught (test run hung) | Stop runs on the window thread | test_gui_stop_smoke

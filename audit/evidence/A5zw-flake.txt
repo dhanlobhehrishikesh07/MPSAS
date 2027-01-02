@@ -1,0 +1,13 @@
+--- run 7
+E       AssertionError: child never reached the kill point: ['BEGIN {"unclean": false, "first_run": true, "scan_since": null, "started_at": 1798889427.6448224}', 'PUBLISHED f0.bin', 'PUBLISHED f1.bin', 'PUBLISHED f2.bin@@READY_TO_KILL 3 12', 'PUBLISHED f3.bin', 'PUBLISHED f4.bin', 'PUBLISHED f5.bin', 'PUBLISHED f6.bin', 'PUBLISHED s.bin']
+E       assert False
+E        +  where False = wait(90)
+E        +    where wait = <threading.Event at 0x7fb75dc95460: unset>.wait
+1 failed, 1 passed in 93.54s (0:01:33)
+--- run 8
+E       AssertionError: child never reached the kill point: ['BEGIN {"unclean": false, "first_run": true, "scan_since": null, "started_at": 1798889524.8932824}', 'PUBLISHED f0.bin', 'PUBLISHED f1.bin', 'PUBLISHED f2.bin@@READY_TO_KILL 3 12', 'PUBLISHED f3.bin', 'PUBLISHED f4.bin', 'PUBLISHED f5.bin', 'PUBLISHED f6.bin', 'PUBLISHED s.bin']
+E       assert False
+E        +  where False = wait(90)
+E        +    where wait = <threading.Event at 0x7f9c3a11b980: unset>.wait
+1 failed, 1 passed in 93.59s (0:01:33)
+runs 14 failures 2
