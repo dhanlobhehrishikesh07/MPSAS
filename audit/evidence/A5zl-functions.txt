@@ -1,0 +1,6 @@
+41ca0fb4d43f 6603 cells 286849 chars docs/archive/local-copy-2026-12-28/files/2026-09-26_13-20-29_MPSAS_functions_list.xlsx
+2f641e6a9838 7984 cells 539946 chars docs/archive/local-copy-2026-12-28/files/2026-09-30_09-24-13_MPSAS_functions_list.xlsx
+2f641e6a9838 7984 cells 539946 chars docs/history/reference/functions-list.xlsx
+2026-09-26_13-20-29_MPSAS_functions_list.xlsx vs docs/archive/local-copy-2026-12-28/files/2026-09-30_09-24-13_MPSAS_functions_list.xlsx : differing cells 1874 [(('Batch Summary', 1), 1), (('Batch Summary', 2), 1), (('Batch Summary', 3), 18), (('Batch Summary', 4), 18), (('Functions', 7), 459), (('Functions', 8), 459), (('Functions', 9), 459), (('Functions', 10), 459)]
+2026-09-26_13-20-29_MPSAS_functions_list.xlsx vs docs/history/reference/functions-list.xlsx : differing cells 1874 [(('Batch Summary', 1), 1), (('Batch Summary', 2), 1), (('Batch Summary', 3), 18), (('Batch Summary', 4), 18), (('Functions', 7), 459), (('Functions', 8), 459), (('Functions', 9), 459), (('Functions', 10), 459)]
+2026-09-30_09-24-13_MPSAS_functions_list.xlsx vs docs/history/reference/functions-list.xlsx : differing cells 0 []
