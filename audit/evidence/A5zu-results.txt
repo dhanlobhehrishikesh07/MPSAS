@@ -1,0 +1,13 @@
+PY39 exit 1 | TypeError: unsupported operand type(s) for |: 'type' and 'NoneType' | sync_engine/drive_client.py", line 89, in <module>
+ICL listen attempts 1 | window then logged: [GUI:BgInit] icl_loader attached — Layer 3 re
+REPLAY journal not readable -> window says: Journal replay complete for: alpha
+REPLAY the only entry fails to apply -> window says: Journal replay complete for: alpha
+KEY file that is not a key -> window says: Connected successfully!
+COUNT after Layer 3 stopped: dot is red | header says Layer 3 · Core Sync: 1 / 1
+CMDLOG a second command that ended 'completed' added 0 log lines
+LIVE label with the bridge unreachable: ● LIVE
+SENT when every write failed:  Command 'Layer 3 · Start' sent to 1 server(s)
+FILTER ERROR: error line shown True | critical line shown False
+INVENTORY load during writes: dictionary changed size during iteration | rows shown 172 of at least 3000
+DOCS same file listed under two IDs: exit 0 | Documentation check passed (81 documents).
+DOCS register link points to another file: exit 0 | Documentation check passed (81 documents).
